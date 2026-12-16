@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# One-screen health report for this app only.
+set -uo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+cd "$home" || exit 1
+say "Orbit Ludo in $home"
+printf 'Tag: %s  Domain: %s  Port: 127.0.0.1:%s\n' "$(env_get TAG)" "$(env_get DOMAIN)" "$(env_get APP_PORT 5050)"
+compose ps
+docker stats --no-stream --format 'CPU {{.CPUPerc}}  Memory {{.MemUsage}}' orbit-ludo-game-1 2>/dev/null
+healthy 1 && echo 'Health: ok' || echo 'Health: FAILING'
+du -sh data backups 2>/dev/null
+docker image ls "$(env_get IMAGE ghcr.io/bakulbd/ludo)" --format 'Image {{.Tag}} {{.Size}}'
+compose logs --tail 20 game

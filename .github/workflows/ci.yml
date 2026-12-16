@@ -1,0 +1,110 @@
+name: CI/CD
+# Every push and pull request is tested. Pushes to main also publish an image to GHCR and,
+# when the repository variable DEPLOY is "true", deploy it to the VPS with automatic rollback.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1' # Weekly rebuild picks up Alpine and Node security patches.
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  IMAGE: ghcr.io/bakulbd/ludo
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm run bundle
+      - name: Smoke test the bundled server
+        run: |
+          PORT=5050 ORIGIN=https://ludo.cloudclone.io DB_PATH="$RUNNER_TEMP/smoke.sqlite" TRUST_PROXY=1 \
+            ADMIN_HASH="ci:$(printf '0%.0s' {1..64})" node dist/server.mjs &
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:5050/health >/dev/null && break; sleep 1; done
+          node tests/smoke.mjs
+      - name: Browser flows (online room and offline vs Computer)
+        run: |
+          node tests/flow.ts
+          node tests/recovery-browser.ts
+          node tests/local-browser.ts
+  image:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: tag
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: REVISION=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+  deploy:
+    needs: image
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://ludo.cloudclone.io
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # The key only runs /opt/orbit-ludo/bin/deploy. The job token on stdin lets the VPS pull
+      # the image and expires when this job ends, so no registry secret is stored on the server.
+      - name: Deploy ${{ needs.image.outputs.tag }}
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          HOST: ${{ vars.VPS_HOST }}
+          USER_NAME: ${{ vars.VPS_USER || 'root' }}
+          TAG: ${{ needs.image.outputs.tag }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$TOKEN" | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 "$USER_NAME@$HOST" "$TAG"
+      - name: Public health check
+        run: |
+          for _ in $(seq 1 12); do curl -fsS https://ludo.cloudclone.io/health && exit 0; sleep 5; done
+          exit 1

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Remove Orbit Ludo completely: container, images, data, proxy include, CI key and this folder.
+# A final database copy goes to /root unless --no-backup is given. Other apps are untouched.
+set -euo pipefail
+# shellcheck source=lib.sh
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+yes=0 keep=1
+for arg in "$@"; do
+  case $arg in
+    --yes) yes=1 ;;
+    --no-backup) keep=0 ;;
+    *) die "Unknown option $arg" ;;
+  esac
+done
+if [[ $home != /?* || ! -f $home/compose.yaml ]] || ! grep -q '^name: orbit-ludo$' "$home/compose.yaml"; then
+  die "$home does not look like an Orbit Ludo folder"
+fi
+domain=$(env_get DOMAIN ludo.cloudclone.io)
+image=$(env_get IMAGE ghcr.io/bakulbd/ludo)
+if ((!yes)); then
+  read -rp "Type $domain to delete Orbit Ludo and all its data: " answer
+  [[ $answer == "$domain" ]] || die 'Cancelled'
+fi
+cd "$home"
+if ((keep)) && [[ -f data/orbit.sqlite ]]; then
+  last=$("$home/bin/backup")
+  final="${HOME:-/root}/orbit-ludo-final-$(date -u +%Y%m%d-%H%M%S).sqlite"
+  install -m 600 "$last" "$final"
+  say "Final backup kept at $final"
+fi
+compose down --remove-orphans --rmi all
+docker image ls "$image" --format '{{.Repository}}:{{.Tag}}' | xargs -r docker image rm >/dev/null 2>&1 || true
+# A previous manual installation owns its own volume. Leave it intact.
+# Proxy: only the include line or file this app added.
+if [[ -f /etc/caddy/Caddyfile ]] && grep -q '# orbit-ludo$' /etc/caddy/Caddyfile; then
+  cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%s)"
+  sed -i '/# orbit-ludo$/d' /etc/caddy/Caddyfile
+  caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1 && systemctl reload caddy && say 'Caddy include removed'
+fi
+if [[ -e /etc/nginx/conf.d/orbit-ludo.conf || -L /etc/nginx/conf.d/orbit-ludo.conf ]]; then
+  rm -f /etc/nginx/conf.d/orbit-ludo.conf
+  nginx -t >/dev/null 2>&1 && systemctl reload nginx && say 'Nginx site removed'
+fi
+keys=${HOME:-/root}/.ssh/authorized_keys
+if [[ -f $keys ]] && grep -q 'orbit-ludo-ci$' "$keys"; then
+  sed -i '/orbit-ludo-ci$/d' "$keys"
+  say 'CI deploy key removed'
+fi
+cd /
+rm -rf -- "$home"
+say "Orbit Ludo removed. Delete the DNS record for $domain if it is no longer needed."

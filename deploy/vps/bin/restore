@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Replace the live database with a backup. Takes a fresh backup first.
+set -euo pipefail
+umask 077
+# shellcheck source=lib.sh
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+source_file=$(readlink -f "${1:?Usage: bin/restore backups/FILE.sqlite}")
+test -s "$source_file" || die "No such backup: $1"
+cd "$home"
+# Stage the selected snapshot before backup rotation can remove it.
+cp "$source_file" data/restore.sqlite
+say 'Saving a pre-restore backup'
+"$home/bin/backup"
+chown 1000:1000 data/restore.sqlite 2>/dev/null || true
+compose stop game
+compose run --rm --no-deps game node deploy/backup.mjs restore
+rm -f data/restore.sqlite
+compose up -d --wait
+healthy || die 'Restored, but the health check failed. See: bin/status'
+say 'Restore complete'

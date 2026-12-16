@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Online SQLite backup into backups/, keeping the newest BACKUP_KEEP (default 14).
+set -euo pipefail
+umask 077
+# shellcheck source=lib.sh
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+cd "$home"
+mkdir -p backups
+exec 8>"$home/.backup.lock"
+flock -w 60 8 || die 'Another backup is running'
+if [[ -n $(compose ps -q --status running game) ]]; then
+  compose exec -T game node deploy/backup.mjs >/dev/null
+else
+  test -s data/orbit.sqlite || die 'No game database found'
+  compose run -T --rm --no-deps game node deploy/backup.mjs >/dev/null
+fi
+target="backups/orbit-$(date -u +%Y%m%d-%H%M%S)-$$.sqlite"
+mv data/backup.sqlite "$target"
+chmod 600 "$target"
+test -s "$target" || die "Empty backup $target"
+keep=$(env_get BACKUP_KEEP 14)
+[[ $keep =~ ^[1-9][0-9]{0,4}$ ]] || die "Invalid BACKUP_KEEP"
+# shellcheck disable=SC2012 # Names are generated above and contain no unusual characters.
+mapfile -t old < <(ls -1t backups/orbit-*.sqlite 2>/dev/null | tail -n +"$((keep + 1))")
+((${#old[@]} == 0)) || rm -f -- "${old[@]}"
+printf '%s\n' "$home/$target"

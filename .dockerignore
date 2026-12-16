@@ -10,3 +10,13 @@ web/dist
 !tsconfig.json
 !deploy
 !deploy/backup.mjs
+!deploy/password.mjs
+!deploy/vps
+!deploy/vps/**
+**/.env
+**/.env.*
+**/*.sqlite*
+**/data
+**/backups
+**/*.key
+**/*.pem

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Deploy one image tag with an automatic rollback.
+# CI runs it as the forced command of its SSH key: `ssh root@HOST sha-1a2b3c4`, sending a
+# short-lived registry token on stdin. An operator can run `bin/deploy TAG` directly.
+set -euo pipefail
+umask 077
+# shellcheck source=lib.sh
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+cd "$home"
+exec 9>"$home/.deploy.lock"
+flock -w 600 9 || die 'Another deploy is still running'
+tag=${1:-${SSH_ORIGINAL_COMMAND:-}}
+[[ $tag =~ ^(sha-[0-9a-f]{7,40}|v[0-9]+\.[0-9]+\.[0-9]+|latest)$ ]] || die "Refusing tag '$tag'"
+image=$(env_get IMAGE ghcr.io/bakulbd/ludo)
+previous=$(env_get TAG latest)
+# Registry credentials live only for this run, in a private temporary Docker config.
+if [[ ! -t 0 ]] && IFS= read -r -t 5 token && [[ -n $token ]]; then
+  DOCKER_CONFIG=$(mktemp -d)
+  export DOCKER_CONFIG
+  trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+  printf '%s' "$token" | docker login ghcr.io -u ci --password-stdin >/dev/null
+fi
+say "Deploying $image:$tag (current: $previous)"
+[[ -n ${ORBIT_NO_PULL:-} ]] || docker pull -q "$image:$tag" >/dev/null
+# Refresh compose.yaml and these scripts from the image, so tooling ships with the code.
+stage=$(mktemp -d)
+box=$(docker create "$image:$tag")
+docker cp -q "$box:/app/deploy/vps/." "$stage"
+docker rm "$box" >/dev/null
+install -m 600 "$stage/compose.yaml" "$home/compose.yaml.next"
+mv "$home/compose.yaml.next" "$home/compose.yaml"
+for f in "$stage"/bin/*; do
+  install -m 700 "$f" "$home/bin/.$(basename "$f").next"
+  mv "$home/bin/.$(basename "$f").next" "$home/bin/$(basename "$f")"
+done
+install -m 600 "$stage/env.example" "$home/env.example"
+rm -rf "$stage"
+if [[ -n $(compose ps -q --status running game 2>/dev/null) ]]; then
+  "$home/bin/backup" || say 'Backup skipped'
+fi
+env_set TAG "$tag"
+if compose up -d --wait --wait-timeout 120 && healthy 20; then
+  say "Live: $tag"
+else
+  say "Health check failed. Rolling back to $previous"
+  env_set TAG "$previous"
+  compose up -d --wait --wait-timeout 120 || true
+  if healthy 20; then say "Rolled back to $previous"; else say 'Rollback is unhealthy too. See: bin/status'; fi
+  exit 1
+fi
+# Keep only the live and previous images of this app.
+docker image ls "$image" --format '{{.Tag}}' | while read -r t; do
+  [[ $t == "$tag" || $t == "$previous" ]] || docker image rm "$image:$t" >/dev/null 2>&1 || true
+done
+docker image prune -f --filter "label=org.opencontainers.image.title=Orbit Ludo" >/dev/null 2>&1 || true
