@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /socket.io/
+Disallow: /admin
+Disallow: /r/
+Sitemap: https://ludo.cloudclone.io/sitemap.xml

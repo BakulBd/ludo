@@ -1,0 +1,73 @@
+import type { Game, Mode, Rules } from './game.ts'
+export type Player = {
+  avatar: number
+  name: string
+  online: boolean
+  host: boolean
+  left: boolean
+  vote: boolean
+}
+export type Room = {
+  code: string
+  v: number
+  mode: Mode
+  rules: Rules
+  players: (Player | null)[]
+  game: Game | null
+  paused: number
+}
+export type View = Room & { me: number }
+export type Message = { id: number; stamp: number; avatar: number; name: string; body: string }
+export type Cmd =
+  | 'chat'
+  | 'history'
+  | 'create'
+  | 'join'
+  | 'sync'
+  | 'mode'
+  | 'rules'
+  | 'swap'
+  | 'shuffle'
+  | 'start'
+  | 'roll'
+  | 'move'
+  | 'react'
+  | 'leave'
+  | 'rematch'
+export type Request = {
+  cmd: Cmd
+  action: string
+  code?: string
+  v?: number
+  id?: string
+  name?: string
+  avatar?: number
+  rules?: Rules
+  mode?: Mode
+  a?: number
+  b?: number
+  token?: number
+  emoji?: number
+  auto?: boolean
+  body?: string
+  before?: number
+}
+export type Reply = { messages?: Message[]; error?: string; state?: View; time: number }
+export const reactions = ['😂', '🔥', '👏', '😱', '💔', '🎉', '😎', '🤯', '😭', '❤️', '😜', '👑']
+export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export function normalize(s: string) {
+  return s.trim().split(/[?#]/)[0].replace(/\/$/, '').split('/').pop()!.replace(/[\s-]/g, '').toUpperCase()
+}
+export type Report = {
+  rooms: View[]
+  online: number
+  guests: number
+  joins: number
+  created: number
+  matches: number
+  finished: number
+  teams: number
+  captures: number
+  homes: number
+  history: { stamp: number; code: string; activity: string; details: string }[]
+}

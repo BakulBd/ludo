@@ -1,0 +1,252 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
+import { boot, client, group, wait, origin } from './client.ts'
+import type { RecordRoom } from '../server/service.ts'
+import { roll } from '../shared/game.ts'
+
+for (const n of [2, 3, 4, 5])
+  test(n === 5 ? '2v2' : n + ' player Classic', async (t) => {
+    const { url, close } = await boot()
+    t.after(close)
+    const players = await group(url, Math.min(4, n), n === 5),
+      h = players[0]
+    await players[1].cmd('sync')
+    assert.equal((await players[1].cmd('start')).error, 'host')
+    if (n === 5) assert(!(await h.cmd('shuffle')).error)
+    const { state } = await h.cmd('start')
+    assert.equal(state!.game!.mode, n === 5 ? 'teams' : 'classic')
+    assert.equal(state!.game!.order.length, players.length)
+    await wait()
+    const stranger = await client(url)
+    assert.equal((await stranger.cmd('join', { code: h.v.code, name: 'Late' })).error, 'started')
+    assert.equal((await stranger.cmd('roll', { code: h.v.code })).error, 'seat')
+    assert.equal((await stranger.cmd('join', { code: 'ZZZZZZ', name: 'Ghost' })).error, 'expired')
+    const player = players.find((p) => p.v.me === h.v.game!.turn)!
+    const other = players.find((p) => p !== player)!
+    assert.equal((await other.cmd('roll')).error, 'turn')
+    const action = randomUUID(),
+      v = player.v.v
+    const [a, b] = await Promise.all([player.cmd('roll', { action }), player.cmd('roll', { action })])
+    assert.deepEqual(a.state, b.state)
+    assert.equal(a.state!.v, v + 1)
+    assert.equal((await player.cmd('roll', { v })).error, 'stale')
+    assert(!JSON.stringify(a).includes('uid'))
+    const tab = await client(url, player.cookie)
+    await tab.cmd('sync', { code: h.v.code })
+    player.s.disconnect()
+    await wait()
+    assert(tab.v.players[tab.v.me]?.online)
+    assert.deepEqual(tab.v.game?.last, a.state?.game?.last)
+    assert.equal((await tab.cmd('roll', { v })).error, 'stale')
+  })
+test('race for final slot, full, host handover, isolated rooms, invalid origin', async (t) => {
+  const { url, close } = await boot()
+  t.after(close)
+  assert.equal(
+    (await fetch(url + '/api/session', { method: 'POST', headers: { origin: origin + 'x' } })).status,
+    403,
+  )
+  const [h, p] = await group(url, 3)
+  const [other] = await group(url, 2)
+  const before = other.v.v
+  const clients = await Promise.all([client(url), client(url)])
+  const attempts = await Promise.all(clients.map((c) => c.cmd('join', { code: h.v.code, name: 'race' })))
+  assert.equal(attempts.filter((a) => a.error === 'full').length, 1)
+  await h.cmd('sync')
+  await h.cmd('leave')
+  await wait()
+  assert(p.v.players[p.v.me]?.host)
+  assert.equal(other.v.v, before)
+  assert.equal((await other.cmd('rules', { rules: { ...other.v.rules, seconds: 17 } })).error, 'invalid')
+})
+test('pending die, reconnect, WAL restart, all offline, timeout collision and rematch reset', async (t) => {
+  const dir = mkdtempSync(tmpdir() + '/orbit-'),
+    file = dir + '/game.db'
+  let server = await boot(file)
+  t.after(async () => {
+    await server.close()
+    rmSync(dir, { recursive: true })
+  })
+  const [a, b] = await group(server.url, 2)
+  await a.cmd('start')
+  await wait()
+  const code = a.v.code,
+    id = a.v.game!.id
+  await server.close()
+  // Isolated persisted checkpoint, never a production command or RNG override.
+  const db = new DatabaseSync(file)
+  const edit = (fn: (r: RecordRoom) => void) => {
+    const r: RecordRoom = JSON.parse(String(db.prepare('SELECT body FROM rooms').get()!.body))
+    fn(r)
+    db.prepare('UPDATE rooms SET body=?').run(JSON.stringify(r))
+  }
+  edit((r) => {
+    const g = r.game!
+    g.turn = a.v.me
+    g.pawns[g.turn] = [55, 56, 56, 56]
+    g.ready = Date.now() - 2000
+    roll(g, g.turn, 1, g.ready)
+    r.leftMs = 1500
+    r.held = ''
+  })
+  server = await boot(file)
+  const guest = await client(server.url, b.cookie)
+  await guest.cmd('sync', { code })
+  assert(guest.v.paused > 0)
+  const host = await client(server.url, a.cookie)
+  await host.cmd('sync', { code })
+  assert.equal(host.v.game?.die, 1)
+  assert(!host.v.paused)
+  host.s.disconnect()
+  guest.s.disconnect()
+  await wait(150)
+  await server.close()
+  await wait(1600)
+  server = await boot(file)
+  const h = await client(server.url, a.cookie),
+    j = await client(server.url, b.cookie)
+  await h.cmd('sync', { code })
+  await j.cmd('sync', { code })
+  await wait()
+  assert.equal(h.v.game!.phase, 'move')
+  assert(h.v.game!.deadline > Date.now() + 800)
+  const v = h.v.v
+  await wait(h.v.game!.deadline - Date.now())
+  await h.cmd('move', { token: 0, v })
+  await wait(75)
+  assert.equal(h.v.game!.winner, h.v.me)
+  assert.equal(h.v.v, v + 1)
+  assert.equal(j.v.game!.winner, h.v.me)
+  await j.cmd('rematch')
+  await wait()
+  assert.equal(h.v.game?.id, id)
+  await h.cmd('rematch')
+  assert.notEqual(h.v.game?.id, id)
+  assert.equal(h.v.game!.winner, null)
+  assert(!h.v.game!.last)
+  assert(h.v.game!.pawns.flat().every((p) => p === -1))
+  assert(!h.v.players.some((p) => p?.vote))
+  db.close()
+})
+test('abandoned lobby deleted with receipts', async (t) => {
+  const { url, close } = await boot(':memory:', 110)
+  t.after(close)
+  const [a, b] = await group(url, 2)
+  const code = a.v.code
+  a.s.disconnect()
+  b.s.disconnect()
+  await wait(250)
+  assert.equal((await fetch(url + '/api/room/' + code)).status, 404)
+})
+test('admin authentication, guest isolation, statistics and lobby moderation', async (t) => {
+  const { scryptSync } = await import('node:crypto')
+  const password = randomUUID()
+  process.env.ADMIN_HASH = 'salt:' + scryptSync(password, 'salt', 32).toString('hex')
+  const { url, close } = await boot()
+  delete process.env.ADMIN_HASH
+  t.after(close)
+  const [h, j] = await group(url, 2)
+  const api = url + '/api/admin/'
+  const post = (path: string, data: object, cookie = '') =>
+    fetch(api + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin, cookie },
+      body: JSON.stringify(data),
+    })
+  assert.equal((await fetch(api + 'report', { headers: { cookie: h.cookie } })).status, 401)
+  assert.equal((await post('login', { username: 'Bakul', password: 'wrong' })).status, 401)
+  const login = await post('login', { username: 'Bakul', password })
+  const cookie = login.headers.get('set-cookie')!.split(';')[0]
+  const report = await (await fetch(api + 'report', { headers: { cookie } })).json()
+  assert.equal(report.online, 2)
+  assert.equal(report.joins, 2)
+  assert(!JSON.stringify(report).includes('uid'))
+  const { code, v } = h.v
+  assert.equal((await post('manage', { code, v, cmd: 'mode', a: 0, b: 0 }, cookie)).status, 200)
+  await j.cmd('sync')
+  assert.equal(j.v.mode, 'teams')
+  assert.equal((await post('manage', { code, v, cmd: 'remove', a: j.v.me, b: 0 }, cookie)).status, 409)
+  assert.equal((await post('manage', { code, v: j.v.v, cmd: 'remove', a: j.v.me, b: 0 }, cookie)).status, 200)
+  await h.cmd('sync')
+  assert.equal(h.v.players.filter(Boolean).length, 1)
+  await post('logout', {}, cookie)
+  assert.equal((await fetch(api + 'report', { headers: { cookie } })).status, 401)
+})
+test('bot takes over a departed seat, returns control to original guest and stops', async (t) => {
+  const { url, close } = await boot()
+  t.after(close)
+  const pair = await group(url, 2)
+  await pair[0].cmd('start')
+  await wait()
+  const h = pair.find((c) => c.v.me === c.v.game!.turn)!,
+    j = pair.find((c) => c !== h)!
+  const { code, me } = h.v
+  await h.cmd('leave')
+  await wait(1200)
+  assert(j.v.game?.last?.auto)
+  assert.equal(j.v.game!.last!.by, me)
+  const back = await client(url, h.cookie)
+  await back.cmd('sync', { code })
+  assert.equal(back.v.me, me)
+  assert(back.v.players[me]?.online)
+  const version = back.v.v
+  await wait(1900)
+  assert.equal(back.v.v, version)
+})
+test('chat is private, idempotent, bounded, persists across restarts and expires', async (t) => {
+  const dir = mkdtempSync(tmpdir() + '/orbit-'),
+    file = dir + '/chat.db'
+  let server = await boot(file)
+  t.after(async () => {
+    await server.close()
+    rmSync(dir, { recursive: true })
+  })
+  const [a, b] = await group(server.url, 2),
+    c = await client(server.url)
+  const code = a.v.code,
+    action = randomUUID(),
+    body = 'হ্যালো <b>world</b> 🎉'
+  assert.equal((await c.cmd('history', { code })).error, 'seat')
+  assert.equal((await c.cmd('chat', { code, body })).error, 'seat')
+  assert.equal((await a.cmd('chat', { body: 'x'.repeat(401) })).error, 'invalid')
+  await a.cmd('chat', { body, action })
+  await a.cmd('chat', { body, action })
+  assert.equal((await b.cmd('history')).messages?.length, 1)
+  await server.close()
+  server = await boot(file)
+  const user = await client(server.url, b.cookie)
+  await user.cmd('sync', { code })
+  assert.equal((await user.cmd('history')).messages?.[0].body, body)
+  await server.close()
+  const db = new DatabaseSync(file)
+  db.exec('UPDATE messages SET stamp=0')
+  server = await boot(file)
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM messages').get()!.n, 0)
+  db.close()
+})
+test('interrupted turn pauses once, bot acts after reconnect window, player returns', async (t) => {
+  const { url, close } = await boot()
+  t.after(close)
+  const pair = await group(url, 2)
+  await pair[0].cmd('start')
+  await wait()
+  const away = pair.find((p) => p.v.me === p.v.game!.turn)!,
+    present = pair.find((p) => p !== away)!
+  const code = away.v.code,
+    me = away.v.me
+  away.s.disconnect()
+  await wait(90)
+  const until = present.v.paused
+  assert(until > Date.now() && until <= Date.now() + 5000)
+  await wait(6250)
+  assert.equal(present.v.game!.last?.by, me)
+  assert.equal(present.v.game!.last?.auto, true)
+  const back = await client(url, away.cookie)
+  await back.cmd('sync', { code })
+  assert.equal(back.v.me, me)
+  assert(!back.v.paused)
+})

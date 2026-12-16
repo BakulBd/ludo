@@ -1,0 +1,758 @@
+import { choose } from './bot.ts'
+import express from 'express'
+import { createServer } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
+import { randomInt, randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { parseCookie, stringifySetCookie } from 'cookie'
+import { Server } from 'socket.io'
+import { z } from 'zod'
+import { seats, start, defaults, move, roll, legal, moving } from '../shared/game.ts'
+import { alphabet, type Player, type Request, type Reply, type Room, type View } from '../shared/protocol.ts'
+const slot = z.int().min(0).max(3)
+const schema = z.strictObject({
+  body: z
+    .string()
+    .trim()
+    .min(1)
+    .max(400)
+    .regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u)
+    .optional(),
+  before: z.int().positive().optional(),
+  cmd: z.enum([
+    'chat',
+    'history',
+    'create',
+    'join',
+    'sync',
+    'mode',
+    'rules',
+    'swap',
+    'shuffle',
+    'start',
+    'roll',
+    'move',
+    'react',
+    'leave',
+    'rematch',
+  ]),
+  action: z.uuid(),
+  code: z
+    .string()
+    .regex(/^[A-Z2-9]{6}$/)
+    .optional(),
+  v: z.int().optional(),
+  id: z.uuid().optional(),
+  avatar: z.int().min(0).max(7).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(24)
+    .regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u)
+    .optional(),
+  rules: z
+    .strictObject({
+      pairs: z.boolean(),
+      ranked: z.boolean(),
+      quick: z.boolean(),
+      one: z.boolean(),
+      capture: z.boolean(),
+      finish: z.boolean(),
+      penalty: z.boolean(),
+      seconds: z.union([z.literal(15), z.literal(30), z.literal(60)]),
+    })
+    .optional(),
+  mode: z.enum(['classic', 'teams']).optional(),
+  a: slot.optional(),
+  b: slot.optional(),
+  token: slot.optional(),
+  emoji: z.int().min(0).max(11).optional(),
+  auto: z.boolean().optional(),
+})
+type Guest = Player & { uid: string; until: number; since: number }
+export type RecordRoom = Omit<Room, 'players'> & {
+  players: (Guest | null)[]
+  channel: string
+  autoAt?: number
+  expires: number
+  leftMs: number
+  held: string
+}
+const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+const grace = 60000
+const fail = (s: string): never => {
+  throw Error(s)
+}
+const active = (r: RecordRoom) => seats.filter((i) => r.players[i]?.online)
+const locate = (r: RecordRoom, uid: string) => r.players.findIndex((p) => p?.uid === uid && !p.left)
+function view(r: RecordRoom, uid: string): View {
+  const { code, v, mode, rules, paused, game } = r
+  return {
+    code,
+    v,
+    mode,
+    rules,
+    paused,
+    game,
+    me: locate(r, uid),
+    players: r.players.map(
+      (p) =>
+        p && {
+          avatar: p.avatar ?? 0,
+          name: p.name,
+          online: p.online,
+          host: p.host,
+          left: p.left,
+          vote: p.vote,
+        },
+    ),
+  }
+}
+function reconcile(r: RecordRoom, now: number, retention: number) {
+  const g = r.game
+  const due = r.autoAt || 0
+  r.autoAt = 0
+  for (const i of seats) {
+    const p = r.players[i]
+    if (p && !p.online && p.until <= now) {
+      if (!g) r.players[i] = null
+      else {
+        p.until = 0
+        p.host = false
+      }
+    }
+  }
+  const connected = active(r)
+  if (!r.players.some((p) => p?.host) && connected.length)
+    r.players[connected.sort((a, b) => r.players[a]!.since - r.players[b]!.since)[0]]!.host = true
+  if (!connected.length) {
+    if (!r.expires) {
+      r.expires = now + retention
+      if (g && !r.paused) r.leftMs = Math.max(0, g.deadline - Math.max(now, g.ready))
+      r.paused = 0
+    }
+    return
+  }
+  if (r.expires) {
+    if (g && g.phase !== 'finished') {
+      g.ready = Math.max(g.ready, now)
+      g.deadline = g.ready + r.leftMs
+    }
+    r.expires = 0
+  }
+  if (!g || g.phase === 'finished') return
+  const current = r.players[g.turn]!
+  if (r.paused && (current.online || current.left || now >= r.paused)) {
+    g.deadline = Math.max(g.ready, Math.min(now, r.paused)) + r.leftMs
+    r.paused = 0
+  }
+  const key = g.id + '-' + g.ready
+  if (!r.paused && !current.online && current.until > now && r.held !== key) {
+    r.held = key
+    r.paused = Math.min(current.until, now + 5000)
+    r.leftMs = Math.max(0, g.deadline - Math.max(g.ready, now))
+    g.deadline = r.paused + r.leftMs
+  }
+  if (!current.online && !r.paused) {
+    r.autoAt = due && due >= g.ready ? due : Math.max(g.ready, now) + (g.phase === 'roll' ? 950 : 750)
+  }
+}
+function begin(r: RecordRoom, now: number) {
+  const order = active(r)
+  if (order.length !== r.players.filter(Boolean).length) fail('offline')
+  r.game = start(randomUUID(), r.mode, r.rules, order, order[randomInt(order.length)], now)
+  r.players.forEach((p) => {
+    if (p) p.vote = false
+  })
+  r.held = ''
+  r.paused = 0
+}
+function apply(r: RecordRoom, i: number, q: Request, now: number) {
+  const g = r.game
+  if (q.v !== r.v || (g && q.id !== g.id)) fail('stale')
+  if (q.cmd === 'leave') {
+    if (!g) r.players[i] = null
+    else Object.assign(r.players[i]!, { left: true, online: false, host: false, until: 0, vote: false })
+    return
+  }
+  if (g) {
+    if (q.cmd === 'rematch' && g.phase === 'finished') {
+      if (r.players.some((p) => p?.left)) fail('left')
+      r.players[i]!.vote = true
+      if (r.players.every((p) => !p || (p.vote && p.online))) begin(r, now)
+      return
+    }
+    if (g.turn !== i || r.paused || now >= g.deadline) fail('turn')
+    if (q.cmd === 'roll') roll(g, i, randomInt(1, 7), now)
+    else if (q.cmd === 'move' && q.token !== undefined) {
+      if (q.auto && new Set(legal(g).map((t) => g.pawns[moving(g)][t])).size !== 1) fail('illegal')
+      move(g, i, q.token, now, q.auto)
+    } else fail('started')
+    return
+  }
+  if (!r.players[i]!.host) fail('host')
+  if (q.cmd === 'mode' && q.mode) r.mode = q.mode
+  else if (q.cmd === 'rules' && q.rules) r.rules = q.rules
+  else if (q.cmd === 'swap' && q.a !== undefined && q.b !== undefined) {
+    const { a, b } = q
+    ;[r.players[a], r.players[b]] = [r.players[b], r.players[a]]
+  } else if (q.cmd === 'shuffle' && r.mode === 'teams') {
+    if (active(r).length !== 4) fail('players')
+    const j = randomInt(2) * 2 + 1
+    ;[r.players[2], r.players[j]] = [r.players[j], r.players[2]]
+  } else if (q.cmd === 'start') {
+    const order = active(r)
+    if (order.length === 2 && r.mode === 'classic' && order[1] - order[0] !== 2) {
+      const h = i,
+        other = order.find((x) => x !== h)!
+      if (r.players.filter(Boolean).length > 2) fail('offline')
+      r.players[(h + 2) % 4] = r.players[other]
+      r.players[other] = null
+    }
+    begin(r, now)
+  } else fail('invalid')
+}
+export function service(file: string, origin: string, retention = 900000, proxy = false) {
+  mkdirSync(dirname(file), { recursive: true })
+  const db = new DatabaseSync(file)
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
+ CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, body TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS receipts(uid TEXT, action TEXT, code TEXT REFERENCES rooms(code) ON DELETE CASCADE, PRIMARY KEY(uid,action));
+ CREATE TABLE IF NOT EXISTS guests(uid TEXT PRIMARY KEY, expires INTEGER);`)
+  db.exec(`CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,channel TEXT,stamp INTEGER,receipt TEXT UNIQUE,name TEXT,avatar INTEGER,body TEXT);
+ CREATE INDEX IF NOT EXISTS message_channel ON messages(channel,id);
+ CREATE INDEX IF NOT EXISTS message_age ON messages(stamp);`)
+  const retentionChat = 7 * 86400000
+  const cleanChat = db.prepare('DELETE FROM messages WHERE stamp<=?')
+  cleanChat.run(Date.now() - retentionChat)
+  const chat = db.prepare(
+    'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body) VALUES(?,?,?,?,?,?)',
+  )
+  const history = db.prepare(
+    'SELECT id,stamp,name,avatar,body FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
+  )
+  const getGuest = db.prepare('SELECT 1 FROM guests WHERE uid=? AND expires>?')
+  const app = express(),
+    http = createServer(app)
+  if (proxy) app.set('trust proxy', 1)
+  const rooms = new Map<string, RecordRoom>(),
+    timers = new Map<string, NodeJS.Timeout>()
+  const limits = new Map<string, { n: number; end: number }>()
+  function allow(key: string, n: number, ms = 60000) {
+    let l = limits.get(key)
+    if (!l || Date.now() >= l.end) {
+      l = { n: 0, end: Date.now() + ms }
+      limits.set(key, l)
+    }
+    return ++l.n <= n
+  }
+  const sweep = setInterval(() => {
+    cleanChat.run(Date.now() - retentionChat)
+    for (const [key, l] of limits) if (Date.now() >= l.end) limits.delete(key)
+    db.prepare('DELETE FROM guests WHERE expires<=?').run(Date.now())
+  }, 60000)
+  const guest = (cookie = '') => hash(parseCookie(cookie).orbit || '')
+  app.disable('x-powered-by')
+  app.use((_req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      'X-Frame-Options': 'DENY',
+    })
+    next()
+  })
+  app.get('/health', (_req, res) => res.json({ ok: !!db.prepare('SELECT 1').get() }))
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    if (
+      (req.headers.origin && req.headers.origin !== origin) ||
+      req.headers['sec-fetch-site'] === 'cross-site'
+    )
+      return res.sendStatus(403)
+    if (!allow('api' + req.ip, 150)) return res.sendStatus(429)
+    next()
+  })
+  app.post('/api/session', (req, res) => {
+    let uid = guest(req.headers.cookie)
+    if (!getGuest.get(uid, Date.now())) {
+      const value = randomBytes(32).toString('base64url')
+      uid = hash(value)
+      db.prepare('INSERT INTO guests VALUES(?,?)').run(uid, Date.now() + 2592000000)
+      res.set(
+        'Set-Cookie',
+        stringifySetCookie({
+          name: 'orbit',
+          value,
+          path: '/',
+          sameSite: 'lax',
+          httpOnly: true,
+          secure: origin.startsWith('https:'),
+          maxAge: 2592000,
+        }),
+      )
+    }
+    const codes = Array.from(rooms.values())
+      .filter(
+        (r) =>
+          locate(r, uid) >= 0 ||
+          (r.game && r.game.phase !== 'finished' && r.players.some((p) => p?.uid === uid)),
+      )
+      .map((r) => r.code)
+    res.json({ codes })
+  })
+  app.get('/api/room/:code', (req, res) => {
+    if (!allow('look' + req.ip, 35)) return res.sendStatus(429)
+    const r = rooms.get(req.params.code)
+    if (!r) return res.sendStatus(404)
+    res.json({ mode: r.mode, size: r.players.filter(Boolean).length, started: !!r.game })
+  })
+  app.use(express.static(resolve('web/dist')))
+  app.get('/r/:code', (_req, res) =>
+    res.set('X-Robots-Tag', 'noindex, nofollow').sendFile(resolve('web/dist/index.html')),
+  )
+  const io = new Server(http, {
+    maxHttpBufferSize: 4096,
+    transports: ['websocket'],
+    allowRequest: (req, cb) => {
+      const ip = proxy ? String(req.headers['x-forwarded-for']).split(',').at(-1) : req.socket.remoteAddress
+      cb(null, req.headers.origin === origin && allow('ws' + ip, 180))
+    },
+  })
+  io.use((s, next) => {
+    const uid = guest(s.handshake.headers.cookie)
+    if (!getGuest.get(uid, Date.now())) return next(Error('session'))
+    s.data.uid = uid
+    s.data.ip = proxy ? String(s.handshake.headers['x-forwarded-for']).split(',').at(-1) : s.handshake.address
+    next()
+  })
+  // Historical statistics contain display names only, never session credentials.
+  db.exec(`CREATE TABLE IF NOT EXISTS activity(stamp INTEGER,code TEXT,activity TEXT,details TEXT);
+ CREATE TABLE IF NOT EXISTS totals(key TEXT PRIMARY KEY,n INTEGER);`)
+  const add = db.prepare('INSERT INTO totals VALUES(?,?) ON CONFLICT(key) DO UPDATE SET n=n+excluded.n')
+  function record(r: RecordRoom, old?: RecordRoom) {
+    const event = (key: string, details: string) => {
+      add.run(key, 1)
+      db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(Date.now(), r.code, key, details)
+      db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
+    }
+    if (!old) event('created', r.mode)
+    for (const p of r.players) if (p && !old?.players.some((o) => o?.uid === p.uid)) event('joins', p.name)
+    const g = r.game
+    if (!g) return
+    if (old?.game?.id !== g.id) {
+      event('matches', r.mode + ' · ' + g.order.map((i) => r.players[i]!.name).join(', '))
+      if (r.mode === 'teams') add.run('teams', 1)
+    }
+    if (g.last?.kind === 'move' && old?.game?.last?.at !== g.last.at) {
+      add.run('captures', g.last.victims?.length || 0)
+      if (g.last.to === 56) add.run('homes', 1)
+    }
+    if (g.phase === 'finished' && old?.game?.phase !== 'finished')
+      event(
+        'finished',
+        g.order
+          .filter((i) => i === g.winner || (g.mode === 'teams' && i % 2 === g.winner! % 2))
+          .map((i) => r.players[i]!.name)
+          .join(' + '),
+      )
+  }
+  const [salt, digest] = (process.env.ADMIN_HASH || '').split(':'),
+    admins = new Map<string, number>()
+  app.get('/admin', (_req, res) =>
+    res.set('X-Robots-Tag', 'noindex, nofollow').sendFile(resolve('web/dist/index.html')),
+  )
+  app.use('/api/admin', express.json({ limit: '2kb' }), (req, res, next) => {
+    if (!salt || !digest || !/^[a-f0-9]{64}$/.test(digest)) return res.sendStatus(503)
+    if (req.method === 'POST' && req.headers.origin !== origin) return res.sendStatus(403)
+    const session = hash(parseCookie(req.headers.cookie || '').orbit_admin || '')
+    if (req.path === '/login' && req.method === 'POST') {
+      if (!allow('login' + req.ip, 6)) return res.sendStatus(429)
+      if (
+        typeof req.body?.password !== 'string' ||
+        req.body.username !== (process.env.ADMIN_USERNAME || 'Bakul')
+      )
+        return res.sendStatus(401)
+      scrypt(req.body.password, salt, 32, (err, key) => {
+        if (err || !timingSafeEqual(key, Buffer.from(digest, 'hex'))) return res.sendStatus(401)
+        const value = randomBytes(32).toString('base64url')
+        for (const [key, expiry] of admins) if (expiry < Date.now()) admins.delete(key)
+        admins.set(hash(value), Date.now() + 28800000)
+        res.set(
+          'Set-Cookie',
+          stringifySetCookie({
+            name: 'orbit_admin',
+            value,
+            path: '/api/admin',
+            sameSite: 'strict',
+            httpOnly: true,
+            secure: origin.startsWith('https:'),
+            maxAge: 28800,
+          }),
+        )
+        res.json({ ok: true })
+      })
+      return
+    }
+    if (req.path === '/status') return res.json({ authenticated: (admins.get(session) || 0) > Date.now() })
+    if ((admins.get(session) || 0) <= Date.now()) return res.sendStatus(401)
+    if (req.path === '/logout') {
+      admins.delete(session)
+      return res.json({ ok: true })
+    }
+    next()
+  })
+  app.get('/api/admin/report', (_req, res) => {
+    const totals = Object.fromEntries(
+      db
+        .prepare('SELECT * FROM totals')
+        .all()
+        .map((a) => [a.key, a.n]),
+    )
+    const all = [...rooms.values()]
+    res.json({
+      created: 0,
+      joins: 0,
+      teams: 0,
+      matches: 0,
+      finished: 0,
+      captures: 0,
+      homes: 0,
+      ...totals,
+      guests: db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n,
+      rooms: all.map((r) => view(r, '')),
+      online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
+      history: db.prepare('SELECT * FROM activity ORDER BY rowid DESC LIMIT 200').all(),
+    })
+  })
+  app.post('/api/admin/manage', (req, res) => {
+    const result = z
+      .strictObject({
+        code: z.string().length(6),
+        v: z.int(),
+        cmd: z.enum(['close', 'remove', 'swap', 'host', 'mode', 'revoke']),
+        a: slot,
+        b: slot,
+      })
+      .safeParse(req.body)
+    if (!result.success) return res.sendStatus(400)
+    const { code, cmd, a, b, v } = result.data,
+      r = structuredClone(rooms.get(code))
+    if (!r || r.v !== v) return res.sendStatus(409)
+    if (cmd === 'close') {
+      io.to(code).emit('gone', code)
+      io.in(code).socketsLeave(code)
+      remove(code)
+    } else {
+      if (r.game) return res.sendStatus(409)
+      if (cmd === 'mode') r.mode = r.mode === 'teams' ? 'classic' : 'teams'
+      else if (cmd === 'swap') [r.players[a], r.players[b]] = [r.players[b], r.players[a]]
+      else {
+        const p = r.players[a]
+        if (!p) return res.sendStatus(409)
+        if (cmd === 'host') {
+          if (!p.online) return res.sendStatus(409)
+          r.players.forEach((o) => {
+            if (o) o.host = o === p
+          })
+        } else {
+          r.players[a] = null
+          if (cmd === 'revoke') {
+            db.prepare('DELETE FROM guests WHERE uid=?').run(p.uid)
+            for (const sock of io.sockets.sockets.values()) if (sock.data.uid === p.uid) sock.disconnect(true)
+          }
+        }
+      }
+      reconcile(r, Date.now(), retention)
+      commit(r)
+    }
+    res.json({ ok: true })
+  })
+  const upsert = db.prepare(
+    'INSERT INTO rooms VALUES(?,?) ON CONFLICT(code) DO UPDATE SET body=excluded.body',
+  )
+  const receipt = db.prepare('INSERT INTO receipts VALUES(?,?,?)')
+  const seen = db.prepare('SELECT code FROM receipts WHERE uid=? AND action=?')
+  function remove(code: string) {
+    db.prepare('DELETE FROM rooms WHERE code=?').run(code)
+    clearTimeout(timers.get(code))
+    timers.delete(code)
+    rooms.delete(code)
+  }
+  function schedule(r: RecordRoom) {
+    const g = r.game
+    const due = Math.min(
+      r.expires || Infinity,
+      r.autoAt || Infinity,
+      ...r.players.map((p) => p?.until || Infinity),
+      !r.expires && g?.deadline ? r.paused || g.deadline : Infinity,
+    )
+    clearTimeout(timers.get(r.code))
+    timers.delete(r.code)
+    if (Number.isFinite(due))
+      timers.set(
+        r.code,
+        setTimeout(() => tick(r.code), Math.max(1, due - Date.now())),
+      )
+  }
+  // No awaits between lookup, validation and commit. Publish only after durable commit.
+  function commit(r: RecordRoom, uid?: string, action?: string, restart = false) {
+    r.v++
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      if (!restart) record(r, rooms.get(r.code))
+      upsert.run(r.code, JSON.stringify(r))
+      if (uid && action) receipt.run(uid, action, r.code)
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+    rooms.set(r.code, r)
+    schedule(r)
+    for (const id of io.sockets.adapter.rooms.get(r.code) || []) {
+      const s = io.sockets.sockets.get(id)
+      if (!s) continue
+      if (locate(r, s.data.uid) < 0) {
+        s.leave(r.code)
+        s.emit('gone', r.code)
+      } else s.emit('state', { state: view(r, s.data.uid), time: Date.now() })
+    }
+    if (!r.players.some((p) => p && !p.left) && (!r.game || r.game.phase === 'finished')) remove(r.code)
+  }
+  function tick(code: string) {
+    const r = structuredClone(rooms.get(code))
+    if (!r) return
+    const now = Date.now()
+    if (r.expires && now >= r.expires) return remove(code)
+    reconcile(r, now, retention)
+    const g = r.game
+    const bot = !!r.autoAt && now >= r.autoAt
+    if (g && g.deadline && !r.expires && !r.paused && (bot || now >= g.deadline)) {
+      r.autoAt = 0
+      if (g.phase === 'roll') roll(g, g.turn, randomInt(1, 7), now, true)
+      else move(g, g.turn, bot ? choose(g) : legal(g)[0], now, true)
+      reconcile(r, now, retention)
+    }
+    commit(r)
+  }
+  for (const row of db.prepare('SELECT body FROM rooms').all()) {
+    const r: RecordRoom = JSON.parse(String(row.body)),
+      now = Date.now()
+    if (r.expires && r.expires <= now) {
+      remove(r.code)
+      continue
+    }
+    r.channel ??= randomUUID()
+    r.rules.quick ??= false
+    r.rules.pairs ??= false
+    r.rules.ranked ??= false
+    if (r.game) {
+      r.game.ranks ??= []
+      r.game.rules.pairs ??= false
+      r.game.rules.ranked ??= false
+      r.game.opening ??= [3, 3, 3, 3]
+      r.game.rules.quick ??= false
+    }
+    r.players.forEach((p) => {
+      if (p?.online) {
+        p.online = false
+        p.until = now + grace
+      }
+    })
+    if (!r.expires && r.game && !r.paused) r.game.deadline = Math.max(r.game.deadline, now + 15000)
+    reconcile(r, now, retention)
+    commit(r, undefined, undefined, true)
+  }
+  io.on('connection', (s) => {
+    const { uid, ip } = s.data
+    s.on('command', (data: unknown, ack: (r: Reply) => void) => {
+      if (typeof ack !== 'function') return
+      let code = ''
+      const reply = (error?: string) => {
+        const r = rooms.get(code)
+        ack({ time: Date.now(), error, state: r && locate(r, uid) >= 0 ? view(r, uid) : undefined })
+      }
+      if (!allow('cmd' + uid, 30, 5000) || !allow('ip' + ip, 1200)) return reply('slow')
+      if (!getGuest.get(uid, Date.now())) {
+        s.disconnect(true)
+        return
+      }
+      const valid = schema.safeParse(data)
+      if (!valid.success) return reply('invalid')
+      const q = valid.data,
+        now = Date.now()
+      try {
+        if (['join', 'sync'].includes(q.cmd) && !allow('search' + ip, 180)) return reply('slow')
+        const old = seen.get(uid, q.action)
+        code = String(old?.code || q.code || '')
+        if (old) {
+          const cached = rooms.get(code)
+          if (cached && locate(cached, uid) >= 0 && !s.rooms.has(code)) {
+            const restored = structuredClone(cached),
+              seat = restored.players[locate(restored, uid)]!
+            s.join(code)
+            if (!seat.online) {
+              seat.online = true
+              seat.until = 0
+              seat.since = restored.v + 1
+              reconcile(restored, now, retention)
+              commit(restored)
+            }
+          }
+          return reply()
+        }
+        if (q.cmd === 'create') {
+          if (
+            !allow('new' + ip, 40) ||
+            Array.from(rooms.values()).filter((r) => locate(r, uid) >= 0).length >= 8
+          )
+            return reply('slow')
+          do {
+            code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('')
+          } while (rooms.has(code))
+        }
+        const fresh = q.cmd === 'create'
+        const r: RecordRoom | undefined = fresh
+          ? {
+              code,
+              channel: randomUUID(),
+              v: 0,
+              mode: 'classic',
+              rules: { ...defaults },
+              players: [null, null, null, null],
+              game: null,
+              expires: 0,
+              leftMs: 0,
+              paused: 0,
+              held: '',
+            }
+          : structuredClone(rooms.get(code))
+        if (!r) return reply(allow('bad' + ip, 30) ? 'expired' : 'slow')
+        if (r.expires && r.expires <= now) {
+          remove(code)
+          return reply('expired')
+        }
+        let i = locate(r, uid)
+        if (i >= 0 && !r.game && !r.players[i]?.online && r.players[i]!.until <= now) {
+          reconcile(r, now, retention)
+          commit(r)
+          return reply('seat')
+        }
+        if (fresh || q.cmd === 'join' || q.cmd === 'sync') {
+          if (i < 0 && r.game && r.game.phase !== 'finished') {
+            i = r.players.findIndex((p) => p?.uid === uid)
+            if (i >= 0) r.players[i]!.left = false
+          }
+          if (i < 0) {
+            if (q.cmd === 'sync') return reply('seat')
+            if (!allow('join' + ip, 100) || !allow('join' + uid, 16)) return reply('slow')
+            if (!q.name) return reply('name')
+            if (r.game) return reply('started')
+            const first = r.players.findIndex(Boolean)
+            i = first < 0 ? 3 : !r.players[(first + 2) % 4] ? (first + 2) % 4 : r.players.findIndex((p) => !p)
+            if (r.mode === 'teams' && q.a !== undefined) {
+              const choice = seats.find((x) => x % 2 === q.a && !r.players[x])
+              if (choice === undefined) return reply('teamFull')
+              i = choice
+            }
+            if (i < 0) return reply('full')
+            r.players[i] = {
+              name: q.name,
+              avatar: q.avatar ?? 0,
+              uid,
+              host: fresh,
+              vote: false,
+              online: false,
+              left: false,
+              since: now,
+              until: 0,
+            }
+          }
+          const p = r.players[i]!
+          s.join(code)
+          if (p.online) return reply()
+          p.online = true
+          p.until = 0
+          p.since = r.v + 1
+          if (r.game?.phase === 'finished' && r.players.every((o) => !o || (o.online && o.vote)))
+            begin(r, now)
+        } else {
+          if (i < 0 || !s.rooms.has(code)) return reply('seat')
+          if (q.cmd === 'history') {
+            if (!allow('hist' + uid, 15, 10000)) return reply('slow')
+            return ack({
+              time: now,
+              messages: history
+                .all(r.channel, now - retentionChat, q.before || Number.MAX_SAFE_INTEGER)
+                .reverse() as unknown as Reply['messages'],
+            })
+          }
+          if (q.cmd === 'chat') {
+            if (!q.body) return reply('invalid')
+            if (!allow('chat' + uid, 7, 6000)) return reply('slow')
+            const { avatar, name } = r.players[i]!,
+              body = q.body
+            const inserted = chat.run(r.channel, now, hash(r.channel + uid + q.action), name, avatar, body)
+            if (inserted.changes)
+              io.to(code).emit('message', {
+                code,
+                message: { id: Number(inserted.lastInsertRowid), stamp: now, name, avatar, body },
+              })
+            return ack({ time: now })
+          }
+          if (q.cmd === 'react') {
+            if (q.emoji === undefined || !allow('emoji' + uid, 3, 4000)) return reply('slow')
+            io.to(code).emit('reaction', { code, i, emoji: q.emoji, at: now + 150 })
+            return reply()
+          }
+          apply(r, i, q, now)
+        }
+        reconcile(r, now, retention)
+        commit(r, uid, q.action)
+        reply()
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : ''
+        if (
+          ['players', 'offline', 'stale', 'left', 'turn', 'illegal', 'started', 'host', 'invalid'].includes(
+            reason,
+          )
+        )
+          reply(reason)
+        else {
+          console.error('Room transaction failed')
+          reply('server')
+        }
+      }
+    })
+    s.on('disconnecting', () => {
+      for (const code of s.rooms) {
+        const r = structuredClone(rooms.get(code))
+        if (
+          !r ||
+          Array.from(io.sockets.adapter.rooms.get(code) || []).some(
+            (id) => id !== s.id && io.sockets.sockets.get(id)?.data.uid === uid,
+          )
+        )
+          continue
+        const p = r.players[locate(r, uid)]
+        if (p) {
+          p.online = false
+          p.until = Date.now() + grace
+          reconcile(r, Date.now(), retention)
+          commit(r)
+        }
+      }
+    })
+  })
+  return {
+    http,
+    close: async () => {
+      await io.close()
+      clearInterval(sweep)
+      timers.forEach(clearTimeout)
+      db.close()
+    },
+  }
+}

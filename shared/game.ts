@@ -1,0 +1,217 @@
+export type Point = [number, number]
+export const colors = ['Red', 'Yellow', 'Green', 'Blue']
+export const marks = ['◆', '▲', '✚', '●']
+export const seats = [0, 1, 2, 3]
+export function rotate([x, y]: Point, n: number): Point {
+  for (let i = 0; i < (n + 4) % 4; i++) [x, y] = [14 - y, x]
+  return [x, y]
+}
+const quadrant: Point[] = [
+  [1, 6],
+  [2, 6],
+  [3, 6],
+  [4, 6],
+  [5, 6],
+  [6, 5],
+  [6, 4],
+  [6, 3],
+  [6, 2],
+  [6, 1],
+  [6, 0],
+  [7, 0],
+  [8, 0],
+]
+export const ring = seats.flatMap((c) => quadrant.map((p) => rotate(p, c)))
+export const safe = [0, 8, 13, 21, 26, 34, 39, 47]
+export const index = (c: number, p: number) => (13 * c + p) % 52
+export const yard = (c: number, t: number) =>
+  rotate([1.25 + 2.5 * (t % 2), 1.25 + 2.5 * Math.floor(t / 2)], c)
+export function point(c: number, p: number, t = 0): Point {
+  if (p < 0) return yard(c, t)
+  if (p < 51) return ring[index(c, p)]
+  return rotate([p === 56 ? 6.07 : p - 50, 7], c)
+}
+export const defaults = {
+  pairs: true,
+  ranked: true,
+  quick: true,
+  one: false,
+  capture: true,
+  finish: true,
+  penalty: true,
+  seconds: 30,
+}
+export type Rules = typeof defaults
+export type Mode = 'classic' | 'teams'
+export type Action = {
+  at: number
+  auto: boolean
+  by: number
+  color: number
+  die: number
+  kind: 'roll' | 'blocked' | 'third' | 'move'
+  token?: number
+  from?: number
+  to?: number
+  victims?: [number, number][]
+  bonus?: boolean
+}
+export type Game = {
+  id: string
+  mode: Mode
+  rules: Rules
+  order: number[]
+  started: number
+  ended: number
+  turn: number
+  phase: 'roll' | 'move' | 'finished'
+  ranks: number[]
+  opening: number[]
+  pawns: number[][]
+  captures: number[]
+  die: number
+  sixes: number
+  winner: number | null
+  last?: Action
+  previous?: Action
+  ready: number
+  deadline: number
+}
+export function start(
+  id: string,
+  mode: Mode,
+  rules: Rules,
+  order: number[],
+  first: number,
+  now: number,
+): Game {
+  if (
+    new Set(order).size !== order.length ||
+    order.length < (mode === 'teams' ? 4 : 2) ||
+    order.some((c) => !seats.includes(c)) ||
+    !order.includes(first) ||
+    (order.length === 2 && Math.abs(order[0] - order[1]) !== 2)
+  )
+    throw Error('players')
+  return {
+    id,
+    mode,
+    rules: { ...rules },
+    order: [...order].sort(),
+    turn: first,
+    started: now,
+    ended: 0,
+    phase: 'roll',
+    ranks: [],
+    opening: [0, 0, 0, 0],
+    pawns: seats.map(() => seats.map(() => -1)),
+    captures: [0, 0, 0, 0],
+    die: 0,
+    sixes: 0,
+    winner: null,
+    ready: now,
+    deadline: now + rules.seconds * 1000,
+  }
+}
+export const count = (g: Game, c: number) => g.pawns[c].filter((p) => p === 56).length
+export const ally = (g: Game, c: number, d: number) => c === d || (g.mode === 'teams' && c % 2 === d % 2)
+export const moving = (g: Game) => (g.mode === 'teams' && count(g, g.turn) === 4 ? (g.turn + 2) % 4 : g.turn)
+export const legal = (g: Game) =>
+  g.phase !== 'move'
+    ? []
+    : seats.filter((t) => {
+        const c = moving(g),
+          p = g.pawns[c][t]
+        if (p < 0) return g.die === 6 || (g.rules.one && g.die === 1)
+        const to = p + g.die
+        return to <= 56 && (!g.rules.pairs || opponents(g, c, to).length < 2)
+      })
+function opponents(g: Game, c: number, to: number) {
+  const cell = index(c, to)
+  const victims: [number, number][] = []
+  if (to < 51 && !safe.includes(cell))
+    g.order.forEach((d) => {
+      if (!ally(g, c, d))
+        g.pawns[d].forEach((p, i) => {
+          if (p >= 0 && p < 51 && index(d, p) === cell) victims.push([d, i])
+        })
+    })
+  return victims
+}
+export function preview(g: Game, t: number) {
+  if (!legal(g).includes(t)) throw Error('illegal')
+  const c = moving(g),
+    from = g.pawns[c][t],
+    to = from < 0 ? 0 : from + g.die
+  const path = Array.from({ length: to - from }, (_, i) => point(c, from + i + 1, t))
+  const cell = index(c, to),
+    star = to < 51 && safe.includes(cell)
+  const victims = opponents(g, c, to)
+  return { c, from, to, path, star, victims }
+}
+function next(g: Game, bonus: boolean) {
+  g.die = 0
+  g.phase = 'roll'
+  if (!bonus) {
+    g.sixes = 0
+    do {
+      g.turn = g.order[(g.order.indexOf(g.turn) + 1) % g.order.length]
+    } while (g.ranks.includes(g.turn))
+  }
+}
+function clock(g: Game, now: number, delay: number) {
+  g.ready = now + delay
+  g.deadline = g.phase === 'finished' ? 0 : g.ready + g.rules.seconds * 1000
+}
+function guard(g: Game, phase: Game['phase'], by: number, now: number) {
+  if (g.turn !== by || g.phase !== phase || now < g.ready) throw Error('turn')
+}
+export function roll(g: Game, by: number, die: number, now: number, auto = false) {
+  guard(g, 'roll', by, now)
+  if (!Number.isInteger(die) || die < 1 || die > 6) throw Error('illegal')
+  if (g.rules.quick && g.opening[by] === 2) die = 6
+  g.opening[by] = die === 6 ? 3 : Math.min(3, g.opening[by] + 1)
+  g.sixes = die === 6 ? g.sixes + 1 : 0
+  g.die = die
+  g.phase = 'move'
+  const third = g.rules.penalty && g.sixes === 3
+  const kind = third ? 'third' : legal(g).length ? 'roll' : 'blocked'
+  g.last = { at: now, by, color: moving(g), auto, kind, die }
+  if (kind !== 'roll') next(g, !third && die === 6)
+  clock(g, now, kind === 'roll' ? 740 : 1350)
+}
+export function move(g: Game, by: number, t: number, now: number, auto = false) {
+  guard(g, 'move', by, now)
+  const { c, from, to, victims } = preview(g, t)
+  g.pawns[c][t] = to
+  for (const [d, i] of victims) g.pawns[d][i] = -1
+  g.captures[by] += victims.length
+  const win = count(g, c) === 4 && (g.mode === 'classic' || count(g, (c + 2) % 4) === 4)
+  if (win) {
+    g.winner ??= c
+    if (g.mode === 'classic') g.ranks.push(c)
+  }
+  const end = win && (g.mode === 'teams' || !g.rules.ranked || g.ranks.length === g.order.length - 1)
+  if (end && g.mode === 'classic' && g.rules.ranked) g.ranks.push(g.order.find((i) => !g.ranks.includes(i))!)
+  const bonus =
+    !win && (g.die === 6 || (victims.length > 0 && g.rules.capture) || (to === 56 && g.rules.finish))
+  g.previous = g.last = {
+    at: now,
+    kind: 'move',
+    by,
+    color: c,
+    auto,
+    die: g.die,
+    token: t,
+    from,
+    to,
+    victims,
+    bonus,
+  }
+  if (end) {
+    g.phase = 'finished'
+    g.ended = now
+    g.die = 0
+  } else next(g, bonus)
+  clock(g, now, (from < 0 ? 320 : 110 * (to - from)) + (victims.length ? 360 : to === 56 ? 320 : 80))
+}

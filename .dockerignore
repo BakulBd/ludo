@@ -1,0 +1,12 @@
+**
+!web
+!web/**
+web/dist
+!server
+!server/**
+!shared
+!shared/**
+!package*.json
+!tsconfig.json
+!deploy
+!deploy/backup.mjs
