@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Remove Orbit Ludo completely: container, images, data, proxy include, CI key and this folder.
-# A final database copy goes to /root unless --no-backup is given. Other apps are untouched.
+# A final database copy goes to $HOME unless --no-backup is given. Other apps are untouched.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
@@ -32,6 +32,13 @@ compose down --remove-orphans --rmi all
 docker image ls "$image" --format '{{.Repository}}:{{.Tag}}' | xargs -r docker image rm >/dev/null 2>&1 || true
 # A previous manual installation owns its own volume. Leave it intact.
 # Proxy: only the include line or file this app added.
+if [[ -n $(env_get PROXY_CONTAINER) ]]; then
+  "$home/bin/proxy" remove || true
+fi
+if grep -q '# orbit-ludo$' < <(crontab -l 2>/dev/null); then
+  { crontab -l | grep -v '# orbit-ludo$' || true; } | crontab -
+  say 'Cron entry removed'
+fi
 if [[ -f /etc/caddy/Caddyfile ]] && grep -q '# orbit-ludo$' /etc/caddy/Caddyfile; then
   cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%s)"
   sed -i '/# orbit-ludo$/d' /etc/caddy/Caddyfile

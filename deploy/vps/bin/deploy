@@ -41,6 +41,7 @@ fi
 env_set TAG "$tag"
 if compose up -d --wait --wait-timeout 120 && healthy 20; then
   say "Live: $tag"
+  [[ -z $(env_get PROXY_CONTAINER) ]] || "$home/bin/proxy" ensure || say 'Proxy site check failed. See: bin/proxy apply'
 else
   say "Health check failed. Rolling back to $previous"
   env_set TAG "$previous"

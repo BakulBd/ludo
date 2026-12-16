@@ -2,8 +2,10 @@
 # One-time, idempotent Orbit Ludo setup on a VPS that already runs other sites.
 #   curl -fsSL https://raw.githubusercontent.com/BakulBd/ludo/main/deploy/vps/install.sh |
 #     sudo bash -s -- --ci-key "ssh-ed25519 AAAA... orbit-ludo-ci"
-# Options: --domain NAME  --port N  --tag TAG  --ci-key KEY  --proxy auto|caddy|nginx|none  --no-pull
+# Options: --domain NAME  --port N  --tag TAG  --ci-key KEY  --proxy auto|caddy|nginx|docker|none  --no-pull
+# --proxy docker uses an Nginx container that already owns ports 80/443 (see bin/proxy).
 # Everything goes into /opt/orbit-ludo (ORBIT_HOME). bin/uninstall removes it all again.
+# Without root (a docker-group user), set ORBIT_ALLOW_USER=1 and ORBIT_HOME=$HOME/orbit-ludo.
 set -euo pipefail
 umask 077
 home=${ORBIT_HOME:-/opt/orbit-ludo}
@@ -74,7 +76,9 @@ if [[ ! -s $home/data/orbit.sqlite ]] && docker volume inspect orbit-ludo_game_d
     -c 'cp -a /from/. /to/'
   say 'Copied. The previous installation retains its original volume.'
 fi
-chown -R 1000:1000 "$home/data"
+# The container runs as uid 1000. Without root, let Docker fix ownership.
+chown -R 1000:1000 "$home/data" 2>/dev/null ||
+  docker run --rm --user 0 --entrypoint chown -v "$home/data:/data" "$image:$tag" -R 1000:1000 /data
 chmod 700 "$home/data"
 
 # Port. Refuse to collide with another service.
@@ -82,21 +86,48 @@ owner=$(docker ps --filter "publish=$port" --format '{{.Names}}' | head -1)
 if [[ -n $owner && $owner != orbit-ludo-game-1 ]] || [[ -z $owner && -n $(ss -Htln "sport = :$port") ]]; then
   die "Port $port is in use by ${owner:-another process}. Re-run with --port N"
 fi
-compose up -d --wait --wait-timeout 120
-healthy 20 || die 'Started, but the health check failed. See: bin/status'
-say "Game is healthy on 127.0.0.1:$port"
-
-# Proxy. Add only this domain, validate, and roll back the edit if validation fails.
+# Proxy choice. Host Caddy or Nginx first; otherwise an Nginx container that publishes 443.
 if [[ $proxy == auto ]]; then
   if systemctl is-active -q caddy 2>/dev/null; then
     proxy=caddy
   elif systemctl is-active -q nginx 2>/dev/null; then
     proxy=nginx
+  elif grep -qv '^orbit-ludo' < <(docker ps --filter publish=443 --format '{{.Names}}'); then
+    proxy=docker
   else
     proxy=none
   fi
 fi
+if [[ $proxy == docker ]]; then
+  edge=${PROXY_CONTAINER:-$(env_get PROXY_CONTAINER)}
+  [[ -n $edge ]] || edge=$(docker ps --filter publish=443 --format '{{.Names}}' | grep -v '^orbit-ludo' | head -1 || true)
+  [[ -n $edge ]] || die 'No container publishes port 443. Use --proxy none'
+  docker exec "$edge" nginx -v >/dev/null 2>&1 || die "$edge does not run Nginx"
+  net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$edge" |
+    grep -v -e '^$' -e internal | head -1 || true)
+  [[ -n $net ]] || die "Cannot find a shared network on $edge"
+  project=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$edge")
+  bot=$(docker ps --filter "label=com.docker.compose.project=$project" --format '{{.Names}} {{.Image}}' |
+    awk '$2 ~ /certbot/ && !n++ {print $1}')
+  env_set PROXY_CONTAINER "$edge"
+  env_set CERTBOT_CONTAINER "$bot"
+  # The game joins the proxy's network under the alias orbit-ludo. Nothing else is shared.
+  printf 'services:\n  game:\n    networks:\n      default: {}\n      edge: {aliases: [orbit-ludo]}\nnetworks:\n  edge:\n    external: true\n    name: %s\n' \
+    "$net" >"$home/compose.edge.yaml"
+  chmod 600 "$home/compose.edge.yaml"
+fi
+compose up -d --wait --wait-timeout 120
+healthy 20 || die 'Started, but the health check failed. See: bin/status'
+say "Game is healthy on 127.0.0.1:$port"
+
+# Proxy. Add only this domain, validate, and roll back the edit if validation fails.
 case $proxy in
+  docker)
+    "$home/bin/proxy" apply
+    # Re-install the site within five minutes if the other app recreates its proxy container.
+    line="*/5 * * * * $home/bin/proxy ensure >/dev/null 2>&1 # orbit-ludo"
+    { crontab -l 2>/dev/null | grep -v '# orbit-ludo$' || true; echo "$line"; } | crontab -
+    ;;
   caddy)
     conf=/etc/caddy/Caddyfile
     printf '%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s\n}\n' "$domain" "$port" >"$home/proxy/Caddyfile"

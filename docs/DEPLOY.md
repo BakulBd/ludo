@@ -10,8 +10,8 @@ One self-contained folder on the VPS, `/opt/orbit-ludo`. GitHub Actions tests ev
   .env             domain, port, admin hash, live image tag (private, 600)
   data/            SQLite database (owned by uid 1000, 700)
   backups/         online backups, newest 14 kept (600)
-  proxy/Caddyfile  this domain only, when Caddy is the proxy
-  bin/             deploy, status, backup, restore, password, uninstall
+  proxy/           this domain only (Caddyfile, or nginx.conf for a proxy container)
+  bin/             deploy, status, backup, restore, password, proxy, uninstall
 ```
 
 The container listens on `127.0.0.1:5050` only. It runs read-only, without capabilities, with a 256 MB memory cap and rotated logs (3 × 10 MB). Only the live and previous images are kept.
@@ -47,6 +47,21 @@ The container listens on `127.0.0.1:5050` only. It runs read-only, without capab
 
 `bin/deploy` takes a lock, pulls the image, refreshes `compose.yaml` and `bin/` from the image, backs up the database, starts the new version and waits for `/health` and `/`. If either fails it restores the previous tag and the job fails. The CI key cannot open a shell, forward ports or run anything else. A weekly rebuild picks up Alpine and Node patches. Dependabot proposes action, npm and base-image updates.
 
+## Next to an app whose Nginx container owns ports 80 and 443
+
+On the current VPS, the WerTrader stack's `wertrader-nginx-1` container publishes ports 80 and 443, and the login user `deploy` (Docker group, no sudo) cannot write to `/opt`. Orbit Ludo is therefore installed in `/home/deploy/orbit-ludo` with `--proxy docker` (selected automatically when no host Caddy or Nginx runs and a container publishes port 443):
+
+```bash
+ORBIT_ALLOW_USER=1 ORBIT_HOME=$HOME/orbit-ludo bash install.sh --proxy docker --ci-key "ssh-ed25519 AAAA... orbit-ludo-ci"
+```
+
+- `compose.edge.yaml` adds the game to the proxy's public network (`wertrader_public`) under the alias `orbit-ludo`. Nothing else is shared, and the database stays private.
+- `bin/proxy apply` serves the ACME challenge, asks the stack's certbot container for a Let's Encrypt certificate (its 12-hour renewal loop renews it with the others), then copies one file, `conf.d/orbit-ludo.conf`, into the proxy container. The file is self-contained (own resolver, map and upstream variable). Nginx must pass `nginx -t` and is reloaded gracefully, so WerTrader never restarts. If validation fails, the previous state is restored.
+- A WerTrader deploy recreates its Nginx container without that file. A cron entry for `deploy` (`bin/proxy ensure`, every 5 minutes) and every Orbit Ludo deploy put it back, so the game can be unreachable for at most 5 minutes after a WerTrader release. WerTrader itself is never affected: when the game is stopped, Nginx still starts and answers 502 for this domain only.
+- To make it permanent inside WerTrader instead, add a mount for an extra sites folder to its Nginx service. Until then, no WerTrader file is changed.
+- GitHub variable `VPS_USER` is `deploy`, and the CI key's forced command is `/home/deploy/orbit-ludo/bin/deploy`.
+- `bin/uninstall` also removes the site from the proxy container and the cron entry.
+
 ## Operating
 
 ```bash
@@ -64,7 +79,7 @@ bin/password                       # change the admin password
 /opt/orbit-ludo/bin/uninstall
 ```
 
-It asks you to type the domain, saves a final database copy to `/root`, then removes the container, network and images, the proxy include, the CI key line and the folder. The final backup works with a stopped game as well. An older manual installation retains its separate `orbit-ludo_game_data` volume. Delete the DNS record and the GitHub variable `DEPLOY` afterwards.
+It asks you to type the domain, saves a final database copy to your home folder, then removes the container, network and images, the proxy include, the CI key line and the folder. The final backup works with a stopped game as well. An older manual installation retains its separate `orbit-ludo_game_data` volume. Delete the DNS record and the GitHub variable `DEPLOY` afterwards.
 
 ## Image size, memory and the Rust question
 

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# HTTPS for this app through an Nginx that runs in another app's container (for example the
+# WerTrader stack, which owns ports 80 and 443). Used when the VPS has no host Caddy or Nginx.
+#   bin/proxy apply    get or reuse the certificate, then install and validate the site
+#   bin/proxy ensure   re-install the site if the proxy container was recreated (cron, deploy)
+#   bin/proxy remove   take the site out again
+# The site is one file, conf.d/orbit-ludo.conf, in that container. It is validated with
+# `nginx -t` and applied with a graceful reload, so the other app keeps serving. If validation
+# fails the file is removed again. Settings: PROXY_CONTAINER, CERTBOT_CONTAINER, ACME_WEBROOT.
+set -euo pipefail
+umask 077
+# shellcheck source=lib.sh
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+proxy=$(env_get PROXY_CONTAINER)
+certbot=$(env_get CERTBOT_CONTAINER)
+webroot=$(env_get ACME_WEBROOT /var/www/acme)
+domain=$(env_get DOMAIN ludo.cloudclone.io)
+target=/etc/nginx/conf.d/orbit-ludo.conf
+site=$home/proxy/nginx.conf
+[[ -n $proxy ]] || die 'PROXY_CONTAINER is not set in .env'
+running() { [[ $(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null) == true ]]; }
+in_proxy() { docker exec "$proxy" "$@"; }
+has_cert() { in_proxy test -s "/etc/letsencrypt/live/$domain/fullchain.pem"; }
+
+render() {
+  local tls=$1
+  # Self-contained on purpose: its own resolver, map and upstream variable, so it never depends
+  # on the other app's configuration, and Nginx starts even while this app is stopped.
+  # shellcheck disable=SC2016 # $host, $http_upgrade and friends are Nginx variables.
+  {
+    printf '# Managed by Orbit Ludo (%s). Removed by bin/uninstall.\n' "$home"
+    printf 'map $http_upgrade $orbit_ludo_connection { default upgrade; %s close; }\n' "''"
+    printf 'server {\n  listen 80;\n  server_name %s;\n' "$domain"
+    printf '  location /.well-known/acme-challenge/ { root %s; }\n' "$webroot"
+    if ((tls)); then
+      printf '  location / { return 301 https://$host$request_uri; }\n}\n'
+      printf 'server {\n  listen 443 ssl;\n  http2 on;\n  server_name %s;\n' "$domain"
+      printf '  ssl_certificate /etc/letsencrypt/live/%s/fullchain.pem;\n' "$domain"
+      printf '  ssl_certificate_key /etc/letsencrypt/live/%s/privkey.pem;\n' "$domain"
+      printf '  add_header Strict-Transport-Security "max-age=31536000" always;\n'
+    fi
+    printf '  resolver 127.0.0.11 valid=10s ipv6=off;\n'
+    printf '  set $orbit_ludo http://orbit-ludo:3000;\n'
+    printf '  location / {\n'
+    printf '    proxy_pass $orbit_ludo;\n    proxy_http_version 1.1;\n'
+    printf '    proxy_set_header Host $host;\n'
+    printf '    proxy_set_header X-Forwarded-Proto $scheme;\n'
+    printf '    proxy_set_header X-Forwarded-For $remote_addr;\n'
+    printf '    proxy_set_header Upgrade $http_upgrade;\n'
+    printf '    proxy_set_header Connection $orbit_ludo_connection;\n'
+    printf '    proxy_read_timeout 90s;\n    proxy_buffering off;\n  }\n}\n'
+  } >"$site"
+  chmod 644 "$site"
+}
+
+install_site() {
+  local backup
+  backup=$(mktemp)
+  in_proxy cat "$target" >"$backup" 2>/dev/null || : >"$backup"
+  docker cp -q "$site" "$proxy:$target"
+  if in_proxy nginx -t -q 2>/dev/null; then
+    in_proxy nginx -s reload
+    rm -f "$backup"
+  else
+    if [[ -s $backup ]]; then docker cp -q "$backup" "$proxy:$target"; else in_proxy rm -f "$target"; fi
+    rm -f "$backup"
+    die "Nginx in $proxy rejected the site. The previous state was restored."
+  fi
+}
+
+case ${1:-} in
+  apply)
+    running "$proxy" || die "Proxy container $proxy is not running"
+    mkdir -p "$home/proxy"
+    if ! has_cert; then
+      # Serve the ACME challenge first, then ask the other app's certbot for a certificate.
+      # Its renewal loop renews every certificate in its volume, this one included.
+      render 0 && install_site
+      if [[ -z $certbot ]] || ! running "$certbot"; then die "No certbot container; the site runs on http only"; fi
+      docker exec "$certbot" certbot certonly --webroot -w "$webroot" -d "$domain" \
+        --non-interactive --agree-tos --keep-until-expiring --quiet
+      has_cert || die "Certificate for $domain was not issued; the site runs on http only"
+    fi
+    render 1 && install_site
+    say "https://$domain is served by $proxy"
+    ;;
+  ensure)
+    # Quiet and cheap: only acts when the file is missing or differs (after the other app
+    # redeployed and recreated its proxy container).
+    running "$proxy" || exit 0
+    [[ -f $site ]] || exit 0
+    in_proxy cat "$target" 2>/dev/null | cmp -s - "$site" && exit 0
+    install_site
+    echo "$(date -u +%FT%TZ) re-installed site in $proxy" >>"$home/proxy/ensure.log"
+    ;;
+  remove)
+    if running "$proxy" && in_proxy test -e "$target"; then
+      in_proxy rm -f "$target"
+      in_proxy nginx -t -q 2>/dev/null && in_proxy nginx -s reload
+      say "Site removed from $proxy"
+    fi
+    ;;
+  *) die 'Usage: bin/proxy apply|ensure|remove' ;;
+esac
