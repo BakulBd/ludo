@@ -57,8 +57,9 @@ ORBIT_ALLOW_USER=1 ORBIT_HOME=$HOME/orbit-ludo bash install.sh --proxy docker --
 
 - `compose.edge.yaml` adds the game to the proxy's public network (`wertrader_public`) under the alias `orbit-ludo`. Nothing else is shared, and the database stays private.
 - `bin/proxy apply` serves the ACME challenge, asks the stack's certbot container for a Let's Encrypt certificate (its 12-hour renewal loop renews it with the others), then copies one file, `conf.d/orbit-ludo.conf`, into the proxy container. The file is self-contained (own resolver, map and upstream variable). Nginx must pass `nginx -t` and is reloaded gracefully, so WerTrader never restarts. If validation fails, the previous state is restored.
-- A WerTrader deploy recreates its Nginx container without that file. A cron entry for `deploy` (`bin/proxy ensure`, every 5 minutes) and every Orbit Ludo deploy put it back, so the game can be unreachable for at most 5 minutes after a WerTrader release. WerTrader itself is never affected: when the game is stopped, Nginx still starts and answers 502 for this domain only.
-- To make it permanent inside WerTrader instead, add a mount for an extra sites folder to its Nginx service. Until then, no WerTrader file is changed.
+- WerTrader's Nginx mounts `/opt/wertrader/sites` at `/etc/nginx/sites` and includes `*.conf` from it. The site file lives there as `orbit-ludo.conf`, so it survives every WerTrader release and weekly rebuild. `bin/proxy` detects the mount, writes the file there, validates it with `nginx -t` and reloads gracefully. If validation fails, the previous file is restored. WerTrader's deploy creates the folder, and switches extra sites off (instead of failing) if Nginx would not start with them.
+- Without such a mount (any other proxy container), the file is copied into the container's `conf.d` instead. A cron entry for `deploy` (`bin/proxy ensure`, every 5 minutes) and every Orbit Ludo deploy put it back after the container is recreated. With the mount, the same check simply confirms the file.
+- When the game is stopped, Nginx still starts and answers 502 for this domain only.
 - GitHub variable `VPS_USER` is `deploy`, and the CI key's forced command is `/home/deploy/orbit-ludo/bin/deploy`.
 - `bin/uninstall` also removes the site from the proxy container and the cron entry.
 

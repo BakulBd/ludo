@@ -4,9 +4,13 @@
 #   bin/proxy apply    get or reuse the certificate, then install and validate the site
 #   bin/proxy ensure   re-install the site if the proxy container was recreated (cron, deploy)
 #   bin/proxy remove   take the site out again
-# The site is one file, conf.d/orbit-ludo.conf, in that container. It is validated with
-# `nginx -t` and applied with a graceful reload, so the other app keeps serving. If validation
-# fails the file is removed again. Settings: PROXY_CONTAINER, CERTBOT_CONTAINER, ACME_WEBROOT.
+# The site is one file, orbit-ludo.conf. When the proxy mounts a host folder at /etc/nginx/sites
+# (WerTrader: /opt/wertrader/sites), the file lives there and survives the other app's releases.
+# Otherwise it is copied into conf.d of the running container, and cron re-applies it after the
+# container is recreated. PROXY_SITES_DIR stages the file in that folder before the mount exists.
+# Every change is validated with `nginx -t` and applied with a graceful reload, so the other app
+# keeps serving. If validation fails, the previous state is restored.
+# Settings in .env: PROXY_CONTAINER, CERTBOT_CONTAINER, ACME_WEBROOT, PROXY_SITES_DIR.
 set -euo pipefail
 umask 077
 # shellcheck source=lib.sh
@@ -20,6 +24,10 @@ site=$home/proxy/nginx.conf
 [[ -n $proxy ]] || die 'PROXY_CONTAINER is not set in .env'
 running() { [[ $(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null) == true ]]; }
 in_proxy() { docker exec "$proxy" "$@"; }
+# Host folder mounted at /etc/nginx/sites in the proxy, if any. It wins over PROXY_SITES_DIR.
+mounted=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/nginx/sites"}}{{.Source}}{{end}}{{end}}' \
+  "$proxy" 2>/dev/null || true)
+sites=${mounted:-$(env_get PROXY_SITES_DIR)}
 has_cert() { in_proxy test -s "/etc/letsencrypt/live/$domain/fullchain.pem"; }
 
 render() {
@@ -53,19 +61,52 @@ render() {
   chmod 644 "$site"
 }
 
-install_site() {
-  local backup
-  backup=$(mktemp)
-  in_proxy cat "$target" >"$backup" 2>/dev/null || : >"$backup"
-  docker cp -q "$site" "$proxy:$target"
+# Put $site in place and make Nginx use it. Sets changed=1 when the proxy saw a difference.
+changed=0
+apply_site() {
+  local host_old='' copy_old='' live=0 file
+  changed=0
+  if [[ -n $sites ]]; then
+    file=$sites/orbit-ludo.conf
+    mkdir -p "$sites"
+    if ! cmp -s "$site" "$file"; then
+      if [[ -f $file ]]; then host_old=$(mktemp) && cp "$file" "$host_old"; else host_old=none; fi
+      install -m 644 "$site" "$sites/.orbit-ludo.conf.new"
+      mv "$sites/.orbit-ludo.conf.new" "$file"
+      [[ -z $mounted ]] || live=1
+    fi
+  fi
+  if [[ -n $mounted ]]; then
+    # The mounted file is live. A conf.d copy from before the mount would define the site twice.
+    if in_proxy test -e "$target"; then
+      copy_old=$(mktemp) && in_proxy cat "$target" >"$copy_old"
+      in_proxy rm -f "$target"
+      live=1
+    fi
+  elif ! in_proxy cat "$target" 2>/dev/null | cmp -s - "$site"; then
+    copy_old=$(mktemp)
+    in_proxy cat "$target" >"$copy_old" 2>/dev/null || : >"$copy_old"
+    docker cp -q "$site" "$proxy:$target"
+    live=1
+  fi
+  ((live)) || return 0
   if in_proxy nginx -t -q 2>/dev/null; then
     in_proxy nginx -s reload
-    rm -f "$backup"
-  else
-    if [[ -s $backup ]]; then docker cp -q "$backup" "$proxy:$target"; else in_proxy rm -f "$target"; fi
-    rm -f "$backup"
-    die "Nginx in $proxy rejected the site. The previous state was restored."
+    changed=1
+    [[ $host_old == none || -z $host_old ]] || rm -f "$host_old"
+    [[ -z $copy_old ]] || rm -f "$copy_old"
+    return 0
   fi
+  if [[ $host_old == none ]]; then
+    rm -f "$file"
+  elif [[ -n $host_old ]]; then
+    install -m 644 "$host_old" "$file" && rm -f "$host_old"
+  fi
+  if [[ -n $copy_old ]]; then
+    if [[ -s $copy_old ]]; then docker cp -q "$copy_old" "$proxy:$target"; else in_proxy rm -f "$target"; fi
+    rm -f "$copy_old"
+  fi
+  die "Nginx in $proxy rejected the site. The previous state was restored."
 }
 
 case ${1:-} in
@@ -75,13 +116,13 @@ case ${1:-} in
     if ! has_cert; then
       # Serve the ACME challenge first, then ask the other app's certbot for a certificate.
       # Its renewal loop renews every certificate in its volume, this one included.
-      render 0 && install_site
+      render 0 && apply_site
       if [[ -z $certbot ]] || ! running "$certbot"; then die "No certbot container; the site runs on http only"; fi
       docker exec "$certbot" certbot certonly --webroot -w "$webroot" -d "$domain" \
         --non-interactive --agree-tos --keep-until-expiring --quiet
       has_cert || die "Certificate for $domain was not issued; the site runs on http only"
     fi
-    render 1 && install_site
+    render 1 && apply_site
     say "https://$domain is served by $proxy"
     ;;
   ensure)
@@ -89,16 +130,16 @@ case ${1:-} in
     # redeployed and recreated its proxy container).
     running "$proxy" || exit 0
     [[ -f $site ]] || exit 0
-    in_proxy cat "$target" 2>/dev/null | cmp -s - "$site" && exit 0
-    install_site
-    echo "$(date -u +%FT%TZ) re-installed site in $proxy" >>"$home/proxy/ensure.log"
+    apply_site
+    ((!changed)) || echo "$(date -u +%FT%TZ) re-applied site in $proxy${mounted:+ via $mounted}" >>"$home/proxy/ensure.log"
     ;;
   remove)
-    if running "$proxy" && in_proxy test -e "$target"; then
+    [[ -z $sites ]] || rm -f "$sites/orbit-ludo.conf"
+    if running "$proxy"; then
       in_proxy rm -f "$target"
       in_proxy nginx -t -q 2>/dev/null && in_proxy nginx -s reload
-      say "Site removed from $proxy"
     fi
+    say "Site removed from $proxy"
     ;;
   *) die 'Usage: bin/proxy apply|ensure|remove' ;;
 esac
