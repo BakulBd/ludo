@@ -1,5 +1,6 @@
 import type { Game, Mode, Rules } from './game.ts'
 export type Player = {
+  muted?: boolean
   avatar: number
   name: string
   online: boolean
@@ -8,6 +9,7 @@ export type Player = {
   vote: boolean
 }
 export type Room = {
+  locked?: boolean
   code: string
   v: number
   mode: Mode
@@ -19,6 +21,7 @@ export type Room = {
 export type View = Room & { me: number }
 export type Message = { id: number; stamp: number; avatar: number; name: string; body: string }
 export type Cmd =
+  | 'profile'
   | 'chat'
   | 'history'
   | 'create'
@@ -58,7 +61,13 @@ export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export function normalize(s: string) {
   return s.trim().split(/[?#]/)[0].replace(/\/$/, '').split('/').pop()!.replace(/[\s-]/g, '').toUpperCase()
 }
+export type Policy = { accepting: boolean; notice: string }
 export type Report = {
+  policy: Policy
+  uptime: number
+  archivedMessages: number
+  connections: number
+
   rooms: View[]
   online: number
   guests: number

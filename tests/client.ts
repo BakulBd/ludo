@@ -4,8 +4,8 @@ import { once } from 'node:events'
 import { service } from '../server/service.ts'
 import type { Request, Reply, View } from '../shared/protocol.ts'
 export const origin = 'http://localhost:5173'
-export async function boot(file = ':memory:', retention?: number) {
-  const server = service(file, origin, retention)
+export async function boot(file = ':memory:', retention?: number, clock?: () => number) {
+  const server = service(file, origin, retention, false, clock)
   server.http.listen(0, '127.0.0.1')
   await once(server.http, 'listening')
   const addr = server.http.address()
@@ -32,16 +32,14 @@ export async function client(url: string, prev?: string) {
     view = state!
   })
   const cmd = async (cmd: Request['cmd'], args: Partial<Request> = {}): Promise<Reply> => {
-    const out: Reply = await s
-      .timeout(3000)
-      .emitWithAck('command', {
-        cmd,
-        code: view?.code,
-        id: view?.game?.id,
-        v: view?.v,
-        action: randomUUID(),
-        ...args,
-      })
+    const out: Reply = await s.timeout(3000).emitWithAck('command', {
+      cmd,
+      code: view?.code,
+      id: view?.game?.id,
+      v: view?.v,
+      action: randomUUID(),
+      ...args,
+    })
     if (out.state) view = out.state
     return out
   }

@@ -15,7 +15,8 @@
     "test": "node --test tests/*.test.ts",
     "e2e": "node tests/browser.ts",
     "load": "node tests/load.ts",
-    "flow": "node tests/flow.ts"
+    "flow": "node tests/flow.ts",
+    "test:local": "node tests/local-browser.ts"
   },
   "dependencies": {
     "cookie": "2.0.2",

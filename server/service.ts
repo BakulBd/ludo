@@ -9,7 +9,15 @@ import { parseCookie, stringifySetCookie } from 'cookie'
 import { Server } from 'socket.io'
 import { z } from 'zod'
 import { seats, start, defaults, move, roll, legal, moving } from '../shared/game.ts'
-import { alphabet, type Player, type Request, type Reply, type Room, type View } from '../shared/protocol.ts'
+import {
+  alphabet,
+  type Policy,
+  type Player,
+  type Request,
+  type Reply,
+  type Room,
+  type View,
+} from '../shared/protocol.ts'
 const slot = z.int().min(0).max(3)
 const schema = z.strictObject({
   body: z
@@ -21,6 +29,7 @@ const schema = z.strictObject({
     .optional(),
   before: z.int().positive().optional(),
   cmd: z.enum([
+    'profile',
     'chat',
     'history',
     'create',
@@ -71,7 +80,7 @@ const schema = z.strictObject({
   emoji: z.int().min(0).max(11).optional(),
   auto: z.boolean().optional(),
 })
-type Guest = Player & { uid: string; until: number; since: number }
+type Guest = Player & { uid: string; until: number; since: number; pauseUsed?: boolean }
 export type RecordRoom = Omit<Room, 'players'> & {
   players: (Guest | null)[]
   channel: string
@@ -97,10 +106,12 @@ function view(r: RecordRoom, uid: string): View {
     paused,
     game,
     me: locate(r, uid),
+    locked: !!r.locked,
     players: r.players.map(
       (p) =>
         p && {
           avatar: p.avatar ?? 0,
+          muted: !!p.muted,
           name: p.name,
           online: p.online,
           host: p.host,
@@ -149,7 +160,8 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
     r.paused = 0
   }
   const key = g.id + '-' + g.ready
-  if (!r.paused && !current.online && current.until > now && r.held !== key) {
+  if (!r.paused && !current.online && !current.pauseUsed && current.until > now && r.held !== key) {
+    current.pauseUsed = true
     r.held = key
     r.paused = Math.min(current.until, now + 5000)
     r.leftMs = Math.max(0, g.deadline - Math.max(g.ready, now))
@@ -192,6 +204,10 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
     } else fail('started')
     return
   }
+  if (q.cmd === 'profile' && q.name && q.avatar !== undefined) {
+    Object.assign(r.players[i]!, { name: q.name, avatar: q.avatar })
+    return
+  }
   if (!r.players[i]!.host) fail('host')
   if (q.cmd === 'mode' && q.mode) r.mode = q.mode
   else if (q.cmd === 'rules' && q.rules) r.rules = q.rules
@@ -214,7 +230,13 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
     begin(r, now)
   } else fail('invalid')
 }
-export function service(file: string, origin: string, retention = 900000, proxy = false) {
+export function service(
+  file: string,
+  origin: string,
+  retention = 900000,
+  proxy = false,
+  clock: () => number = Date.now,
+) {
   mkdirSync(dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
@@ -226,13 +248,16 @@ export function service(file: string, origin: string, retention = 900000, proxy 
  CREATE INDEX IF NOT EXISTS message_age ON messages(stamp);`)
   const retentionChat = 7 * 86400000
   const cleanChat = db.prepare('DELETE FROM messages WHERE stamp<=?')
-  cleanChat.run(Date.now() - retentionChat)
+  cleanChat.run(clock() - retentionChat)
   const chat = db.prepare(
     'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body) VALUES(?,?,?,?,?,?)',
   )
   const history = db.prepare(
     'SELECT id,stamp,name,avatar,body FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
   )
+  db.exec('CREATE TABLE IF NOT EXISTS configuration(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  const readPolicy = db.prepare("SELECT value FROM configuration WHERE key='policy'").get()
+  let policy: Policy = readPolicy ? JSON.parse(String(readPolicy.value)) : { accepting: true, notice: '' }
   const getGuest = db.prepare('SELECT 1 FROM guests WHERE uid=? AND expires>?')
   const app = express(),
     http = createServer(app)
@@ -242,16 +267,16 @@ export function service(file: string, origin: string, retention = 900000, proxy 
   const limits = new Map<string, { n: number; end: number }>()
   function allow(key: string, n: number, ms = 60000) {
     let l = limits.get(key)
-    if (!l || Date.now() >= l.end) {
-      l = { n: 0, end: Date.now() + ms }
+    if (!l || clock() >= l.end) {
+      l = { n: 0, end: clock() + ms }
       limits.set(key, l)
     }
     return ++l.n <= n
   }
   const sweep = setInterval(() => {
-    cleanChat.run(Date.now() - retentionChat)
-    for (const [key, l] of limits) if (Date.now() >= l.end) limits.delete(key)
-    db.prepare('DELETE FROM guests WHERE expires<=?').run(Date.now())
+    cleanChat.run(clock() - retentionChat)
+    for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
+    db.prepare('DELETE FROM guests WHERE expires<=?').run(clock())
   }, 60000)
   const guest = (cookie = '') => hash(parseCookie(cookie).orbit || '')
   app.disable('x-powered-by')
@@ -276,10 +301,10 @@ export function service(file: string, origin: string, retention = 900000, proxy 
   })
   app.post('/api/session', (req, res) => {
     let uid = guest(req.headers.cookie)
-    if (!getGuest.get(uid, Date.now())) {
+    if (!getGuest.get(uid, clock())) {
       const value = randomBytes(32).toString('base64url')
       uid = hash(value)
-      db.prepare('INSERT INTO guests VALUES(?,?)').run(uid, Date.now() + 2592000000)
+      db.prepare('INSERT INTO guests VALUES(?,?)').run(uid, clock() + 2592000000)
       res.set(
         'Set-Cookie',
         stringifySetCookie({
@@ -322,7 +347,7 @@ export function service(file: string, origin: string, retention = 900000, proxy 
   })
   io.use((s, next) => {
     const uid = guest(s.handshake.headers.cookie)
-    if (!getGuest.get(uid, Date.now())) return next(Error('session'))
+    if (!getGuest.get(uid, clock())) return next(Error('session'))
     s.data.uid = uid
     s.data.ip = proxy ? String(s.handshake.headers['x-forwarded-for']).split(',').at(-1) : s.handshake.address
     next()
@@ -334,7 +359,7 @@ export function service(file: string, origin: string, retention = 900000, proxy 
   function record(r: RecordRoom, old?: RecordRoom) {
     const event = (key: string, details: string) => {
       add.run(key, 1)
-      db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(Date.now(), r.code, key, details)
+      db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(clock(), r.code, key, details)
       db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
     }
     if (!old) event('created', r.mode)
@@ -377,8 +402,8 @@ export function service(file: string, origin: string, retention = 900000, proxy 
       scrypt(req.body.password, salt, 32, (err, key) => {
         if (err || !timingSafeEqual(key, Buffer.from(digest, 'hex'))) return res.sendStatus(401)
         const value = randomBytes(32).toString('base64url')
-        for (const [key, expiry] of admins) if (expiry < Date.now()) admins.delete(key)
-        admins.set(hash(value), Date.now() + 28800000)
+        for (const [key, expiry] of admins) if (expiry < clock()) admins.delete(key)
+        admins.set(hash(value), clock() + 28800000)
         res.set(
           'Set-Cookie',
           stringifySetCookie({
@@ -395,13 +420,28 @@ export function service(file: string, origin: string, retention = 900000, proxy 
       })
       return
     }
-    if (req.path === '/status') return res.json({ authenticated: (admins.get(session) || 0) > Date.now() })
-    if ((admins.get(session) || 0) <= Date.now()) return res.sendStatus(401)
+    if (req.path === '/status') return res.json({ authenticated: (admins.get(session) || 0) > clock() })
+    if ((admins.get(session) || 0) <= clock()) return res.sendStatus(401)
     if (req.path === '/logout') {
       admins.delete(session)
       return res.json({ ok: true })
     }
     next()
+  })
+  function adminEvent(code: string, details: string) {
+    db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(clock(), code, 'admin', details)
+    db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
+  }
+  app.post('/api/admin/policy', (req, res) => {
+    const result = z
+      .strictObject({ accepting: z.boolean(), notice: z.string().trim().max(140) })
+      .safeParse(req.body)
+    if (!result.success) return res.sendStatus(400)
+    db.prepare("INSERT OR REPLACE INTO configuration VALUES('policy',?)").run(JSON.stringify(result.data))
+    policy = result.data
+    adminEvent('Orbit', policy.accepting ? 'Open for new rooms' : 'New rooms on hold')
+    io.emit('policy', policy)
+    res.json({ ok: true })
   })
   app.get('/api/admin/report', (_req, res) => {
     const totals = Object.fromEntries(
@@ -420,6 +460,12 @@ export function service(file: string, origin: string, retention = 900000, proxy 
       captures: 0,
       homes: 0,
       ...totals,
+      policy,
+      uptime: Math.floor(process.uptime()),
+      connections: io.sockets.sockets.size,
+      archivedMessages: db
+        .prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
+        .get(clock() - retentionChat)!.n,
       guests: db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n,
       rooms: all.map((r) => view(r, '')),
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
@@ -431,7 +477,22 @@ export function service(file: string, origin: string, retention = 900000, proxy 
       .strictObject({
         code: z.string().length(6),
         v: z.int(),
-        cmd: z.enum(['close', 'remove', 'swap', 'host', 'mode', 'revoke']),
+        cmd: z.enum([
+          'close',
+          'remove',
+          'swap',
+          'host',
+          'mode',
+          'revoke',
+          'lock',
+          'mute',
+          'clear',
+          'rules',
+          'shuffle',
+        ]),
+        match: z.uuid().optional(),
+        muted: z.boolean().optional(),
+        rules: schema.shape.rules,
         a: slot,
         b: slot,
       })
@@ -439,14 +500,39 @@ export function service(file: string, origin: string, retention = 900000, proxy 
     if (!result.success) return res.sendStatus(400)
     const { code, cmd, a, b, v } = result.data,
       r = structuredClone(rooms.get(code))
-    if (!r || r.v !== v) return res.sendStatus(409)
+    if (!r) return res.sendStatus(409)
+    // Moves do not change seat ownership. Bind live chat moderation to this match
+    // and expected mute state, so a concurrent roll needn't block moderation.
+    const liveChat =
+      r.game &&
+      result.data.match === r.game.id &&
+      (cmd === 'clear' || (cmd === 'mute' && result.data.muted === !!r.players[a]?.muted))
+    if (result.data.match && result.data.match !== r.game?.id) return res.sendStatus(409)
+    if (r.v !== v && !liveChat) return res.sendStatus(409)
+    const targetName = r.players[a]?.name
     if (cmd === 'close') {
       io.to(code).emit('gone', code)
       io.in(code).socketsLeave(code)
       remove(code)
+    } else if (cmd === 'clear') {
+      db.prepare('DELETE FROM messages WHERE channel=?').run(r.channel)
+      io.to(code).emit('clearChat', code)
+    } else if (cmd === 'mute') {
+      const p = r.players[a]
+      if (!p) return res.sendStatus(409)
+      p.muted = !p.muted
+      commit(r)
     } else {
       if (r.game) return res.sendStatus(409)
-      if (cmd === 'mode') r.mode = r.mode === 'teams' ? 'classic' : 'teams'
+      if (cmd === 'lock') r.locked = !r.locked
+      else if (cmd === 'rules') {
+        if (!result.data.rules) return res.sendStatus(400)
+        r.rules = result.data.rules
+      } else if (cmd === 'shuffle') {
+        if (r.mode !== 'teams' || active(r).length !== 4) return res.sendStatus(409)
+        const j = randomInt(2) * 2 + 1
+        ;[r.players[2], r.players[j]] = [r.players[j], r.players[2]]
+      } else if (cmd === 'mode') r.mode = r.mode === 'teams' ? 'classic' : 'teams'
       else if (cmd === 'swap') [r.players[a], r.players[b]] = [r.players[b], r.players[a]]
       else {
         const p = r.players[a]
@@ -464,9 +550,13 @@ export function service(file: string, origin: string, retention = 900000, proxy 
           }
         }
       }
-      reconcile(r, Date.now(), retention)
+      reconcile(r, clock(), retention)
       commit(r)
     }
+    adminEvent(
+      code,
+      cmd + (['mute', 'remove', 'revoke', 'host', 'swap'].includes(cmd) ? ' · ' + (targetName || a) : ''),
+    )
     res.json({ ok: true })
   })
   const upsert = db.prepare(
@@ -493,7 +583,7 @@ export function service(file: string, origin: string, retention = 900000, proxy 
     if (Number.isFinite(due))
       timers.set(
         r.code,
-        setTimeout(() => tick(r.code), Math.max(1, due - Date.now())),
+        setTimeout(() => tick(r.code), Math.max(1, due - clock())),
       )
   }
   // No awaits between lookup, validation and commit. Publish only after durable commit.
@@ -517,14 +607,14 @@ export function service(file: string, origin: string, retention = 900000, proxy 
       if (locate(r, s.data.uid) < 0) {
         s.leave(r.code)
         s.emit('gone', r.code)
-      } else s.emit('state', { state: view(r, s.data.uid), time: Date.now() })
+      } else s.emit('state', { state: view(r, s.data.uid), time: clock() })
     }
     if (!r.players.some((p) => p && !p.left) && (!r.game || r.game.phase === 'finished')) remove(r.code)
   }
   function tick(code: string) {
     const r = structuredClone(rooms.get(code))
     if (!r) return
-    const now = Date.now()
+    const now = clock()
     if (r.expires && now >= r.expires) return remove(code)
     reconcile(r, now, retention)
     const g = r.game
@@ -539,7 +629,7 @@ export function service(file: string, origin: string, retention = 900000, proxy 
   }
   for (const row of db.prepare('SELECT body FROM rooms').all()) {
     const r: RecordRoom = JSON.parse(String(row.body)),
-      now = Date.now()
+      now = clock()
     if (r.expires && r.expires <= now) {
       remove(r.code)
       continue
@@ -558,6 +648,7 @@ export function service(file: string, origin: string, retention = 900000, proxy 
     r.players.forEach((p) => {
       if (p?.online) {
         p.online = false
+        p.pauseUsed = false
         p.until = now + grace
       }
     })
@@ -566,23 +657,24 @@ export function service(file: string, origin: string, retention = 900000, proxy 
     commit(r, undefined, undefined, true)
   }
   io.on('connection', (s) => {
+    s.emit('policy', policy)
     const { uid, ip } = s.data
     s.on('command', (data: unknown, ack: (r: Reply) => void) => {
       if (typeof ack !== 'function') return
       let code = ''
       const reply = (error?: string) => {
         const r = rooms.get(code)
-        ack({ time: Date.now(), error, state: r && locate(r, uid) >= 0 ? view(r, uid) : undefined })
+        ack({ time: clock(), error, state: r && locate(r, uid) >= 0 ? view(r, uid) : undefined })
       }
       if (!allow('cmd' + uid, 30, 5000) || !allow('ip' + ip, 1200)) return reply('slow')
-      if (!getGuest.get(uid, Date.now())) {
+      if (!getGuest.get(uid, clock())) {
         s.disconnect(true)
         return
       }
       const valid = schema.safeParse(data)
       if (!valid.success) return reply('invalid')
       const q = valid.data,
-        now = Date.now()
+        now = clock()
       try {
         if (['join', 'sync'].includes(q.cmd) && !allow('search' + ip, 180)) return reply('slow')
         const old = seen.get(uid, q.action)
@@ -604,6 +696,7 @@ export function service(file: string, origin: string, retention = 900000, proxy 
           return reply()
         }
         if (q.cmd === 'create') {
+          if (!policy.accepting) return reply('maintenance')
           if (
             !allow('new' + ip, 40) ||
             Array.from(rooms.values()).filter((r) => locate(r, uid) >= 0).length >= 8
@@ -649,6 +742,7 @@ export function service(file: string, origin: string, retention = 900000, proxy 
             if (q.cmd === 'sync') return reply('seat')
             if (!allow('join' + ip, 100) || !allow('join' + uid, 16)) return reply('slow')
             if (!q.name) return reply('name')
+            if (r.locked) return reply('locked')
             if (r.game) return reply('started')
             const first = r.players.findIndex(Boolean)
             i = first < 0 ? 3 : !r.players[(first + 2) % 4] ? (first + 2) % 4 : r.players.findIndex((p) => !p)
@@ -689,6 +783,7 @@ export function service(file: string, origin: string, retention = 900000, proxy 
                 .reverse() as unknown as Reply['messages'],
             })
           }
+          if (r.players[i]?.muted && (q.cmd === 'chat' || q.cmd === 'react')) return reply('muted')
           if (q.cmd === 'chat') {
             if (!q.body) return reply('invalid')
             if (!allow('chat' + uid, 7, 6000)) return reply('slow')
@@ -739,8 +834,9 @@ export function service(file: string, origin: string, retention = 900000, proxy 
         const p = r.players[locate(r, uid)]
         if (p) {
           p.online = false
-          p.until = Date.now() + grace
-          reconcile(r, Date.now(), retention)
+          p.pauseUsed = false
+          p.until = clock() + grace
+          reconcile(r, clock(), retention)
           commit(r)
         }
       }

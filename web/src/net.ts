@@ -20,10 +20,25 @@ export async function send(q: Omit<Request, 'action'>): Promise<Reply> {
   return { error: 'server', time: Date.now() }
 }
 let audio: AudioContext | undefined
+let master: GainNode | undefined
+let muted = false
+export function muteAudio(value: boolean) {
+  muted = value
+  if (master && audio) master.gain.setTargetAtTime(value ? 0 : 1, audio.currentTime, 0.006)
+}
 export function unlock() {
   if (!window.AudioContext) return
-  audio ??= new AudioContext()
-  if (audio.state === 'suspended') void audio.resume()
+  try {
+    if (!audio || audio.state === 'closed') {
+      audio = new AudioContext()
+      master = audio.createGain()
+      master.gain.value = muted ? 0 : 1
+      master.connect(audio.destination)
+    }
+    if (audio.state !== 'running') void audio.resume().catch(() => {})
+  } catch {
+    /* Sound is optional on devices without an audio output. */
+  }
 }
 // Small synthesized cues. All voices share the unlocked audio clock.
 function note(
@@ -34,7 +49,7 @@ function note(
   volume = 0.056,
   type: OscillatorType = 'sine',
 ) {
-  if (!audio || audio.state !== 'running') return
+  if (!audio || !master || muted || audio.state !== 'running') return
   const ctx = audio,
     o = ctx.createOscillator(),
     gain = ctx.createGain(),
@@ -45,12 +60,11 @@ function note(
   gain.gain.setValueAtTime(0.0001, at)
   gain.gain.exponentialRampToValueAtTime(volume, at + 0.006)
   gain.gain.exponentialRampToValueAtTime(0.0001, at + len)
-  o.connect(gain).connect(ctx.destination)
+  o.connect(gain).connect(master)
   o.start(at)
   o.stop(at + len)
 }
-export function sound(kind: string, haptic: boolean, steps = 1) {
-  if (haptic) navigator.vibrate?.(kind === 'capture' ? [25, 40, 40] : 14)
+export function sound(kind: string, steps = 1) {
   if (['blocked', 'third', 'roll'].includes(kind)) {
     ;[0, 0.073, 0.17, 0.257, 0.376, 0.478, 0.555, 0.631].forEach((t, i) => {
       note(830 + i * 80, t, 0.046, 220, 0.044, 'triangle')

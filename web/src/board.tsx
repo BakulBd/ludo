@@ -22,6 +22,7 @@ export const cells = [
 export type BoardProps = {
   game?: Game | null
   me?: number
+  fixed?: boolean
   select?: number
   pick?: (i: number) => void
   confirm?: () => void
@@ -33,7 +34,7 @@ export type BoardProps = {
   offset?: number
   ready?: boolean
 }
-export function layout({ game: g, me = 3, select }: BoardProps) {
+export function layout({ game: g, me = 3, select, fixed }: BoardProps) {
   const choices = g && g.turn === me ? legal(g) : []
   const path = g && select !== undefined && choices.includes(select) ? preview(g, select).path : []
   const pieces = (g?.pawns || demo).flatMap((vals, c) =>
@@ -58,7 +59,7 @@ export function layout({ game: g, me = 3, select }: BoardProps) {
       }
     }),
     path,
-    rot: 3 - me,
+    rot: fixed ? 0 : 3 - me,
   }
 }
 function Flat(props: BoardProps) {
@@ -186,6 +187,7 @@ export const Board = memo(
   (a, b) =>
     a.game === b.game &&
     a.me === b.me &&
+    a.fixed === b.fixed &&
     a.select === b.select &&
     a.ready === b.ready &&
     a.top === b.top &&

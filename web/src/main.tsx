@@ -2,6 +2,10 @@ import { lazy as ReactLazy, useEffect, useState, useRef, Suspense, type ReactNod
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
+  Smartphone,
+  Maximize,
+  Minimize,
+  Pause,
   MessageCircle,
   ChevronsLeft,
   ChevronsRight,
@@ -31,9 +35,20 @@ import {
   Link2,
 } from 'lucide-react'
 import { colors, marks, legal, preview, count, moving, ally, type Rules } from '../../shared/game.ts'
-import { normalize, alphabet, reactions, type Request, type Reply, type View } from '../../shared/protocol.ts'
-import { socket, send, sound, voice, unlock, connect } from './net.ts'
+import {
+  normalize,
+  alphabet,
+  reactions,
+  type Request,
+  type Reply,
+  type View,
+  type Policy,
+} from '../../shared/protocol.ts'
+import { socket, send, sound, voice, unlock, muteAudio, connect } from './net.ts'
 import { Board, Dice } from './board.tsx'
+import { useFullscreen } from './fullscreen.ts'
+import { LocalSetup } from './local-setup.tsx'
+import { loadLocal, localKey, localCode, localStep } from './local.ts'
 import { Avatar } from './avatar.tsx'
 import { Chat } from './chat.tsx'
 import { skins } from './skins.ts'
@@ -43,10 +58,31 @@ import '@fontsource-variable/baloo-2'
 import '@fontsource-variable/noto-sans-bengali'
 import './style.css'
 
-const storage = localStorage
+// Some embedded and privacy browsers block storage even on property access.
+function readSetting(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function remember(key: string, value: string | number) {
+  try {
+    localStorage.setItem(key, String(value))
+  } catch {
+    /* Keep preferences in React for this tab. */
+  }
+}
+function storedSettings() {
+  try {
+    return JSON.parse(readSetting('settings') || '{}')
+  } catch {
+    return {}
+  }
+}
 const random = (a: string[]) => a[Math.floor(Math.random() * a.length)]
 const guest =
-  storage.nick ||
+  readSetting('nick') ||
   random(['Sunny', 'Cosmic', 'Misty', 'Swift', 'Lucky', 'Starry']) +
     ' ' +
     random(['Fox', 'Panda', 'Tiger', 'Cat', 'Bear'])
@@ -54,6 +90,9 @@ const initial = location.pathname.startsWith('/r/')
   ? normalize(location.pathname.slice(3).replace(/%20/gi, ' '))
   : ''
 const errors: Record<string, [string, string]> = {
+  muted: ['Chat and reactions are muted for this seat', 'এই আসনের চ্যাট ও ইমোজি বন্ধ আছে'],
+  locked: ['The lobby is locked', 'লবিতে নতুন করে যোগ দেওয়া বন্ধ'],
+  maintenance: ['New rooms are temporarily paused', 'আপাতত নতুন রুম খোলা বন্ধ'],
   teamFull: ['This team is full. Choose the other team.', 'এই দলে জায়গা নেই। অন্য দল বাছুন।'],
   expired: ['Room not found or expired', 'রুম পাওয়া যায়নি বা মেয়াদ শেষ'],
   seat: ['Your seat is unavailable', 'আপনার আসনটি আর নেই'],
@@ -105,20 +144,23 @@ const prefs = {
 }
 type Pref = keyof typeof prefs
 function App() {
-  const [opt, setOpt] = useState<typeof prefs>({ ...prefs, ...JSON.parse(storage.settings || '{}') })
+  const [opt, setOpt] = useState<typeof prefs>({ ...prefs, ...storedSettings() })
   const l = (en: string, bn: string) => (opt.bn ? bn : en)
+  useEffect(() => {
+    muteAudio(opt.mute)
+  }, [opt.mute])
   const toggle = (key: Pref) => {
     const next = { ...opt, [key]: !opt[key] }
     setOpt(next)
-    storage.settings = JSON.stringify(next)
+    remember('settings', JSON.stringify(next))
   }
-  const [skin, skinSet] = useState(Number(storage.skin) || 0)
+  const [skin, skinSet] = useState(skins[Number(readSetting('skin'))] ? Number(readSetting('skin')) : 0)
   const [unread, mark] = useState(false),
     [fx, playFx] = useState<{ at: number; i: number; emoji: number }>()
   const pref = useRef(opt),
     opened = useRef('')
   const [side, setSide] = useState<number>()
-  const [avatar, setAvatar] = useState(Number(storage.avatar ?? Math.floor(Math.random() * 8)))
+  const [avatar, setAvatar] = useState(Number(readSetting('avatar') ?? Math.floor(Math.random() * 8)))
   const [nick, setNick] = useState<string>(guest),
     [code, setCode] = useState(initial),
     [modal, setModal] = useState(''),
@@ -127,22 +169,38 @@ function App() {
   opened.current = modal
   const [resume, setResume] = useState(''),
     [info, setInfo] = useState<{ mode: string; size: number; started: boolean }>()
-  const [r, setRoom] = useState<View>(),
+  const [showOffline, setShowOffline] = useState(!navigator.onLine)
+  const [policy, setPolicy] = useState<Policy>({ accepting: true, notice: '' })
+  const [saved, setSaved] = useState(loadLocal)
+  const [offlineReady, cacheReady] = useState(false)
+  const [r, setRoom] = useState<View | undefined>(() =>
+      location.hash === '#play' && !initial ? saved : undefined,
+    ),
     [online, setOnline] = useState(false),
     [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (online) {
+      setShowOffline(false)
+      return
+    }
+    const timeoutId = setTimeout(() => setShowOffline(true), 1200)
+    return () => clearTimeout(timeoutId)
+  }, [online])
   const [notice, setNotice] = useState(''),
     [manual, setManual] = useState(''),
     [tray, setTray] = useState(false)
   const [swap, setSwap] = useState<number>(),
     [sel, select] = useState<number>(),
     [tick, setTick] = useState(Date.now())
-  const current = useRef<View | undefined>(undefined),
+  const current = useRef<View | undefined>(r),
     offset = useRef(0),
     lock = useRef(false),
     timeout = useRef(0),
     bubble = useRef(0)
   const cn = normalize(code),
     valid = cn.length === 6 && [...cn].every((c) => alphabet.includes(c))
+  const local = r?.code === localCode
+  const full = useFullscreen(!!r?.game)
   const g = r?.game,
     me = r?.me ?? 3,
     host = r?.players[me]?.host,
@@ -162,7 +220,26 @@ function App() {
     clearTimeout(timeout.current)
     timeout.current = window.setTimeout(() => setNotice(''), 3200)
   }
+  function useLocalGame(state: View, persist = true) {
+    if (persist) {
+      try {
+        localStorage.setItem(localKey, JSON.stringify(state))
+      } catch {
+        toast(l('Storage unavailable. Keep this tab open.', 'সেভ করা যায়নি। এই ট্যাব খোলা রাখুন।'))
+      }
+    }
+    setSaved(state)
+    current.current = state
+    offset.current = 0
+    setRoom(state)
+    setTick(Date.now())
+    setTray(false)
+    setModal('')
+    select(undefined)
+    history.replaceState(null, '', '/#play')
+  }
   function home() {
+    const currentMode = current.current?.code
     mark(false)
     playFx(undefined)
     current.current = undefined
@@ -170,16 +247,18 @@ function App() {
     setModal('')
     setJoining(false)
     setCode('')
-    setResume('')
+    if (currentMode !== localCode) setResume('')
     setSwap(undefined)
     setInfo(undefined)
     setTray(false)
     history.replaceState(null, '', '/')
+    window.dispatchEvent(new Event('orbit-home'))
   }
   function receive({ state, time }: Reply) {
     if (!state) return
     const old = current.current
     if (old?.code === state.code && old.v > state.v) return
+    if (state.game && !old?.game && opened.current === 'profile') setModal('')
     offset.current = time - Date.now()
     current.current = state
     setRoom(state)
@@ -189,6 +268,33 @@ function App() {
   }
   async function act(cmd: Request['cmd'], args: Partial<Request> = {}) {
     if (lock.current) return
+    if (local && r) {
+      if (current.current !== r) return
+      if (cmd === 'leave') {
+        home()
+        return
+      }
+      if (cmd === 'react' && args.emoji !== undefined) {
+        playFx({ at: Date.now(), i: me, emoji: args.emoji })
+        if (!opt.mute) voice(args.emoji)
+        clearTimeout(bubble.current)
+        bubble.current = window.setTimeout(() => playFx(undefined), 1750)
+      }
+      if (cmd === 'roll' || cmd === 'move' || cmd === 'rematch') {
+        const disk = loadLocal()
+        if (disk && (disk.game?.id !== g?.id || disk.v > r.v)) {
+          useLocalGame(disk, false)
+          toast('stale')
+          return
+        }
+        try {
+          useLocalGame(localStep(r, cmd, args.token, args.auto))
+        } catch {
+          toast('turn')
+        }
+      }
+      return
+    }
     lock.current = true
     setBusy(true)
     const res = await send({ cmd, code: r?.code, v: r?.v, id: g?.id, ...args })
@@ -203,10 +309,10 @@ function App() {
       home()
       if (r && g && !done) setResume(r.code)
     }
-    if (['create', 'join', 'sync'].includes(cmd)) {
+    if (['create', 'join', 'sync', 'profile'].includes(cmd)) {
       setJoining(false)
       setModal('')
-      storage.nick = nick.trim()
+      remember('nick', nick.trim())
     }
     if (cmd === 'swap') setSwap(undefined)
   }
@@ -214,7 +320,7 @@ function App() {
     const sync = async () => {
       if (!socket.connected) return
       const c = current.current?.code
-      if (c) {
+      if (c && c !== localCode) {
         const res = await send({ cmd: 'sync', code: c })
         if (current.current?.code === c) {
           if (res.state) receive(res)
@@ -227,13 +333,14 @@ function App() {
       setOnline(true)
     }
     socket
+      .on('policy', setPolicy)
       .on('connect', sync)
       .on('connect_error', (e) => {
-        if (e.message === 'session') location.reload()
+        if (e.message === 'session' && current.current?.code !== localCode) location.reload()
       })
       .on('disconnect', (reason) => {
         setOnline(false)
-        if (reason === 'io server disconnect') location.reload()
+        if (reason === 'io server disconnect' && current.current?.code !== localCode) location.reload()
       })
       .on('state', (res) => {
         if (current.current?.code === res.state.code) receive(res)
@@ -257,27 +364,58 @@ function App() {
           Math.max(0, at - Date.now() - offset.current),
         )
       })
+    const restore = () => {
+      const next = loadLocal()
+      setSaved(next)
+      if (
+        current.current?.code === localCode &&
+        next &&
+        (next.game?.id !== current.current.game?.id || next.v > current.current.v)
+      )
+        useLocalGame(next, false)
+    }
+    window.addEventListener('storage', (e) => {
+      if (e.key === localKey) restore()
+    })
     const wake = () => {
       if (!document.hidden) {
+        restore()
         setTick(Date.now())
+        unlock()
         void sync()
       }
     }
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('pageshow', wake)
-    window.addEventListener('pointerdown', unlock, { once: true })
-    window.addEventListener('touchend', unlock, { once: true })
-    window.addEventListener('keydown', unlock, { once: true })
-    const init = () =>
-      connect()
+    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('touchend', unlock)
+    window.addEventListener('keydown', unlock)
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker
+        .register('/sw.js')
+        .then(() => navigator.serviceWorker.ready)
+        .then(() => cacheReady(true))
+        .catch(() => {})
+    }
+    let booting = false
+    const init = async () => {
+      if (booting || socket.connected || !navigator.onLine || current.current?.code === localCode) return
+      booting = true
+      await connect()
         .then((codes) => {
-          if (initial && codes.includes(initial)) void act('sync', { code: initial })
+          if (location.pathname.startsWith('/r/') && initial && codes.includes(initial))
+            void act('sync', { code: initial })
           else setResume(codes.at(-1) || '')
         })
         .catch(() => {
-          toast('server')
-          setTimeout(init, 4000)
+          setTimeout(init, 8000)
         })
+        .finally(() => {
+          booting = false
+        })
+    }
+    window.addEventListener('online', init)
+    window.addEventListener('orbit-home', init)
     void init()
   }, [])
   useEffect(() => {
@@ -297,13 +435,26 @@ function App() {
   }, [cn, joining, valid, !!r])
   useEffect(() => {
     if (!g || done) return
-    const id = setInterval(() => {
-      if (!document.hidden) setTick(Date.now())
-    }, 125)
-    return () => clearInterval(id)
-  }, [g?.id, done])
+    const delay = g.ready - offset.current - Date.now()
+    const finish = window.setTimeout(() => setTick(Date.now()), Math.max(0, delay + 10))
+    const reveal = window.setTimeout(
+      () => setTick(Date.now()),
+      Math.max(0, (g.last?.at || 0) + 720 - offset.current - Date.now()),
+    )
+    const id = local
+      ? undefined
+      : window.setInterval(() => {
+          if (!document.hidden) setTick(Date.now())
+        }, 500)
+    return () => {
+      clearInterval(id)
+      clearTimeout(finish)
+      clearTimeout(reveal)
+    }
+  }, [g, local, done])
   useEffect(() => {
     if (!g || !last || document.hidden || Date.now() + offset.current - last.at > 450) return
+    if (opt.vibrate) navigator.vibrate?.(last.victims?.length ? [25, 40, 40] : 14)
     if (!opt.mute)
       sound(
         g.phase === 'finished'
@@ -313,7 +464,6 @@ function App() {
             : last.to === 56
               ? 'finish'
               : last.kind,
-        opt.vibrate,
         last.from === -1 ? 1 : last.die,
       )
   }, [last?.at])
@@ -321,7 +471,8 @@ function App() {
     if (
       !g ||
       !ready ||
-      !online ||
+      (!local && !online) ||
+      !!modal ||
       busy ||
       !opt.auto ||
       !choices.length ||
@@ -330,10 +481,12 @@ function App() {
     )
       return
     if (new Set(choices.map((t) => g.pawns[moving(g)][t])).size === 1) {
-      const id = setTimeout(() => void act('move', { token: choices[0], auto: true }), 950)
+      const id = setTimeout(() => {
+        if (!document.hidden) void act('move', { token: choices[0], auto: true })
+      }, 740)
       return () => clearTimeout(id)
     }
-  }, [g?.ready, ready, online, busy, opt.auto, sel, r?.v])
+  }, [g?.ready, ready, online, busy, opt.auto, sel, r?.v, modal])
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -381,7 +534,9 @@ function App() {
       })}
     </div>
   )
-  const leave = icon(l('Leave', 'বের হোন'), <LogOut />, () => setModal('leave'))
+  const leave = local
+    ? icon(l('Pause game', 'বিরতি'), <Pause />, () => setModal('pause'))
+    : icon(l('Leave', 'বের হোন'), <LogOut />, () => setModal('leave'))
   const ruleText = (u: Rules) =>
     [
       u.quick
@@ -404,7 +559,7 @@ function App() {
               ? l('Play for all places', 'সবার স্থান ঠিক হওয়া পর্যন্ত খেলা')
               : l('First to finish wins immediately', 'প্রথম জনের জয়ে খেলা শেষ'),
           ]),
-      u.seconds + l('s per decision', ' সেকেন্ড প্রতি সিদ্ধান্তে'),
+      local ? l('No timer', 'সময় সীমা নেই') : u.seconds + l('s per decision', ' সেকেন্ড প্রতি সিদ্ধান্তে'),
     ].join(' • ')
   const how = l('How to play', 'খেলার নিয়ম')
   const nickname = (
@@ -463,7 +618,7 @@ function App() {
               <b>
                 {g.ranks.includes(i) ? '#' + (g.ranks.indexOf(i) + 1) + ' ' : ''}
                 {name(i)}
-                {i === me ? ' ' + l('(you)', '(আপনি)') : ''}
+                {!local && i === me ? ' ' + l('(you)', '(আপনি)') : ''}
               </b>
               <small>
                 {marks[i]}{' '}
@@ -482,7 +637,7 @@ function App() {
         ))}
       </div>
     )
-  const disabled = busy || !online
+  const disabled = busy || (!local && !online)
   const confirm = () => {
     if (ready && chosen) void act('move', { token: sel })
   }
@@ -512,7 +667,7 @@ function App() {
       ? name(g.turn) + l(' · Reconnecting', ' · ফিরছেন')
       : !ready && last?.kind !== 'move' && now - (last?.at ?? 0) < 720
         ? l('Rolling…', 'পাশা ঘুরছে…')
-        : mine
+        : mine && !local
           ? l('Your turn', 'আপনার পালা')
           : name(g.turn) + l('’s turn', ' এর পালা'))
   const canRoll = !disabled && ready && mine && g?.phase === 'roll' && !r?.paused
@@ -520,7 +675,14 @@ function App() {
   return (
     <>
       <Sky />
-      <div className={(opt.reduce ? 'reduce ' : '') + 'app ' + (g ? 'playing' : r ? 'waiting' : 'landing')}>
+      <div
+        className={
+          (full.focus ? 'focusMode ' : '') +
+          (opt.reduce ? 'reduce ' : '') +
+          'app ' +
+          (g ? 'playing' : r ? 'waiting' : 'landing')
+        }
+      >
         <header>
           {r ? (
             <>
@@ -536,6 +698,16 @@ function App() {
             </button>
           )}
           <div className="tools">
+            {g &&
+              icon(
+                full.active
+                  ? l('Exit fullscreen', 'পূর্ণ পর্দা ছাড়ুন')
+                  : document.fullscreenEnabled
+                    ? l('Fullscreen', 'পূর্ণ পর্দা')
+                    : l('Focus view', 'বোর্ড বড় করুন'),
+                full.active ? <Minimize /> : <Maximize />,
+                full.toggle,
+              )}
             {g && icon(l('Change view', 'দৃশ্য বদলান'), <Layers />, () => toggle('top'))}
             {r && !g && chat}
             {lang}
@@ -622,13 +794,27 @@ function App() {
                   </div>
                 )}
                 {nickname}
+                {(policy.notice || !policy.accepting || showOffline) && (
+                  <small className="availability">
+                    {showOffline
+                      ? joining
+                        ? l('Reconnect to join this room.', 'যোগ দিতে ইন্টারনেট চালু করুন।')
+                        : l('Offline? Choose Pass & play below.', 'ইন্টারনেট নেই? এক ফোনে খেলুন।')
+                      : policy.notice || l('New rooms are paused', 'নতুন রুম খোলা বন্ধ')}
+                  </small>
+                )}
                 {!joining && resume && (
-                  <button type="button" className="resume" onClick={() => void act('sync', { code: resume })}>
+                  <button
+                    type="button"
+                    className="resume"
+                    disabled={disabled}
+                    onClick={() => void act('sync', { code: resume })}
+                  >
                     <RefreshCw />
                     {l('Resume Match', 'আবার খেলুন')} · {resume}
                   </button>
                 )}
-                <button className="gold" disabled={disabled}>
+                <button className="gold" disabled={disabled || (!joining && !policy.accepting)}>
                   {joining ? <LogIn /> : <Plus />}
                   {joining ? l('Join Room', 'রুমে যোগ দিন') : l('Create Room', 'রুম তৈরি করুন')}
                 </button>
@@ -638,6 +824,20 @@ function App() {
                     {l('Join Room', 'রুমে যোগ দিন')}
                   </button>
                 )}
+                {!joining && (
+                  <div className="passLinks">
+                    {saved && (
+                      <button type="button" onClick={() => useLocalGame(saved, false)}>
+                        <RefreshCw size={17} />
+                        {l('Resume local', 'আগের খেলা')}
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setModal('local')}>
+                      <Smartphone size={18} />
+                      {l('Pass & play', 'এক ফোনে খেলুন')}
+                    </button>
+                  </div>
+                )}
               </form>
             </div>
             <Board hero low={opt.low} flat={opt.flat} reduce={opt.reduce} />
@@ -645,6 +845,18 @@ function App() {
         ) : !g ? (
           <main className="lobby panel">
             <h2>{l('Room lobby', 'খেলার রুম')}</h2>
+            <button
+              className="editProfile"
+              onClick={() => {
+                setNick(name(me))
+                setAvatar(r.players[me]!.avatar)
+                setModal('profile')
+              }}
+            >
+              <Pencil size={14} />
+              {l('Edit name & avatar', 'নাম ও অ্যাভাটার বদলান')}
+            </button>
+            {r.locked && <small>{l('Lobby locked by admin', 'অ্যাডমিন নতুন সদস্য নেওয়া বন্ধ করেছেন')}</small>}
             <div className="invite">
               <button title={l('Copy code', 'কোড কপি')} onClick={() => copy(r.code)}>
                 {r.code}
@@ -779,6 +991,7 @@ function App() {
               game={g}
               offset={offset.current}
               me={me}
+              fixed={local}
               select={ready ? sel : undefined}
               pick={(t) => {
                 if (ready) select(t)
@@ -795,11 +1008,15 @@ function App() {
                 </div>
               )}
               <div className={'turn c' + g.turn + (mine ? ' mine' : '')} aria-live="polite">
-                <i style={{ width: (seconds / (r.paused ? 5 : g.rules.seconds)) * 100 + '%' }} />
+                {!local && <i style={{ width: (seconds / (r.paused ? 5 : g.rules.seconds)) * 100 + '%' }} />}
                 <span>
                   {marks[g.turn]} {title}
                 </span>
-                <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>
+                {local ? (
+                  <Smartphone size={18} />
+                ) : (
+                  <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>
+                )}
               </div>
               <div className="hint" role="status">
                 {g.ranks.includes(me)
@@ -840,7 +1057,7 @@ function App() {
                     ))}
                 </div>
                 <div className={'controls c' + g.turn}>
-                  {chat}
+                  {local ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('options')) : chat}
                   <button
                     className={
                       'rollPad' +
@@ -913,7 +1130,7 @@ function App() {
             <h2>
               {team
                 ? l('Team ', 'দল ') + (g.winner! % 2 ? 'B' : 'A') + l(' wins!', ' জিতেছে!')
-                : ally(g, me, g.winner!)
+                : !local && ally(g, me, g.winner!)
                   ? l('You win!', 'আপনি জিতেছেন!')
                   : name(g.winner!) + l(' wins!', ' জিতেছেন!')}
             </h2>
@@ -928,16 +1145,18 @@ function App() {
               onClick={() => act('rematch')}
             >
               <RefreshCw />
-              {r.players.some((p) => p?.left)
-                ? l('A player left', 'একজন চলে গেছেন')
-                : l('Rematch', 'আবার খেলুন') +
-                  ' · ' +
-                  r.players.filter((p) => p?.vote).length +
-                  '/' +
-                  g.order.length}
+              {local
+                ? l('Rematch', 'আবার খেলুন')
+                : r.players.some((p) => p?.left)
+                  ? l('A player left', 'একজন চলে গেছেন')
+                  : l('Rematch', 'আবার খেলুন') +
+                    ' · ' +
+                    r.players.filter((p) => p?.vote).length +
+                    '/' +
+                    g.order.length}
             </button>
-            <button className="back" onClick={() => setModal('leave')}>
-              {l('Leave room', 'রুম ছাড়ুন')}
+            <button className="back" onClick={() => (local ? home() : setModal('leave'))}>
+              {local ? l('Home', 'প্রথম পাতা') : l('Leave room', 'রুম ছাড়ুন')}
             </button>
           </section>
         </div>
@@ -954,8 +1173,61 @@ function App() {
               <h3>{l('Copy manually', 'কপি করুন')}</h3>
               <input readOnly onFocus={(e) => e.target.select()} value={manual} />
             </>
+          ) : modal === 'profile' && r && !g ? (
+            <>
+              <h2>{l('Your seat', 'আপনার আসন')}</h2>
+              <input
+                className="code"
+                aria-label={l('Nickname', 'ডাকনাম')}
+                maxLength={24}
+                value={nick}
+                onChange={(e) => setNick(e.target.value)}
+              />
+              <div className="avatars profileAvatars">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <button
+                    key={i}
+                    aria-label={l('Avatar ', 'অ্যাভাটার ') + (i + 1)}
+                    className={i === avatar ? 'chosen' : ''}
+                    onClick={() => setAvatar(i)}
+                  >
+                    <Avatar i={i} />
+                  </button>
+                ))}
+              </div>
+              <button
+                className="gold"
+                disabled={disabled || !nick.trim()}
+                onClick={() => {
+                  remember('avatar', avatar)
+                  void act('profile', { name: nick.trim(), avatar })
+                }}
+              >
+                {l('Save', 'সেভ করুন')}
+              </button>
+            </>
+          ) : modal === 'local' ? (
+            <LocalSetup
+              bn={opt.bn}
+              first={{ name: nick.trim() || guest, avatar }}
+              saved={saved}
+              begin={useLocalGame}
+              advanced={advanced}
+              offlineReady={offlineReady}
+            />
+          ) : modal === 'pause' && local ? (
+            <>
+              <h2>{l('Paused', 'বিরতি')}</h2>
+              <p>{title}</p>
+              <button className="gold" onClick={() => setModal('')}>
+                {l('Resume game', 'খেলায় ফিরুন')}
+              </button>
+              <button className="back" onClick={home}>
+                {l('Save & exit', 'সেভ করে বের হোন')}
+              </button>
+            </>
           ) : modal === 'chat' && r ? (
-            <Chat code={r.code} bn={opt.bn} turn={title || undefined} />
+            <Chat muted={!!r.players[me]?.muted} code={r.code} bn={opt.bn} turn={title || undefined} />
           ) : modal === 'avatar' ? (
             <>
               <h2>{l('Choose avatar', 'অ্যাভাটার বাছুন')}</h2>
@@ -966,7 +1238,7 @@ function App() {
                     key={i}
                     onClick={() => {
                       setAvatar(i)
-                      storage.avatar = i
+                      remember('avatar', i)
                       setModal('')
                     }}
                     aria-label={l('Avatar ', 'অ্যাভাটার ') + (i + 1)}
@@ -994,6 +1266,12 @@ function App() {
           ) : modal === 'help' ? (
             <>
               <h2>{how}</h2>
+              <p>
+                {l(
+                  'Pass & play lets everyone share one phone. Hand it to the player named above the board. Pause to save and return later.',
+                  'এক ফোনে খেলতে বোর্ডের ওপরে যার নাম দেখাবে তাকে ফোন দিন। বিরতি দিয়ে খেলা সেভ করে পরে ফিরতে পারবেন।',
+                )}
+              </p>
               <p>
                 {l(
                   'Invite 1–3 friends. By default, if your first two rolls miss six, your third is a six. Tap the die to roll. Get a six to bring a piece out. Move clockwise and get all four home with exact rolls.',
@@ -1034,7 +1312,7 @@ function App() {
                     key={en}
                     onClick={() => {
                       skinSet(k)
-                      storage.skin = k
+                      remember('skin', k)
                     }}
                   >
                     <span style={{ background: fill, color: pip }}>⚄</span>
@@ -1064,7 +1342,7 @@ function App() {
           {!opt.reduce && [0, 1, 2, 3].map((i) => <i key={i}>{reactions[fx.emoji]}</i>)}
         </div>
       )}
-      {(notice || !online) && !modal && (
+      {(notice || (!online && !local && (r || joining))) && !modal && (
         <div className="toast" role="alert">
           {notice ? (errors[notice] ? l(...errors[notice]) : notice) : l('Connecting…', 'সংযোগ হচ্ছে…')}
         </div>

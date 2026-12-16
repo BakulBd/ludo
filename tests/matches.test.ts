@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { boot, group } from './client.ts'
+import { count, defaults, legal, seats, type Game } from '../shared/game.ts'
+import { choose } from '../server/bot.ts'
+import { localStart, localStep, randomBelow } from '../web/src/local.ts'
+function winner(g: Game) {
+  assert.equal(g.phase, 'finished')
+  assert.equal(count(g, g.winner!), 4)
+  if (g.mode === 'teams') assert.equal(count(g, (g.winner! + 2) % 4), 4)
+  else {
+    assert.equal(g.ranks[0], g.winner)
+    assert.deepEqual([...g.ranks].sort(), g.order)
+    for (const i of g.ranks.slice(0, -1)) assert.equal(count(g, i), 4)
+  }
+}
+for (const [n, mode] of [
+  [2, 'classic'],
+  [3, 'classic'],
+  [4, 'classic'],
+  [4, 'teams'],
+] as const) {
+  test('complete online match and rematch · ' + n + ' ' + mode, async (t) => {
+    // Only advance wall time between real Socket.IO commands. All rolls use the production generator.
+    let now = Date.now()
+    const server = await boot(':memory:', undefined, () => now)
+    t.after(server.close)
+    const all = await group(server.url, n, mode === 'teams')
+    let view = (await all[0].cmd('start')).state!
+    const match = view.game!.id
+    let steps = 0
+    while (view.game!.phase !== 'finished') {
+      assert(++steps < 10000)
+      const g = view.game!
+      now = g.ready + 20
+      const client = all.find((p) => p.v.me === g.turn)!
+      const msg = { id: g.id, v: view.v }
+      const response =
+        g.phase === 'roll'
+          ? await client.cmd('roll', msg)
+          : await client.cmd('move', { ...msg, token: choose(g) })
+      assert(!response.error, response.error)
+      assert.equal(response.state!.v, view.v + 1)
+      view = response.state!
+    }
+    winner(view.game!)
+    for (const c of all) assert.deepEqual((await c.cmd('sync')).state?.game, view.game)
+    for (const c of all) view = (await c.cmd('rematch', { v: view.v, id: match })).state!
+    assert.notEqual(view.game!.id, match)
+    assert(!view.game!.ranks.length)
+    assert(view.game!.opening.every((v) => !v))
+    assert(view.game!.pawns.flat().every((p) => p === -1))
+    t.diagnostic(steps + ' accepted gameplay commands')
+  })
+  test('shared phone, serialization after every move · ' + n + ' ' + mode, (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    const profiles = seats.slice(0, n).map((i) => ({ name: 'Guest ' + i, avatar: i }))
+    for (const quick of [true, false]) {
+      let room = localStart(profiles, mode, { ...defaults, quick })
+      let steps = 0
+      const match = room.game!.id
+      while (room.game!.phase !== 'finished') {
+        assert(++steps < 10000)
+        const g = room.game!
+        t.mock.timers.setTime(g.ready)
+        assert.equal(room.me, g.turn)
+        assert(!g.ranks.includes(g.turn))
+        const next =
+          g.phase === 'roll'
+            ? localStep(room, 'roll')
+            : localStep(room, 'move', legal(g)[randomBelow(legal(g).length)])
+        assert.equal(next.v, room.v + 1)
+        room = JSON.parse(JSON.stringify(next))
+      }
+      winner(room.game!)
+      assert.notEqual(localStep(room, 'rematch').game!.id, match)
+    }
+  })
+}

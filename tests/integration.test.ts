@@ -90,6 +90,7 @@ test('pending die, reconnect, WAL restart, all offline, timeout collision and re
     g.pawns[g.turn] = [55, 56, 56, 56]
     g.ready = Date.now() - 2000
     roll(g, g.turn, 1, g.ready)
+    r.players[g.turn]!.pauseUsed = false
     r.leftMs = 1500
     r.held = ''
   })
@@ -245,8 +246,57 @@ test('interrupted turn pauses once, bot acts after reconnect window, player retu
   await wait(6250)
   assert.equal(present.v.game!.last?.by, me)
   assert.equal(present.v.game!.last?.auto, true)
+  assert.equal(present.v.paused, 0, 'a bonus or pending move must not restart the pause')
   const back = await client(url, away.cookie)
   await back.cmd('sync', { code })
   assert.equal(back.v.me, me)
   assert(!back.v.paused)
+})
+test('site policy, invite lock, chat moderation, profile changes and rule freeze', async (t) => {
+  const { scryptSync } = await import('node:crypto')
+  const password = randomUUID()
+  process.env.ADMIN_HASH = 'salt:' + scryptSync(password, 'salt', 32).toString('hex')
+  const { url, close } = await boot()
+  delete process.env.ADMIN_HASH
+  t.after(close)
+  const post = (path: string, data: object, cookie = '') =>
+    fetch(url + '/api/admin/' + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin, cookie },
+      body: JSON.stringify(data),
+    })
+  const login = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
+  const cookie = login.headers.get('set-cookie')!.split(';')[0]
+  const [h, j] = await group(url, 2),
+    s = await client(url)
+  const code = h.v.code
+  const action = async (cmd: string, rules?: object) => {
+    const v = (await h.cmd('sync')).state!.v
+    const res = await post('manage', { code, v, cmd, a: j.v.me, b: 0, rules }, cookie)
+    await j.cmd('sync')
+    return res.status
+  }
+  assert.equal((await post('policy', { accepting: false, notice: 'Test' }, cookie)).status, 200)
+  assert.equal((await s.cmd('create', { name: 'New' })).error, 'maintenance')
+  assert.equal(await action('lock'), 200)
+  assert.equal((await s.cmd('join', { name: 'New', code })).error, 'locked')
+  assert.equal(await action('rules', { ...j.v.rules, quick: false }), 200)
+  assert(!j.v.rules.quick)
+  assert.equal((await j.cmd('profile', { name: 'তারা', avatar: 6 })).state?.players[j.v.me]?.name, 'তারা')
+  await j.cmd('chat', { body: 'hello' })
+  assert.equal(await action('mute'), 200)
+  assert.equal((await j.cmd('chat', { body: 'hello' })).error, 'muted')
+  assert.equal((await j.cmd('react', { emoji: 0 })).error, 'muted')
+  assert.equal(await action('clear'), 200)
+  assert.deepEqual((await j.cmd('history')).messages, [])
+  await h.cmd('sync')
+  await h.cmd('start')
+  assert.equal(await action('rules', { ...j.v.rules, quick: true }), 409)
+  assert.equal(await action('mute'), 200)
+  assert(!j.v.players[j.v.me]?.muted)
+  assert(!j.v.game?.rules.quick)
+  const stale = { cmd: 'mute', code, a: j.v.me, b: 0, muted: false, match: j.v.game!.id, v: j.v.v - 1 }
+  assert.equal((await post('manage', { ...stale, match: randomUUID() }, cookie)).status, 409)
+  assert.equal((await post('manage', stale, cookie)).status, 200)
+  assert.equal((await post('manage', stale, cookie)).status, 409)
 })

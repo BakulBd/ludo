@@ -8,3 +8,8 @@
 - [x] Avatar selection, admin statistics and moderation, single-container deployment
 - [x] Quick opening, protected pairs, continued ranking, recovery bot
 - [x] Tap-to-roll skins, synchronized reactions, room chat with seven-day retention, OG and SEO
+
+## Shared phone and operations
+- [x] Same-device local controller, offline shell and recovery
+- [x] Fullscreen, audio, chat, player profiles and admin controls
+- [x] Browser checks in every mode, package and retest

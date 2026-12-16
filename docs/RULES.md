@@ -24,9 +24,13 @@ In Teams, red and green are A. Yellow and blue are B. Finish your own four first
 
 ## Clocks and return
 
-Roll and move each have a fresh server deadline of 15, 30 (default) or 60 seconds with a bounded animation allowance. Connected players timing out get a server roll or the first legal piece in stable order. If you disconnect, play continues to your seat. There is one short reconnect pause of up to five seconds before bot takeover on that decision. Deliberate leave during a match hands over directly. A bot prioritizes finishing, captures and safety with the same dice and intent checks. The original guest can resume a live game with their cookie. Disconnected hosts have a 60-second grace period before leadership transfers. In a lobby the seat is released at that point. Active seats remain reserved even under bot control.
+Roll and move each have a fresh server deadline of 15, 30 (default) or 60 seconds with a bounded animation allowance. Connected players timing out get a server roll or the first legal piece in stable order. If you disconnect, play continues to your seat. Allow up to five seconds for reconnection once per interruption before bot takeover. Subsequent bot turns proceed without repeating that pause. Deliberate leave during a match hands over directly. A bot prioritizes finishing, captures and safety with the same dice and intent checks. The original guest can resume a live game with their cookie. Disconnected hosts have a 60-second grace period before leadership transfers. In a lobby the seat is released at that point. Active seats remain reserved even under bot control.
 
 When everyone goes offline the game suspends, including a pending die. The default expiration is 15 minutes. A clean shutdown preserves remaining time. A crash recovery grants at least 15 seconds on a previously live, unpaused decision. The server never runs a chain of missed offline actions at startup.
+
+## Pass & play
+
+Two to four players share a device. Two teams still need four players. Use distinct names so everyone can tell whose turn it is. The board stays fixed. The same engine handles captures, assistance, rank order, bonus rolls, team handoff and winning. The browser draws the first seat and rolls with Web Crypto, rejecting excess values before taking a remainder. There are no timeouts or bots in this mode. The save includes the pending die. A local rematch is started on the shared screen without a network vote.
 
 ## Rule comparisons
 

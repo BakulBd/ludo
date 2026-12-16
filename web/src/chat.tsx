@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
-import { Send } from 'lucide-react'
+import { Send, SmilePlus } from 'lucide-react'
 import { send, socket } from './net.ts'
 import { Avatar } from './avatar.tsx'
-import type { Message } from '../../shared/protocol.ts'
-export function Chat({ code, bn, turn }: { code: string; bn: boolean; turn?: string }) {
+import { reactions, type Message } from '../../shared/protocol.ts'
+export function Chat({
+  code,
+  bn,
+  turn,
+  muted,
+}: {
+  muted: boolean
+  code: string
+  bn: boolean
+  turn?: string
+}) {
   const [items, list] = useState<Message[]>([]),
     [value, write] = useState(''),
     [error, fail] = useState(false),
     [more, setMore] = useState(false),
     [loading, setLoading] = useState(false)
+  const [picker, toggle] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
   const area = useRef<HTMLDivElement>(null)
   const l = (en: string, b: string) => (bn ? b : en)
   function append(messages: Message[], older = false) {
@@ -31,6 +43,7 @@ export function Chat({ code, bn, turn }: { code: string; bn: boolean; turn?: str
       fail(true)
       return
     }
+    fail(false)
     append(res.messages || [], !!before)
     setMore(res.messages?.length === 60)
   }
@@ -41,10 +54,16 @@ export function Chat({ code, bn, turn }: { code: string; bn: boolean; turn?: str
     const sync = () => {
       void load()
     }
-    socket.on('message', arrive).on('connect', sync)
+    const clear = (c: string) => {
+      if (c === code) {
+        list([])
+        setMore(false)
+      }
+    }
+    socket.on('clearChat', clear).on('message', arrive).on('connect', sync)
     sync()
     return () => {
-      socket.off('message', arrive).off('connect', sync)
+      socket.off('clearChat', clear).off('message', arrive).off('connect', sync)
     }
   }, [code])
   return (
@@ -74,30 +93,62 @@ export function Chat({ code, bn, turn }: { code: string; bn: boolean; turn?: str
           {l('Unable to send or load. Try again shortly.', 'সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।')}
         </small>
       )}
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault()
-          if (!value.trim() || loading) return
-          setLoading(true)
-          const res = await send({ cmd: 'chat', code, body: value.trim() })
-          setLoading(false)
-          fail(!!res.error)
-          if (!res.error) write('')
-        }}
-      >
-        <input
-          placeholder={l('Message', 'বার্তা লিখুন')}
-          aria-label={l('Message', 'বার্তা')}
-          required
-          maxLength={400}
-          value={value}
-          onChange={(e) => write(e.target.value)}
-          readOnly={loading}
-        />
-        <button aria-label={l('Send', 'পাঠান')} disabled={!value.trim() || loading}>
-          <Send />
-        </button>
-      </form>
+      {muted ? (
+        <small>{l('Messaging has been muted by an admin', 'অ্যাডমিন বার্তা পাঠানো বন্ধ করেছেন')}</small>
+      ) : (
+        <>
+          {picker && (
+            <div className="chatEmoji">
+              {[...reactions, '👍', '😍', '🤝', '🥳', '😅', '💪', '🚀', '🤩', '🎲', '🤭', '🙏', '⭐'].map(
+                (v) => (
+                  <button
+                    key={v}
+                    onClick={() => {
+                      if (value.length + v.length <= 400) write(value + v)
+                      toggle(false)
+                      input.current?.focus()
+                    }}
+                  >
+                    {v}
+                  </button>
+                ),
+              )}
+            </div>
+          )}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!value.trim() || loading) return
+              setLoading(true)
+              const res = await send({ cmd: 'chat', code, body: value.trim() })
+              setLoading(false)
+              fail(!!res.error)
+              if (!res.error) write('')
+            }}
+          >
+            <button
+              type="button"
+              aria-label={l('Add emoji', 'ইমোজি যোগ করুন')}
+              onClick={() => toggle(!picker)}
+            >
+              <SmilePlus />
+            </button>
+            <input
+              ref={input}
+              placeholder={l('Message', 'বার্তা লিখুন')}
+              aria-label={l('Message', 'বার্তা')}
+              required
+              maxLength={400}
+              value={value}
+              onChange={(e) => write(e.target.value)}
+              readOnly={loading}
+            />
+            <button aria-label={l('Send', 'পাঠান')} disabled={!value.trim() || loading}>
+              <Send />
+            </button>
+          </form>
+        </>
+      )}
     </div>
   )
 }
