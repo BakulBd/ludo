@@ -1,5 +1,7 @@
 import type { Game, Mode, Rules } from './game.ts'
 export type Player = {
+  // Computer skill on this device: 0 easy, 1 normal, 2 hard. Only pass-and-play seats use it.
+  bot?: 0 | 1 | 2
   muted?: boolean
   avatar: number
   name: string
@@ -18,8 +20,16 @@ export type Room = {
   game: Game | null
   paused: number
 }
+export type ResumeMatch = {
+  code: string
+  mode: Mode
+  phase: 'lobby' | 'playing' | 'finished'
+  names: string[]
+  seat: number
+  expires: number
+}
 export type View = Room & { me: number }
-export type Message = { id: number; stamp: number; avatar: number; name: string; body: string }
+export type Message = { mine: boolean; id: number; stamp: number; avatar: number; name: string; body: string }
 export type Cmd =
   | 'profile'
   | 'chat'
@@ -74,6 +84,8 @@ export type Report = {
   joins: number
   created: number
   matches: number
+  custom: number
+  awarded: number
   finished: number
   teams: number
   captures: number

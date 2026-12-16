@@ -228,29 +228,96 @@ test('quick opening for each seat exactly once, natural six disables assistance'
   die(h, 1)
   assert.equal(h.die, 1)
 })
-test('pair protection prevents landing but permits passing, including mixed allied pairs', () => {
+test('blue can share the green pair on square 41 and the next blue captures both', () => {
+  const g = game([3, 0, 1, 2])
+  g.pawns[3] = [0, 0, -1, -1]
+  g.pawns[2] = [15, 15, -1, -1]
+  g.pawns[1][0] = 24
+  die(g, 2)
+  assert.deepEqual(legal(g), [0, 1])
+  assert.equal(preview(g, 0).defended, 2)
+  assert.deepEqual(preview(g, 0).victims, [])
+  play(g)
+  assert.deepEqual(point(3, g.pawns[3][0]), [6, 11])
+  assert.deepEqual(point(2, g.pawns[2][0]), [6, 11])
+  assert.equal(g.turn, 0)
+  assert.equal(g.last?.bonus, false)
+  assert.equal(g.captures[3], 0)
+  assert.deepEqual(g.pawns[2], [15, 15, -1, -1])
+  die(g, 1)
+  die(g, 1)
+  play(g)
+  die(g, 6)
+  play(g, 2)
+  die(g, 2)
+  play(g, 2)
+  die(g, 2)
+  assert.deepEqual(preview(g, 1).victims, [
+    [2, 0],
+    [2, 1],
+  ])
+  play(g, 1)
+  assert.deepEqual(g.pawns[3], [2, 2, -1, -1])
+  assert.deepEqual(g.pawns[2], [-1, -1, 2, -1])
+  assert.equal(g.captures[3], 2)
+  assert.equal(g.turn, 3)
+  assert.equal(g.last?.bonus, true)
+})
+test('mixed partners defend and attack together, but allies never cut each other', () => {
   const g = game(seats, true)
   g.pawns[0] = [2, 1, -1, -1]
   g.pawns[1][0] = 44
   g.pawns[3][0] = 18
   die(g, 3)
-  assert.deepEqual(legal(g), [1])
-  assert.throws(() => play(g, 0))
-  play(g, 1)
+  assert.deepEqual(legal(g), [0, 1])
+  play(g)
   assert.equal(g.pawns[1][0], 44)
-  const h = game()
+  assert.equal(g.pawns[3][0], 18)
+  g.pawns[2][0] = 28
+  die(g, 1)
+  // A defender walks off without capturing anyone just by leaving.
+  play(g)
+  assert.equal(g.pawns[0][0], 5)
+  die(g, 3)
+  play(g)
+  assert.equal(g.pawns[3][0], -1)
+  assert.equal(g.pawns[0][0], 5)
+  const h = game(seats, true)
   h.pawns[0][0] = 2
-  h.pawns[2] = [31, 31, -1, -1]
+  h.pawns[2][0] = 31
+  h.pawns[1][0] = 44
+  h.pawns[3][0] = 18
   die(h, 3)
-  assert.equal(h.last?.kind, 'blocked')
-  die(h, 4)
-  play(h, 0)
-  const j = game()
-  j.pawns[0][0] = 2
-  j.pawns[2] = [31, 31, -1, -1]
-  die(j, 4)
-  play(j)
-  assert.deepEqual(j.pawns[2], [31, 31, -1, -1])
+  assert.deepEqual(preview(h, 0).victims, [
+    [1, 0],
+    [3, 0],
+  ])
+  play(h)
+  assert.equal(h.pawns[2][0], 31)
+  assert.equal(h.captures[0], 2)
+})
+test('unrelated sides, larger stacks, safety and passing', () => {
+  for (const n of [2, 3, 4]) {
+    for (let support = 0; support < 4; support++) {
+      const g = game(seats)
+      g.pawns[0][0] = 2
+      for (let i = 0; i < support; i++) g.pawns[0][i + 1] = 5
+      g.pawns[2].fill(31, 0, n)
+      g.pawns[3][0] = 18
+      die(g, 3)
+      play(g)
+      assert.equal(g.pawns[3][0], -1)
+      assert.equal(g.captures[0], 1 + (support + 1 >= n ? n : 0))
+      assert.equal(g.pawns[2].filter((x) => x === 31).length, support + 1 >= n ? 0 : n)
+    }
+  }
+  const h = game()
+  h.pawns[0] = [2, 8, -1, -1]
+  h.pawns[2] = [31, 31, 34, 34]
+  die(h, 6)
+  play(h)
+  assert.deepEqual(h.pawns[2], [31, 31, 34, 34])
+  assert.equal(h.captures[0], 0)
 })
 test('classic first place stays fixed and all other places play out', () => {
   const g = game(seats)

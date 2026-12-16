@@ -1,15 +1,19 @@
+import type { Action } from '../../shared/game.ts'
+import { score } from './soundtrack.ts'
 import { io } from 'socket.io-client'
-import type { Reply, Request } from '../../shared/protocol.ts'
+import type { Reply, Request, ResumeMatch } from '../../shared/protocol.ts'
 export const socket = io({ autoConnect: false, transports: ['websocket'] })
-export async function connect() {
-  const res = await fetch('/api/session', { method: 'POST' })
-  if (!res.ok) throw Error('slow')
-  const { codes } = (await res.json()) as { codes: string[] }
-  socket.connect()
-  return codes
+export async function fetchMatches(bootstrap: boolean) {
+  const res = await fetch(bootstrap ? '/api/session' : '/api/resume', {
+    method: bootstrap ? 'POST' : 'GET',
+    signal: AbortSignal.timeout?.(8000),
+  })
+  if (!res.ok) throw Error(res.status === 401 ? 'session' : 'slow')
+  const { matches, time } = (await res.json()) as { matches: ResumeMatch[]; time: number }
+  return matches.map((m) => ({ ...m, expires: m.expires ? Date.now() + m.expires - time : 0 }))
 }
-export async function send(q: Omit<Request, 'action'>): Promise<Reply> {
-  const packet = { ...q, action: crypto.randomUUID() }
+export async function send(q: Omit<Request, 'action'>, action = crypto.randomUUID()): Promise<Reply> {
+  const packet = { ...q, action }
   for (let i = 0; i < 2; i++) {
     try {
       return await socket.timeout(4200).emitWithAck('command', packet)
@@ -22,8 +26,34 @@ export async function send(q: Omit<Request, 'action'>): Promise<Reply> {
 let audio: AudioContext | undefined
 let master: GainNode | undefined
 let muted = false
+const playing = new Set<AudioScheduledSourceNode>()
+const clips = new Map<number, AudioBuffer>()
+const voices = new Map<number, AudioBufferSourceNode>()
+function loadVoices(ctx: AudioContext) {
+  const assets = [
+    [0, new URL('./audio/laugh.mp3', import.meta.url)],
+    [2, new URL('./audio/clap.mp3', import.meta.url)],
+    [3, new URL('./audio/gasp.mp3', import.meta.url)],
+    [5, new URL('./audio/yay.mp3', import.meta.url)],
+  ] as const
+  for (const [i, url] of assets) {
+    void fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => clips.set(i, buffer))
+      .catch(() => {})
+  }
+}
+export function silence() {
+  for (const o of playing) o.stop()
+  playing.clear()
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) silence()
+})
 export function muteAudio(value: boolean) {
   muted = value
+  if (value) silence()
   if (master && audio) master.gain.setTargetAtTime(value ? 0 : 1, audio.currentTime, 0.006)
 }
 export function unlock() {
@@ -34,6 +64,7 @@ export function unlock() {
       master = audio.createGain()
       master.gain.value = muted ? 0 : 1
       master.connect(audio.destination)
+      loadVoices(audio)
     }
     if (audio.state !== 'running') void audio.resume().catch(() => {})
   } catch {
@@ -48,12 +79,13 @@ function note(
   end = freq,
   volume = 0.056,
   type: OscillatorType = 'sine',
+  start = audio?.currentTime ?? 0,
 ) {
-  if (!audio || !master || muted || audio.state !== 'running') return
+  if (!audio || !master || muted || document.hidden || audio.state !== 'running') return
   const ctx = audio,
     o = ctx.createOscillator(),
     gain = ctx.createGain(),
-    at = ctx.currentTime + time
+    at = Math.max(ctx.currentTime, start + time)
   o.type = type
   o.frequency.setValueAtTime(freq, at)
   o.frequency.exponentialRampToValueAtTime(end, at + len)
@@ -61,32 +93,74 @@ function note(
   gain.gain.exponentialRampToValueAtTime(volume, at + 0.006)
   gain.gain.exponentialRampToValueAtTime(0.0001, at + len)
   o.connect(gain).connect(master)
+  playing.add(o)
+  o.onended = () => {
+    playing.delete(o)
+    o.disconnect()
+    gain.disconnect()
+  }
   o.start(at)
   o.stop(at + len)
 }
-export function sound(kind: string, steps = 1) {
-  if (['blocked', 'third', 'roll'].includes(kind)) {
-    ;[0, 0.073, 0.17, 0.257, 0.376, 0.478, 0.555, 0.631].forEach((t, i) => {
-      note(830 + i * 80, t, 0.046, 220, 0.044, 'triangle')
-      note(240 + i * 8, t, 0.084, 90, 0.086)
+export function sound(action: Action, win: boolean, elapsed: number) {
+  if (!audio || muted || document.hidden) return
+  // Compensate for output buffering and stale snapshots. Don't bunch old
+  // taps together when a packet reaches us after the first few hops.
+  const lag = Math.min(0.08, (audio.outputLatency || 0) + (audio.baseLatency || 0))
+  const zero = audio.currentTime - elapsed / 1000 - lag
+  for (const [hz, at, duration, end, volume, type] of score(action, win)) {
+    if (at + 48 >= elapsed) note(hz, at / 1000, duration / 1000, end, volume, type, zero)
+  }
+}
+export function cue(kind: 'turn' | 'tick') {
+  if (kind === 'turn')
+    [659, 988].forEach((n, i) => {
+      note(n, i * 0.12, 0.3, n, 0.07)
+      note(n * 2, i * 0.12, 0.14, n * 2, 0.012)
     })
+  else note(1500, 0, 0.035, 900, 0.05, 'square')
+}
+export function voice(i: number, seat: number) {
+  if (!audio || !master || muted || document.hidden || audio.state !== 'running') return
+  const clip = clips.get(i)
+  voices.get(seat)?.stop()
+  if (clip) {
+    const source = audio.createBufferSource()
+    const gain = audio.createGain()
+    gain.gain.value = i === 2 ? 0.245 : 0.31
+    source.buffer = clip
+    source.connect(gain).connect(master)
+    voices.set(seat, source)
+    playing.add(source)
+    source.onended = () => {
+      if (voices.get(seat) === source) voices.delete(seat)
+      playing.delete(source)
+      source.disconnect()
+      gain.disconnect()
+    }
+    source.start()
     return
   }
-  for (let i = 0; i < steps; i++) note(440 + i * 28, 0.094 + i * 0.11, 0.09, 158, 0.09, 'triangle')
-  const notes =
-    kind === 'capture'
-      ? [740, 440, 240, 145]
-      : kind === 'win'
-        ? [523, 659, 784, 1047, 988, 1047, 1319, 1568]
-        : kind === 'finish'
-          ? [659, 784, 1047]
-          : []
-  notes.forEach((n, i) => {
-    note(n, steps * 0.11 + i * 0.09, 0.48)
-    note(n * 2, steps * 0.11 + i * 0.09, 0.24, n * 2, 0.016)
-  })
-}
-export function voice(i: number) {
+  if (i === 9) {
+    for (const t of [0, 0.46]) {
+      note(169, t, 0.21, 65, 0.13)
+      note(198, t + 0.14, 0.18, 88, 0.095)
+    }
+    return
+  }
+  if (i === 1 || i === 7) {
+    note(100, 0, 0.56, 43, 0.125)
+    note(i === 1 ? 218 : 856, 0, 0.45, i === 1 ? 870 : 59, 0.07, 'triangle')
+    for (let j = 0; j < 11; j++) note(860 + ((j * 751) % 2400), 0.028 * j, 0.057, 220, 0.021, 'triangle')
+    return
+  }
+  if (i === 11) {
+    for (const [j, hz] of [392, 494, 587, 784].entries()) {
+      note(hz, j * 0.099, 0.56, hz, 0.074, 'triangle')
+      note(hz * 2, j * 0.099, 0.42, hz * 2, 0.024)
+    }
+    return
+  }
   const phrases = [
     [426, 465, 436, 380],
     [200, 380, 590],

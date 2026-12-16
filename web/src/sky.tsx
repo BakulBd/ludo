@@ -1,9 +1,10 @@
 import { memo, useEffect, useRef } from 'react'
+let planetArt: HTMLCanvasElement | undefined
 // Fixed-seed procedural starlight and a marbled gas giant, rasterized only on resize.
 function paint(el: HTMLCanvasElement) {
   const w = innerWidth,
     h = innerHeight,
-    d = Math.min(devicePixelRatio, 2)
+    d = Math.min(devicePixelRatio, 2, Math.sqrt(10000000 / (w * h)))
   el.width = w * d
   el.height = h * d
   const c = el.getContext('2d')!
@@ -88,31 +89,37 @@ function paint(el: HTMLCanvasElement) {
     x = portrait ? w * 0.97 : w * 0.885,
     y = portrait ? h * 0.245 : h * 0.22
   glow(x, y, r * 1.72, ['#9b81ecaa', '#8969ed55', '#7861de00'])
-  const planet = document.createElement('canvas'),
-    size = 440
-  planet.width = planet.height = size
-  const pc = planet.getContext('2d')!,
-    data = pc.createImageData(size, size)
-  for (let i = 0; i < size; i++)
-    for (let j = 0; j < size; j++) {
-      const a = i / 220 - 1,
-        b = j / 220 - 1,
-        s = 1 - a * a - b * b
-      if (s <= 0) continue
-      const z = Math.sqrt(s),
-        k = (a * 0.4 + b * 0.91 + z * 0.22) * 20
-      const f = n(a * 9, k * 2) + n(a * 3, k) * 2 + n(a * 20, k * 6) * 0.43
-      const band = n(a * 3, k + f * 0.88) + n(a * 8, k * 4 + f * 2) * 0.4 + rng() * 0.11
-      const lit = Math.max(0, -a * 0.69 - b * 0.66 + z * 0.2)
-      const rim = (1 - z) ** 3
-      const v = lit * (0.7 + band * 0.29) + rim * (0.25 + lit * 0.6)
-      data.data.set(
-        [26 + 152 * v + rim * 37, 21 + 133 * v + rim * 48, 65 + 181 * v + rim * 48, 255],
-        (j * size + i) * 4,
-      )
-    }
-  pc.putImageData(data, 0, 0)
-  c.drawImage(planet, x - r, y - r, 2 * r, 2 * r)
+  // Its texture never changes with the viewport or the number of stars.
+  const size = 2 * Math.ceil(Math.max(220, Math.min(540, r * d)))
+  if (!planetArt || planetArt.width < size) {
+    seed = 515
+    const planet = document.createElement('canvas')
+    planet.width = planet.height = size
+    const pc = planet.getContext('2d')!,
+      data = pc.createImageData(size, size)
+    for (let i = 0; i < size; i++)
+      for (let j = 0; j < size; j++) {
+        const a = (2 * i) / size - 1,
+          b = (2 * j) / size - 1,
+          s = 1 - a * a - b * b
+        if (s <= 0) continue
+        const z = Math.sqrt(s),
+          k = (a * 0.4 + b * 0.91 + z * 0.22) * 20
+        const f = n(a * 9, k * 2) + n(a * 3, k) * 2 + n(a * 20, k * 6) * 0.43
+        const band = n(a * 3, k + f * 0.88) + n(a * 8, k * 4 + f * 2) * 0.4 + rng() * 0.11
+        const lit = Math.max(0, -a * 0.69 - b * 0.66 + z * 0.2)
+        const rim = (1 - z) ** 3
+        const v = lit * (0.7 + band * 0.29) + rim * (0.25 + lit * 0.6)
+        data.data.set(
+          [26 + 152 * v + rim * 37, 21 + 133 * v + rim * 48, 65 + 181 * v + rim * 48, 255],
+          (j * size + i) * 4,
+        )
+      }
+    pc.putImageData(data, 0, 0)
+    planetArt = planet
+  }
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(planetArt, x - r, y - r, 2 * r, 2 * r)
   c.strokeStyle = '#ffdfb977'
   c.lineWidth = 0.9
   c.beginPath()

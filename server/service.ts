@@ -8,11 +8,13 @@ import { dirname, resolve } from 'node:path'
 import { parseCookie, stringifySetCookie } from 'cookie'
 import { Server } from 'socket.io'
 import { z } from 'zod'
-import { seats, start, defaults, move, roll, legal, moving } from '../shared/game.ts'
+import { faceAt, totalWeight } from '../shared/odds.ts'
+import { colors, type Game, seats, start, defaults, move, roll, legal, moving } from '../shared/game.ts'
 import {
   alphabet,
   type Policy,
   type Player,
+  type ResumeMatch,
   type Request,
   type Reply,
   type Room,
@@ -181,6 +183,10 @@ function begin(r: RecordRoom, now: number) {
   r.held = ''
   r.paused = 0
 }
+function draw(g: Game) {
+  const row = g.controls?.weights[g.turn]
+  return row ? faceAt(row, randomInt(totalWeight(row))) : randomInt(1, 7)
+}
 function apply(r: RecordRoom, i: number, q: Request, now: number) {
   const g = r.game
   if (q.v !== r.v || (g && q.id !== g.id)) fail('stale')
@@ -197,7 +203,7 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
       return
     }
     if (g.turn !== i || r.paused || now >= g.deadline) fail('turn')
-    if (q.cmd === 'roll') roll(g, i, randomInt(1, 7), now)
+    if (q.cmd === 'roll') roll(g, i, draw(g), now)
     else if (q.cmd === 'move' && q.token !== undefined) {
       if (q.auto && new Set(legal(g).map((t) => g.pawns[moving(g)][t])).size !== 1) fail('illegal')
       move(g, i, q.token, now, q.auto)
@@ -243,17 +249,26 @@ export function service(
  CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS receipts(uid TEXT, action TEXT, code TEXT REFERENCES rooms(code) ON DELETE CASCADE, PRIMARY KEY(uid,action));
  CREATE TABLE IF NOT EXISTS guests(uid TEXT PRIMARY KEY, expires INTEGER);`)
-  db.exec(`CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,channel TEXT,stamp INTEGER,receipt TEXT UNIQUE,name TEXT,avatar INTEGER,body TEXT);
+  db.exec(`CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,channel TEXT,stamp INTEGER,receipt TEXT UNIQUE,name TEXT,avatar INTEGER,body TEXT,sender TEXT);
  CREATE INDEX IF NOT EXISTS message_channel ON messages(channel,id);
  CREATE INDEX IF NOT EXISTS message_age ON messages(stamp);`)
+  // Keep chat attribution stable through profile edits and color changes.
+  // Existing rows have no sender, so never guess ownership from a name.
+  if (
+    !db
+      .prepare('PRAGMA table_info(messages)')
+      .all()
+      .some((col) => col.name === 'sender')
+  )
+    db.exec('ALTER TABLE messages ADD COLUMN sender TEXT')
   const retentionChat = 7 * 86400000
   const cleanChat = db.prepare('DELETE FROM messages WHERE stamp<=?')
   cleanChat.run(clock() - retentionChat)
   const chat = db.prepare(
-    'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body) VALUES(?,?,?,?,?,?)',
+    'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender) VALUES(?,?,?,?,?,?,?)',
   )
   const history = db.prepare(
-    'SELECT id,stamp,name,avatar,body FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
+    'SELECT id,stamp,name,avatar,body,sender=? AS mine FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
   )
   db.exec('CREATE TABLE IF NOT EXISTS configuration(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
   const readPolicy = db.prepare("SELECT value FROM configuration WHERE key='policy'").get()
@@ -299,6 +314,31 @@ export function service(
     if (!allow('api' + req.ip, 150)) return res.sendStatus(429)
     next()
   })
+  function resumable(uid: string) {
+    const matches: ResumeMatch[] = []
+    const now = clock()
+    for (const r of rooms.values()) {
+      const seat = r.players.findIndex((p) => p?.uid === uid)
+      const player = r.players[seat]
+      if (!player || (player.left && (!r.game || r.game.phase === 'finished'))) continue
+      const expires = !r.game && !player.online ? player.until : r.expires
+      if ((expires && expires <= now) || (r.expires && r.expires <= now)) continue
+      matches.push({
+        code: r.code,
+        mode: r.mode,
+        phase: !r.game ? 'lobby' : r.game.phase === 'finished' ? 'finished' : 'playing',
+        names: r.players.flatMap((p) => (p ? [p.name] : [])),
+        seat,
+        expires,
+      })
+    }
+    return matches.reverse()
+  }
+  app.get('/api/resume', (req, res) => {
+    const uid = guest(req.headers.cookie)
+    if (!getGuest.get(uid, clock())) return res.sendStatus(401)
+    res.json({ matches: resumable(uid), time: clock() })
+  })
   app.post('/api/session', (req, res) => {
     let uid = guest(req.headers.cookie)
     if (!getGuest.get(uid, clock())) {
@@ -318,14 +358,8 @@ export function service(
         }),
       )
     }
-    const codes = Array.from(rooms.values())
-      .filter(
-        (r) =>
-          locate(r, uid) >= 0 ||
-          (r.game && r.game.phase !== 'finished' && r.players.some((p) => p?.uid === uid)),
-      )
-      .map((r) => r.code)
-    res.json({ codes })
+    const matches = resumable(uid)
+    res.json({ matches, time: clock(), codes: matches.map((m) => m.code).reverse() })
   })
   app.get('/api/room/:code', (req, res) => {
     if (!allow('look' + req.ip, 35)) return res.sendStatus(429)
@@ -374,13 +408,25 @@ export function service(
       add.run('captures', g.last.victims?.length || 0)
       if (g.last.to === 56) add.run('homes', 1)
     }
+    if (g.controls && old?.game?.controls?.revision !== g.controls.revision) {
+      const ctl = g.controls
+      const audit = ctl.awarded
+        ? 'Awarded · ' + colors[g.winner!] + ' · ' + r.players[g.winner!]!.name
+        : ctl.swaps !== (old?.game?.controls?.swaps ?? 0)
+          ? 'Colors · ' + g.order.map((c) => colors[c] + ' ' + r.players[c]!.name).join(', ')
+          : 'Dice 1–6 · ' +
+            g.order.map((c) => colors[c] + ' ' + (ctl.weights[c]?.join('/') || 'standard')).join(', ')
+      adminEvent(r.code, audit)
+      if (ctl.revision === 1) add.run('custom', 1)
+      if (ctl.awarded) add.run('awarded', 1)
+    }
     if (g.phase === 'finished' && old?.game?.phase !== 'finished')
       event(
         'finished',
         g.order
           .filter((i) => i === g.winner || (g.mode === 'teams' && i % 2 === g.winner! % 2))
           .map((i) => r.players[i]!.name)
-          .join(' + '),
+          .join(' + ') + (g.controls?.awarded ? ' · Admin' : g.controls ? ' · Custom' : ''),
       )
   }
   const [salt, digest] = (process.env.ADMIN_HASH || '').split(':'),
@@ -457,6 +503,8 @@ export function service(
       teams: 0,
       matches: 0,
       finished: 0,
+      custom: 0,
+      awarded: 0,
       captures: 0,
       homes: 0,
       ...totals,
@@ -471,6 +519,63 @@ export function service(
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
       history: db.prepare('SELECT * FROM activity ORDER BY rowid DESC LIMIT 200').all(),
     })
+  })
+  // Revisions track only interventions. Ordinary rolls don't invalidate a form,
+  // but an earlier admin edit or a rematch always does.
+  const matchKey = {
+    code: z.string().length(6),
+    match: z.uuid(),
+    revision: z.int().nonnegative(),
+  }
+  const weights = z
+    .array(z.int().min(0).max(100))
+    .length(6)
+    .refine((row) => totalWeight(row) > 0)
+  const control = z.discriminatedUnion('cmd', [
+    z.strictObject({
+      ...matchKey,
+      cmd: z.literal('odds'),
+      target: slot.nullable(),
+      weights: weights.nullable(),
+    }),
+    z.strictObject({ ...matchKey, cmd: z.literal('award'), target: slot }),
+    z.strictObject({ ...matchKey, cmd: z.literal('exchange'), a: slot, b: slot }),
+  ])
+  app.post('/api/admin/match', (req, res) => {
+    const parsed = control.safeParse(req.body)
+    if (!parsed.success) return res.sendStatus(400)
+    const q = parsed.data
+    const r = structuredClone(rooms.get(q.code))
+    const g = r?.game
+    if (!r || !g || g.id !== q.match || g.phase === 'finished' || (g.controls?.revision ?? 0) !== q.revision)
+      return res.sendStatus(409)
+    const ctl = (g.controls ??= { revision: 0, weights: seats.map(() => null), swaps: 0 })
+    if (q.cmd === 'exchange') {
+      const { a, b } = q
+      if (a === b || !r.players[a]?.online || !r.players[b]?.online || g.ranks.length)
+        return res.sendStatus(409)
+      ;[r.players[a], r.players[b]] = [r.players[b], r.players[a]]
+      ctl.swaps++
+    } else {
+      if (q.target !== null && !g.order.includes(q.target)) return res.sendStatus(409)
+      if (q.cmd === 'odds') {
+        const row = q.weights?.every((n) => n === q.weights![0]) ? null : q.weights
+        for (const c of g.order) if (q.target === null || c === q.target) ctl.weights[c] = row
+      } else {
+        g.winner = q.target
+        g.ranks = g.mode === 'teams' ? [] : [q.target]
+        g.phase = 'finished'
+        g.ended = clock()
+        g.ready = Math.max(g.ready, g.ended)
+        g.die = 0
+        g.deadline = 0
+        r.autoAt = r.paused = 0
+        ctl.awarded = true
+      }
+    }
+    ctl.revision++
+    commit(r)
+    return res.json({ ok: true })
   })
   app.post('/api/admin/manage', (req, res) => {
     const result = z
@@ -492,6 +597,7 @@ export function service(
         ]),
         match: z.uuid().optional(),
         muted: z.boolean().optional(),
+        swaps: z.int().nonnegative().optional(),
         rules: schema.shape.rules,
         a: slot,
         b: slot,
@@ -506,6 +612,7 @@ export function service(
     const liveChat =
       r.game &&
       result.data.match === r.game.id &&
+      (result.data.swaps ?? 0) === (r.game.controls?.swaps ?? 0) &&
       (cmd === 'clear' || (cmd === 'mute' && result.data.muted === !!r.players[a]?.muted))
     if (result.data.match && result.data.match !== r.game?.id) return res.sendStatus(409)
     if (r.v !== v && !liveChat) return res.sendStatus(409)
@@ -621,8 +728,8 @@ export function service(
     const bot = !!r.autoAt && now >= r.autoAt
     if (g && g.deadline && !r.expires && !r.paused && (bot || now >= g.deadline)) {
       r.autoAt = 0
-      if (g.phase === 'roll') roll(g, g.turn, randomInt(1, 7), now, true)
-      else move(g, g.turn, bot ? choose(g) : legal(g)[0], now, true)
+      if (g.phase === 'roll') roll(g, g.turn, draw(g), now, true)
+      else move(g, g.turn, choose(g), now, true)
       reconcile(r, now, retention)
     }
     commit(r)
@@ -681,7 +788,14 @@ export function service(
         code = String(old?.code || q.code || '')
         if (old) {
           const cached = rooms.get(code)
-          if (cached && locate(cached, uid) >= 0 && !s.rooms.has(code)) {
+          if (!cached) return reply('expired')
+          if (cached.expires && cached.expires <= now) {
+            remove(code)
+            return reply('expired')
+          }
+          const original = cached.players[locate(cached, uid)]
+          if (!cached.game && original && !original.online && original.until <= now) return reply('seat')
+          if (original && !s.rooms.has(code)) {
             const restored = structuredClone(cached),
               seat = restored.players[locate(restored, uid)]!
             s.join(code)
@@ -779,7 +893,13 @@ export function service(
             return ack({
               time: now,
               messages: history
-                .all(r.channel, now - retentionChat, q.before || Number.MAX_SAFE_INTEGER)
+                .all(
+                  hash(r.channel + uid),
+                  r.channel,
+                  now - retentionChat,
+                  q.before || Number.MAX_SAFE_INTEGER,
+                )
+                .map((m) => ({ ...m, mine: !!m.mine }))
                 .reverse() as unknown as Reply['messages'],
             })
           }
@@ -789,12 +909,32 @@ export function service(
             if (!allow('chat' + uid, 7, 6000)) return reply('slow')
             const { avatar, name } = r.players[i]!,
               body = q.body
-            const inserted = chat.run(r.channel, now, hash(r.channel + uid + q.action), name, avatar, body)
-            if (inserted.changes)
-              io.to(code).emit('message', {
-                code,
-                message: { id: Number(inserted.lastInsertRowid), stamp: now, name, avatar, body },
-              })
+            const inserted = chat.run(
+              r.channel,
+              now,
+              hash(r.channel + uid + q.action),
+              name,
+              avatar,
+              body,
+              hash(r.channel + uid),
+            )
+            if (inserted.changes) {
+              for (const id of io.sockets.adapter.rooms.get(code) || []) {
+                const peer = io.sockets.sockets.get(id)
+                if (!peer || locate(r, peer.data.uid) < 0) continue
+                peer.emit('message', {
+                  code,
+                  message: {
+                    id: Number(inserted.lastInsertRowid),
+                    stamp: now,
+                    name,
+                    avatar,
+                    body,
+                    mine: peer.data.uid === uid,
+                  },
+                })
+              }
+            }
             return ack({ time: now })
           }
           if (q.cmd === 'react') {

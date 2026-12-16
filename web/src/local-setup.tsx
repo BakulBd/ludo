@@ -1,9 +1,15 @@
 import { useState } from 'react'
-import { Shuffle, Play, ChevronDown, Plus } from 'lucide-react'
+import { Shuffle, Play, ChevronDown, Plus, Bot, User } from 'lucide-react'
 import { defaults, marks, colors, type Rules } from '../../shared/game.ts'
 import { Avatar } from './avatar.tsx'
 import { localStart, randomBelow, type Profile } from './local.ts'
 import type { View } from '../../shared/protocol.ts'
+const cpuNames: [string, string][] = [
+  ['Nova', 'নোভা'],
+  ['Blaze', 'ব্লেজ'],
+  ['Pixel', 'পিক্সেল'],
+  ['Atlas', 'অ্যাটলাস'],
+]
 export function LocalSetup({
   bn,
   first,
@@ -11,6 +17,7 @@ export function LocalSetup({
   begin,
   advanced,
   offlineReady,
+  cpu = false,
 }: {
   bn: boolean
   first: Profile
@@ -18,16 +25,23 @@ export function LocalSetup({
   begin: (view: View) => void
   advanced: [keyof Rules, string][]
   offlineReady: boolean
+  cpu?: boolean
 }) {
   const l = (en: string, bnText: string) => (bn ? bnText : en)
+  const robot = (i: number) => l('CPU ' + cpuNames[i][0], cpuNames[i][1])
+  const human = (i: number) => l('Player ', 'খেলোয়াড় ') + (i + 1)
   const [party, setParty] = useState<Profile[]>(() =>
     [3, 1, 0, 2].map((seat, i) => {
       const old = saved?.players[seat]
-      if (old) return { name: old.name, avatar: old.avatar }
-      return i === 0 ? first : { name: l('Player ', 'খেলোয়াড় ') + (i + 1), avatar: (first.avatar + i) % 8 }
+      if (cpu) return i === 0 ? first : { name: robot(i), avatar: (first.avatar + i * 2) % 8, bot: 1 }
+      if (old && old.bot === undefined) return { name: old.name, avatar: old.avatar }
+      return i === 0 ? first : { name: human(i), avatar: (first.avatar + i) % 8 }
     }),
   )
-  const [mode, setMode] = useState(saved?.mode === 'teams' ? 5 : saved?.game?.order.length || 2)
+  const [level, setLevel] = useState<0 | 1 | 2>(
+    () => saved?.players.find((p) => p?.bot !== undefined)?.bot ?? 1,
+  )
+  const [mode, setMode] = useState(cpu ? 4 : saved?.mode === 'teams' ? 5 : saved?.game?.order.length || 2)
   const [edit, pick] = useState<number>(),
     [rules, setRules] = useState<Rules>(saved?.rules || defaults)
   const count = Math.min(mode, 4),
@@ -36,14 +50,27 @@ export function LocalSetup({
     setParty(party.map((p, j) => (i === j ? { ...p, ...change } : p)))
   }
   const active = party.slice(0, count)
+  const people = active.filter((p) => p.bot === undefined).length
   const valid =
+    people > 0 &&
     active.every((p) => p.name.trim()) &&
     new Set(active.map((p) => p.name.trim().toLowerCase())).size === count
+  function flip(i: number) {
+    const p = party[i]
+    patch(
+      i,
+      p.bot === undefined
+        ? { bot: level, name: p.name === human(i) || !p.name.trim() ? robot(i) : p.name }
+        : { bot: undefined, name: p.name === robot(i) ? human(i) : p.name },
+    )
+  }
   const replace = saved?.game && saved.game.phase !== 'finished'
   return (
     <div className="localSetup">
-      <h2>{l('Pass & play', 'এক ফোনে খেলুন')}</h2>
-      <small>{l('One screen · No timer · Auto-save', 'একই স্ক্রিন · সময়সীমা নেই · নিজে থেকেই সেভ হবে')}</small>
+      <h2>{cpu ? l('Play vs Computer', 'কম্পিউটারের সঙ্গে খেলুন') : l('Pass & play', 'এক ফোনে খেলুন')}</h2>
+      <small>
+        {l('Works offline · No timer · Auto-save', 'ইন্টারনেট ছাড়াই · সময়সীমা নেই · নিজে থেকেই সেভ হবে')}
+      </small>
       <div className="tabs">
         {[2, 3, 4, 5].map((n) => (
           <button
@@ -59,53 +86,88 @@ export function LocalSetup({
           </button>
         ))}
       </div>
-      {active.map((p, i) => {
-        const c = [3, 1, 0, 2][i]
-        return (
-          <div key={i}>
-            <div className={'localPlayer c' + c}>
-              <button
-                className="pickAvatar"
-                aria-label={l('Avatar for player ', 'অ্যাভাটার বাছুন ') + (i + 1)}
-                onClick={() => pick(edit === i ? undefined : i)}
-              >
-                <Avatar i={p.avatar} />
-                <Plus size={14} />
-              </button>
-              <label>
-                <small>
-                  {marks[c]} {l(colors[c], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][c])}{' '}
-                  {team && ' · ' + l('Team ', 'দল ') + (c % 2 ? 'B' : 'A')}
-                </small>
-                <input
-                  maxLength={24}
-                  value={p.name}
-                  aria-label={l('Player ', 'খেলোয়াড় ') + (i + 1)}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => patch(i, { name: e.target.value })}
-                />
-              </label>
-            </div>
-            {i === edit && (
-              <div className="avatars">
-                {Array.from({ length: 8 }, (_, j) => (
-                  <button
-                    key={j}
-                    className={j === p.avatar ? 'chosen' : ''}
-                    aria-label={l('Avatar ', 'অ্যাভাটার ') + (j + 1)}
-                    onClick={() => {
-                      patch(i, { avatar: j })
-                      pick(undefined)
-                    }}
-                  >
-                    <Avatar i={j} />
-                  </button>
-                ))}
+      <div className="participants">
+        {active.map((p, i) => {
+          const c = [3, 1, 0, 2][i]
+          return (
+            <div key={i}>
+              <div className={'localPlayer c' + c}>
+                <button
+                  className="pickAvatar"
+                  aria-label={l('Avatar for player ', 'অ্যাভাটার বাছুন ') + (i + 1)}
+                  onClick={() => pick(edit === i ? undefined : i)}
+                >
+                  <Avatar i={p.avatar} />
+                  <Plus size={14} />
+                </button>
+                <label>
+                  <small>
+                    {marks[c]} {l(colors[c], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][c])}{' '}
+                    {team && ' · ' + l('Team ', 'দল ') + (c % 2 ? 'B' : 'A')}
+                  </small>
+                  <input
+                    maxLength={24}
+                    value={p.name}
+                    aria-label={l('Player ', 'খেলোয়াড় ') + (i + 1)}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => patch(i, { name: e.target.value })}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={'seatKind' + (p.bot === undefined ? '' : ' cpu')}
+                  aria-pressed={p.bot !== undefined}
+                  aria-label={
+                    (p.bot === undefined ? l('Person', 'মানুষ') : l('Computer', 'কম্পিউটার')) +
+                    ' · ' +
+                    l('tap to switch', 'বদলাতে চাপুন')
+                  }
+                  onClick={() => flip(i)}
+                >
+                  {p.bot === undefined ? <User size={17} /> : <Bot size={17} />}
+                  <span>{p.bot === undefined ? l('Person', 'মানুষ') : l('CPU', 'সিপিইউ')}</span>
+                </button>
               </div>
-            )}
-          </div>
-        )
-      })}
+              {i === edit && (
+                <div className="avatars">
+                  {Array.from({ length: 8 }, (_, j) => (
+                    <button
+                      key={j}
+                      className={j === p.avatar ? 'chosen' : ''}
+                      aria-label={l('Avatar ', 'অ্যাভাটার ') + (j + 1)}
+                      onClick={() => {
+                        patch(i, { avatar: j })
+                        pick(undefined)
+                      }}
+                    >
+                      <Avatar i={j} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {active.some((p) => p.bot !== undefined) && (
+        <div className="tabs levels" role="group" aria-label={l('Computer skill', 'কম্পিউটারের দক্ষতা')}>
+          {([l('Easy', 'সহজ'), l('Normal', 'মাঝারি'), l('Hard', 'কঠিন')] as const).map((label, k) => (
+            <button
+              type="button"
+              key={k}
+              aria-pressed={level === k}
+              className={level === k ? 'on' : ''}
+              onClick={() => {
+                const next = k as 0 | 1 | 2
+                setLevel(next)
+                setParty(party.map((p) => (p.bot === undefined ? p : { ...p, bot: next })))
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {team && (
         <button
           className="localShuffle"
@@ -143,7 +205,13 @@ export function LocalSetup({
           ? l('A six within your first three rolls.', 'প্রথম তিন দানে অন্তত একবার ৬।')
           : l('Every face has an equal chance.', 'প্রতি দানে সব সংখ্যার সমান সম্ভাবনা।')}
       </small>
-      {!valid && <small role="alert">{l('Give everyone a distinct name.', 'সবার জন্য আলাদা নাম দিন।')}</small>}
+      {!valid && (
+        <small role="alert">
+          {people
+            ? l('Give everyone a distinct name.', 'সবার জন্য আলাদা নাম দিন।')
+            : l('At least one person must play.', 'অন্তত একজন মানুষকে খেলতে হবে।')}
+        </small>
+      )}
       <button
         className="gold"
         disabled={!valid}

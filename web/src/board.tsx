@@ -1,4 +1,16 @@
-import { Component, lazy, memo, Suspense, useState, type ReactNode } from 'react'
+import {
+  Component,
+  lazy,
+  memo,
+  Suspense,
+  useState,
+  useLayoutEffect,
+  useRef,
+  useId,
+  type ReactNode,
+} from 'react'
+import { movement, pose, spacing } from './motion.ts'
+import { flightMs } from '../../shared/timing.ts'
 import {
   ring,
   seats,
@@ -20,9 +32,11 @@ export const cells = [
   ...seats.flatMap((c) => [51, 52, 53, 54, 55].map((n) => ({ p: point(c, n), c, star: false }))),
 ]
 export type BoardProps = {
+  overlay?: ReactNode
   game?: Game | null
   me?: number
   fixed?: boolean
+  active?: number
   select?: number
   pick?: (i: number) => void
   confirm?: () => void
@@ -34,32 +48,75 @@ export type BoardProps = {
   offset?: number
   ready?: boolean
 }
-export function layout({ game: g, me = 3, select, fixed }: BoardProps) {
-  const choices = g && g.turn === me ? legal(g) : []
+export const boardRotation = (me = 3, fixed = false) => (fixed ? 0 : 3 - me)
+export const boardCorner = (i: number, me: number, fixed: boolean) => (i + boardRotation(me, fixed)) % 4
+export function layout({ game: g, me = 3, select, fixed, ready }: BoardProps) {
+  const choices = g && g.turn === me && ready !== false ? legal(g) : []
   const path = g && select !== undefined && choices.includes(select) ? preview(g, select).path : []
+  // What each legal move would do, so capturing and finishing moves stand out before the tap.
+  const outcome = new Map(choices.map((t) => [t, preview(g!, t)]))
+  const targets = new Set<string>()
+  outcome.forEach(({ victims }) => victims.forEach(([d, i]) => targets.add(d + '-' + i)))
   const pieces = (g?.pawns || demo).flatMap((vals, c) =>
-    vals.flatMap((n, t) =>
-      n === 56 || (g && !g.order.includes(c))
-        ? []
-        : [{ c, t, n, p: point(c, n, t), enabled: !!g && moving(g) === c && choices.includes(t) }],
-    ),
-  )
-  return {
-    pieces: pieces.map((a) => {
-      const at = pieces.filter((b) => String(b.p) === String(a.p)),
-        idx = at.indexOf(a),
-        k = at.length
-      const angle = (Math.PI * 2 * idx) / k,
-        d = k > 1 ? Math.min(0.39, 0.2 + 0.035 * k) : 0
-      return {
-        ...a,
-        x: a.p[0] + d * Math.cos(angle),
-        y: a.p[1] + d * Math.sin(angle),
-        size: k > 1 ? Math.max(0.27, 0.85 - Math.min(k, 8) * 0.07) : a.n < 0 ? 1.35 : 1,
-      }
+    vals.flatMap((n, t) => {
+      // A finished token is absent in the snapshot. Keep it on screen through its final hop.
+      const finishing = g?.last?.kind === 'move' && g.last.color === c && g.last.token === t && !ready
+      if ((n === 56 && !finishing) || (g && !g.order.includes(c))) return []
+      const enabled = !!g && moving(g) === c && choices.includes(t)
+      const move = enabled ? outcome.get(t) : undefined
+      return [
+        {
+          c,
+          t,
+          n,
+          p: point(c, n, t),
+          enabled,
+          kill: !!move?.victims.length,
+          home: move?.to === 56,
+          target: targets.has(c + '-' + t),
+        },
+      ]
     }),
+  )
+  // Reconstruct the cell offsets just before a move from the same snapshot.
+  // Everyone on a contested cell stays in place until the arrival or impact.
+  const last = !ready && g?.last?.kind === 'move' ? g.last : undefined
+  const wasCaptured = (a: (typeof pieces)[number]) => last?.victims?.some(([c, t]) => c === a.c && t === a.t)
+  const before =
+    last &&
+    pieces.map((a) => {
+      if (a.c === last.color && a.t === last.token) return point(a.c, last.from!, a.t)
+      if (wasCaptured(a)) return point(last.color, last.to!)
+      return a.p
+    })
+  const positions = pieces.map((a) => a.p)
+  function place(points: Point[], i: number, inYard: boolean) {
+    const [x, y] = points[i]
+    let k = 0,
+      idx = 0
+    points.forEach(([u, v], j) => {
+      if (u === x && v === y) {
+        if (j === i) idx = k
+        k++
+      }
+    })
+    const { ox, oy, scale } = spacing(k, idx)
+    return { x: x + ox, y: y + oy, size: inYard ? 1.35 : scale }
+  }
+  return {
+    pieces: pieces.map((a, i) => ({
+      ...a,
+      ...place(positions, i, a.n < 0),
+      prior:
+        before &&
+        place(
+          before,
+          i,
+          last?.color === a.c && last.token === a.t ? last.from! < 0 : a.n < 0 && !wasCaptured(a),
+        ),
+    })),
     path,
-    rot: fixed ? 0 : 3 - me,
+    rot: boardRotation(me, fixed),
   }
 }
 function Flat(props: BoardProps) {
@@ -68,8 +125,105 @@ function Flat(props: BoardProps) {
     const [x, y] = rotate(p, rot)
     return 'translate(' + x + ' ' + y + ')'
   }
+  const nodes = useRef(new Map<number, SVGGElement>())
+  const impact = useRef<SVGCircleElement>(null)
+  const last = props.game?.last
+  const id = useId()
+  const fill = (key: string) => 'url(#' + id + key + ')'
+  // Update just the animated SVG transforms. The rest of the board stays static.
+  useLayoutEffect(() => {
+    const m = movement(last)
+    if (!m || !last) return
+    let frame = 0
+    const draw = () => {
+      const time =
+        props.reduce || document.hidden ? Infinity : Math.max(0, Date.now() + (props.offset || 0) - last.at)
+      for (const p of pieces) {
+        const node = nodes.current.get(p.c * 4 + p.t)
+        if (!node) continue
+        const { x, y, z, size, tilt, squash } = pose(p, m, time)
+        const [u, v] = rotate([x, y], rot)
+        const shadow = node.firstElementChild!
+        shadow.setAttribute(
+          'transform',
+          'translate(' +
+            (u + 0.12 + z * 0.19) +
+            ' ' +
+            (v + 0.16 + z * 0.12) +
+            ') scale(' +
+            (size + z * 0.18) +
+            ')',
+        )
+        shadow.setAttribute('opacity', String(0.55 / (1 + z)))
+        const k = size * (1 + z * 0.055)
+        node.lastElementChild!.setAttribute(
+          'transform',
+          'translate(' +
+            u +
+            ' ' +
+            (v - z * 0.25) +
+            ') rotate(' +
+            (tilt * 180) / Math.PI +
+            ') scale(' +
+            k * (1 + 0.5 * squash) +
+            ' ' +
+            k * (1 - squash) +
+            ')',
+        )
+      }
+      if (impact.current) {
+        const u = (time - m.hit) / flightMs
+        impact.current.setAttribute('r', String(0.33 + Math.min(1, Math.max(0, u * 2)) * 1.15))
+        impact.current.setAttribute('opacity', String(u >= 0 ? Math.max(0, 1 - u * 2) : 0))
+      }
+      if (time < m.end) frame = requestAnimationFrame(draw)
+    }
+    draw()
+    return () => cancelAnimationFrame(frame)
+  }, [props.game, props.reduce, props.offset, rot, props.ready])
   return (
     <svg className="flat" viewBox="-1 -1 16 16">
+      <defs>
+        <linearGradient id={id + 'metal'} x1="0" y1="0" x2="1" y2="1">
+          {['#fff3ad', '#c57829', '#ffda70', '#fff3c3', '#ad6122', '#ffda8a'].map((color, i) => (
+            <stop key={color} offset={i / 5} stopColor={color} />
+          ))}
+        </linearGradient>
+        <linearGradient id={id + 'tile'} x1=".25" y1="0" x2=".45" y2="1">
+          <stop stopColor="#fff" stopOpacity=".44" />
+          <stop offset=".15" stopColor="#fff" stopOpacity=".08" />
+          <stop offset=".84" stopColor="#140a36" stopOpacity=".02" />
+          <stop offset="1" stopColor="#140a36" stopOpacity=".33" />
+        </linearGradient>
+        <radialGradient id={id + 'well'} cx=".55" cy=".6" r=".62">
+          <stop stopColor="#080726" stopOpacity=".24" />
+          <stop offset=".58" stopColor="#090429" stopOpacity=".39" />
+          <stop offset=".88" stopColor="#090429" stopOpacity=".72" />
+        </radialGradient>
+        <radialGradient id={id + 'tray'} cx=".27" cy=".1" r=".95">
+          <stop stopColor="white" stopOpacity=".11" />
+          <stop offset=".54" stopColor="#261040" stopOpacity=".03" />
+          <stop offset="1" stopColor="#0b0a32" stopOpacity=".34" />
+        </radialGradient>
+        <path
+          id={id + 'star'}
+          d="M0,-.36 .11,-.12 .35,-.11 .17,.07 .21,.29 0,.17 -.21,.29 -.17,.07 -.35,-.11 -.11,-.12Z"
+          stroke="#784614"
+          strokeWidth=".038"
+          strokeLinejoin="round"
+        />
+
+        <radialGradient id={id + 'shade'}>
+          <stop offset="45%" stopColor="#0a031a" />
+          <stop offset="100%" stopColor="#0a031a" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={id + 'shine'} cx="32%" cy="23%" r="75%">
+          <stop stopColor="white" stopOpacity=".6" />
+          <stop offset=".32" stopColor="white" stopOpacity=".03" />
+          <stop offset=".7" stopColor="#1c0c3a" stopOpacity="0" />
+          <stop offset="1" stopColor="#1c0c3a" stopOpacity=".38" />
+        </radialGradient>
+      </defs>
       <rect
         x="-.9"
         y="-.9"
@@ -77,8 +231,18 @@ function Flat(props: BoardProps) {
         width="15.8"
         height="15.8"
         fill="#171834"
-        stroke="#ebb85a"
+        stroke={fill('metal')}
         strokeWidth=".12"
+      />
+      <rect
+        x="-.68"
+        y="-.68"
+        width="15.36"
+        height="15.36"
+        rx=".54"
+        stroke={fill('metal')}
+        strokeWidth=".044"
+        fill="none"
       />
       {seats.map((c) => (
         <g key={c} fill={hues[c]}>
@@ -89,14 +253,36 @@ function Flat(props: BoardProps) {
             width="5.84"
             height="5.84"
             rx=".5"
+            stroke={(props.active ?? props.game?.turn) === c ? '#fff5bd' : 'none'}
+            strokeWidth=".14"
           />
+          <rect
+            transform={pos(rotate([2.5, 2.5], c))}
+            x="-2.78"
+            y="-2.78"
+            width="5.56"
+            height="5.56"
+            rx=".39"
+            stroke="#ffffff48"
+            strokeWidth=".035"
+            fill={fill('tray')}
+          />
+          <text
+            transform={pos(rotate([2.5, 2.5], c))}
+            textAnchor="middle"
+            y=".18"
+            fontSize=".64"
+            fill={c === 1 ? '#633004' : '#fff'}
+          >
+            {marks[c]}
+          </text>
           {seats.map((t) => (
             <circle
               key={t}
               transform={pos(yard(c, t))}
               r=".94"
-              fill="#11143566"
-              stroke="#fff7"
+              fill={fill('well')}
+              stroke="#fff9"
               strokeWidth=".08"
             />
           ))}
@@ -105,34 +291,79 @@ function Flat(props: BoardProps) {
       {cells.map(({ p, c, star }, i) => (
         <g key={i} transform={pos(p)}>
           <rect x="-.47" y="-.47" width=".94" height=".94" rx=".1" fill={hues[c] || '#fff3da'} />
-          {star && (
-            <text fontSize=".84" y=".29" textAnchor="middle" fill="#715328">
-              ★
-            </text>
-          )}
+          <rect x="-.47" y="-.47" width=".94" height=".94" rx=".1" fill={fill('tile')} />
+          {star && <use href={'#' + id + 'star'} fill={c < 0 ? fill('metal') : '#fff5d7'} />}
         </g>
       ))}
-      <text x="7" y="7.85" textAnchor="middle" fill="#ffd668" fontSize="2.55">
-        ★
-      </text>
-      {pieces.map(({ x, y, size, enabled, c, t }) => (
+      <g transform="translate(7 7)">
+        <circle r="1.07" fill="#1b1c45" stroke={fill('metal')} strokeWidth=".095" />
+        <circle r=".9" stroke={fill('metal')} strokeWidth=".025" fill="none" />
+        <ellipse
+          rx=".94"
+          ry=".34"
+          transform="rotate(-24)"
+          stroke={fill('metal')}
+          strokeWidth=".048"
+          fill="none"
+        />
+        <use href={'#' + id + 'star'} fill={fill('metal')} transform="scale(1.96)" />
+      </g>
+      {pieces.map(({ x, y, size, enabled, c, t, kill, home, target }) => (
         <g
           key={c + '-' + t}
           onClick={() => enabled && props.pick?.(t)}
-          transform={pos([x, y]) + ' scale(' + size + ')'}
+          ref={(node) => {
+            const key = c * 4 + t
+            if (node) nodes.current.set(key, node)
+            else nodes.current.delete(key)
+          }}
           style={{ cursor: enabled ? 'pointer' : '' }}
         >
           <circle
-            r=".43"
-            fill={hues[c]}
-            stroke={enabled ? '#ffef64' : '#fff'}
-            strokeWidth={enabled ? 0.17 : 0.055}
+            pointerEvents="none"
+            r=".64"
+            fill={'url(#' + id + 'shade)'}
+            transform={pos([x, y]) + ' translate(.12 .16) scale(' + size + ')'}
+            opacity=".55"
           />
-          <text textAnchor="middle" y=".15" fontSize=".44" fill="#182340">
-            {marks[c]}
-          </text>
+          <g transform={pos([x, y]) + ' scale(' + size + ')'}>
+            {target && (
+              <circle r=".6" fill="none" stroke="#ff2e48" strokeWidth=".09" strokeDasharray=".18 .1" />
+            )}
+            <circle
+              r=".43"
+              fill={hues[c]}
+              stroke={enabled ? (kill ? '#ff2e48' : home ? '#ffd34a' : '#ffef64') : fill('metal')}
+              strokeWidth={enabled ? 0.17 : 0.055}
+            />
+            <circle r=".41" fill={fill('tray')} />
+            <circle cy="-.068" r=".355" fill={hues[c]} stroke="#16092570" strokeWidth=".025" />
+            <circle cy="-.068" r=".355" fill={fill('shine')} />
+            <ellipse
+              cx="-.15"
+              cy="-.294"
+              rx=".082"
+              ry=".039"
+              transform="rotate(-23 -.15 -.294)"
+              fill="#fff9"
+            />
+            <text textAnchor="middle" y=".058" fontSize=".39" fill={c === 1 ? '#633004' : '#fff'}>
+              {marks[c]}
+            </text>
+          </g>
         </g>
       ))}
+      {!!last?.victims?.length && (
+        <circle
+          ref={impact}
+          transform={pos(point(last.color, last.to!))}
+          fill="none"
+          stroke="#ffba22"
+          opacity="0"
+          strokeWidth=".09"
+          pointerEvents="none"
+        />
+      )}
       {path.map((p, i) => (
         <circle
           key={i}
@@ -181,13 +412,16 @@ export const Board = memo(
             </Suspense>
           </Guard>
         )}
+        {props.overlay}
       </div>
     )
   },
   (a, b) =>
+    a.overlay === b.overlay &&
     a.game === b.game &&
     a.me === b.me &&
     a.fixed === b.fixed &&
+    a.active === b.active &&
     a.select === b.select &&
     a.ready === b.ready &&
     a.top === b.top &&

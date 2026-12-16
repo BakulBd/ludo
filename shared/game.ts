@@ -1,3 +1,5 @@
+import type { MatchControls } from './odds.ts'
+import { moveMs, blockedMs, rollReadyMs } from './timing.ts'
 export type Point = [number, number]
 export const colors = ['Red', 'Yellow', 'Green', 'Blue']
 export const marks = ['◆', '▲', '✚', '●']
@@ -57,6 +59,7 @@ export type Action = {
   bonus?: boolean
 }
 export type Game = {
+  controls?: MatchControls
   id: string
   mode: Mode
   rules: Rules
@@ -123,20 +126,36 @@ export const legal = (g: Game) =>
         const c = moving(g),
           p = g.pawns[c][t]
         if (p < 0) return g.die === 6 || (g.rules.one && g.die === 1)
-        const to = p + g.die
-        return to <= 56 && (!g.rules.pairs || opponents(g, c, to).length < 2)
+        return p + g.die <= 56
       })
-function opponents(g: Game, c: number, to: number) {
-  const cell = index(c, to)
+// An occupied square never blocks a move. Only the arriving side attacks,
+// and only its pieces already on that square count as reinforcements.
+export function strength(g: Game, pawns: number[][], side: number, cell: number) {
+  let n = 0
+  for (const c of g.order)
+    if (ally(g, side, c)) {
+      for (const p of pawns[c]) if (p >= 0 && p < 51 && index(c, p) === cell) n++
+    }
+  return n
+}
+function landing(g: Game, c: number, cell: number) {
   const victims: [number, number][] = []
-  if (to < 51 && !safe.includes(cell))
-    g.order.forEach((d) => {
-      if (!ally(g, c, d))
-        g.pawns[d].forEach((p, i) => {
-          if (p >= 0 && p < 51 && index(d, p) === cell) victims.push([d, i])
-        })
+  const attack = 1 + strength(g, g.pawns, c, cell)
+  let defended = 0
+  // Compare each rival separately. Two unrelated players in Classic
+  // cannot protect each other. Partners in Teams share their strength.
+  for (const d of g.order) {
+    if (ally(g, c, d)) continue
+    const guards = g.rules.pairs ? strength(g, g.pawns, d, cell) : 0
+    if (guards > attack) {
+      defended = Math.max(defended, guards)
+      continue
+    }
+    g.pawns[d].forEach((p, t) => {
+      if (p >= 0 && p < 51 && index(d, p) === cell) victims.push([d, t])
     })
-  return victims
+  }
+  return { victims, defended }
 }
 export function preview(g: Game, t: number) {
   if (!legal(g).includes(t)) throw Error('illegal')
@@ -146,8 +165,8 @@ export function preview(g: Game, t: number) {
   const path = Array.from({ length: to - from }, (_, i) => point(c, from + i + 1, t))
   const cell = index(c, to),
     star = to < 51 && safe.includes(cell)
-  const victims = opponents(g, c, to)
-  return { c, from, to, path, star, victims }
+  const hit = to < 51 && !star ? landing(g, c, cell) : { victims: [] as [number, number][], defended: 0 }
+  return { c, from, to, path, star, ...hit }
 }
 function next(g: Game, bonus: boolean) {
   g.die = 0
@@ -178,7 +197,7 @@ export function roll(g: Game, by: number, die: number, now: number, auto = false
   const kind = third ? 'third' : legal(g).length ? 'roll' : 'blocked'
   g.last = { at: now, by, color: moving(g), auto, kind, die }
   if (kind !== 'roll') next(g, !third && die === 6)
-  clock(g, now, kind === 'roll' ? 740 : 1350)
+  clock(g, now, kind === 'roll' ? rollReadyMs : blockedMs)
 }
 export function move(g: Game, by: number, t: number, now: number, auto = false) {
   guard(g, 'move', by, now)
@@ -213,5 +232,5 @@ export function move(g: Game, by: number, t: number, now: number, auto = false) 
     g.ended = now
     g.die = 0
   } else next(g, bonus)
-  clock(g, now, (from < 0 ? 320 : 110 * (to - from)) + (victims.length ? 360 : to === 56 ? 320 : 80))
+  clock(g, now, moveMs(from, to, !!victims.length))
 }

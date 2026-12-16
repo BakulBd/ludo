@@ -216,7 +216,11 @@ test('chat is private, idempotent, bounded, persists across restarts and expires
   assert.equal((await a.cmd('chat', { body: 'x'.repeat(401) })).error, 'invalid')
   await a.cmd('chat', { body, action })
   await a.cmd('chat', { body, action })
-  assert.equal((await b.cmd('history')).messages?.length, 1)
+  const other = (await b.cmd('history')).messages!
+  assert.equal(other.length, 1)
+  assert.equal(other[0].mine, false)
+  assert.equal((await a.cmd('history')).messages?.[0].mine, true)
+  assert(!('sender' in other[0]))
   await server.close()
   server = await boot(file)
   const user = await client(server.url, b.cookie)
@@ -299,4 +303,87 @@ test('site policy, invite lock, chat moderation, profile changes and rule freeze
   assert.equal((await post('manage', { ...stale, match: randomUUID() }, cookie)).status, 409)
   assert.equal((await post('manage', stale, cookie)).status, 200)
   assert.equal((await post('manage', stale, cookie)).status, 409)
+})
+
+test('only the original guest sees recoverable seats, honoring lobby and suspended game deadlines', async (t) => {
+  let now = Date.now()
+  const { url, close } = await boot(':memory:', 900000, () => now)
+  t.after(close)
+  const [guest, other] = await group(url, 2)
+  const { code, me } = guest.v
+  const list = async (cookie: string) => {
+    const response = await fetch(url + '/api/resume', { headers: { origin, cookie } })
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.equal(response.status, 200)
+    const { matches } = await response.json()
+    assert(!JSON.stringify(matches).includes('uid'))
+    return matches
+  }
+  assert.equal((await fetch(url + '/api/resume')).status, 401)
+  await guest.cmd('start')
+  await wait()
+  const extra = await client(url, guest.cookie)
+  const action = randomUUID()
+  const lobby = (await extra.cmd('create', { action, name: 'Second' })).state!.code
+  const outsider = await client(url)
+  guest.s.disconnect()
+  other.s.disconnect()
+  extra.s.disconnect()
+  await wait()
+  assert.deepEqual(await list(outsider.cookie), [])
+  assert.deepEqual(await list(guest.cookie), [
+    { code: lobby, phase: 'lobby', mode: 'classic', names: ['Second'], seat: 3, expires: now + 60000 },
+    {
+      code,
+      phase: 'playing',
+      mode: 'classic',
+      names: ['player1', 'player0'],
+      seat: me,
+      expires: now + 900000,
+    },
+  ])
+  now += 60000
+  assert.equal((await list(guest.cookie)).length, 1)
+  const back = await client(url, guest.cookie)
+  assert.equal((await back.cmd('create', { action, name: 'Second' })).error, 'seat')
+  now += 840000
+  assert.deepEqual(await list(guest.cookie), [])
+  assert.equal((await back.cmd('sync', { code })).error, 'expired')
+})
+test('legacy seven-day history keeps text but does not misattribute old messages', async (t) => {
+  const dir = mkdtempSync(tmpdir() + '/orbit-'),
+    file = dir + '/old.sqlite'
+  const init = new DatabaseSync(file)
+  init.exec(
+    'CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT,channel TEXT,stamp INTEGER,receipt TEXT UNIQUE,name TEXT,avatar INTEGER,body TEXT)',
+  )
+  init.close()
+  const app = await boot(file)
+  const db = new DatabaseSync(file)
+  t.after(async () => {
+    db.close()
+    await app.close()
+    rmSync(dir, { recursive: true })
+  })
+  const [a, b] = await group(app.url, 2)
+  const row = db.prepare('SELECT body FROM rooms WHERE code=?').get(a.v.code)!
+  const r: RecordRoom = JSON.parse(String(row.body))
+  db.prepare('INSERT INTO messages(channel,stamp,receipt,name,avatar,body) VALUES(?,?,?,?,?,?)').run(
+    r.channel,
+    Date.now(),
+    randomUUID(),
+    'player0',
+    0,
+    'old',
+  )
+  await a.cmd('chat', { body: 'new' })
+  const messages = (await a.cmd('history')).messages!
+  assert.deepEqual(
+    messages.map((m) => [m.body, m.mine]),
+    [
+      ['old', false],
+      ['new', true],
+    ],
+  )
+  assert((await b.cmd('history')).messages!.every((m) => !m.mine))
 })

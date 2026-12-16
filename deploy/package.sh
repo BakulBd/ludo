@@ -1,12 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mkdir -p release
+if [[ "$(uname -m)" != x86_64 ]]; then echo 'Package on Linux x86_64' >&2; exit 1; fi
+tag=${RELEASE_TAG:-local}
+[[ "$tag" =~ ^[a-z0-9][a-z0-9-]{0,50}$ ]] || { echo 'Invalid release tag' >&2; exit 1; }
+out=release
+if [[ "$tag" != local ]]; then out=release/"$tag"; fi
+mkdir -p "$out"
 temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
-git archive --format=tar HEAD | tar -xf - -C "$temp"
-if [[ "$(uname -m)" != x86_64 ]]; then echo 'Package on Linux x86_64' >&2; exit 1; fi
-docker compose build
-docker image save -o "$temp/orbit-ludo.image" orbit-ludo:local
-tar -C "$temp" -czf release/orbit-ludo-vps.tar.gz .
-(cd release && sha256sum orbit-ludo-vps.tar.gz > SHA256SUMS)
+
+# Stage a single snapshot for both the binary and the rebuildable source.
+# An explicit file list keeps the guest database, backups and private settings out.
+tar -cf - .dockerignore .env.example .gitignore .prettierrc Dockerfile compose.yaml \
+  package.json package-lock.json tsconfig.json eslint.config.js README.md PROGRESS.md \
+  server/*.ts shared/*.ts tests/*.ts tests/*.mjs \
+  web/index.html web/worker.js web/vite.config.ts web/public/*.{svg,jpg,txt,xml} web/src/*.{ts,tsx,css} web/src/audio/*.mp3 \
+  deploy/*.{mjs,sh} deploy/Caddyfile deploy/nginx.conf \
+  deploy/vps/{compose.yaml,env.example,install.sh} deploy/vps/bin/{backup,deploy,lib.sh,password,restore,status,uninstall} \
+  docs/*.md docs/screenshots/*.png docs/capture-preview.mp4 | tar -xf - -C "$temp"
+# This archive is for manual installation. Keep CI setup in its own guide.
+sed -i '2,/^ডোমেইন /{ /^ডোমেইন /!d; }' "$temp/docs/VPS-BN.md"
+if [[ "$tag" != local ]]; then
+  sed -i "s/TAG:-local/TAG:-$tag/g" "$temp/compose.yaml"
+  sed -i "s/orbit-ludo:local/orbit-ludo:$tag/g;s|release/orbit-ludo-vps|$out/orbit-ludo-vps|g;s|release/SHA256SUMS|$out/SHA256SUMS|g" "$temp/docs/VPS-BN.md"
+fi
+docker build -t "orbit-ludo:$tag" "$temp"
+docker image save -o "$temp/orbit-ludo.image" "orbit-ludo:$tag"
+tar -C "$temp" -czf "$out/orbit-ludo-vps.tar.gz.partial" .
+mv "$out/orbit-ludo-vps.tar.gz.partial" "$out/orbit-ludo-vps.tar.gz"
+(cd "$out" && sha256sum orbit-ludo-vps.tar.gz > SHA256SUMS)
+cp "$temp/docs/VPS-BN.md" "$out/VPS-BN.md"

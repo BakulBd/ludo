@@ -1,0 +1,73 @@
+import type { Action } from '../../shared/game.ts'
+import { tumbleMs, flightMs, kickStyle, reboundMs, stepMs, travelMs } from '../../shared/timing.ts'
+
+// Times are relative to the move, not to receipt of a network packet.
+export type Tone = [
+  hz: number,
+  ms: number,
+  length: number,
+  endHz: number,
+  volume: number,
+  type: OscillatorType,
+]
+export function score(a: Action, win = false) {
+  const notes: Tone[] = []
+  const play = (
+    hz: number,
+    at: number,
+    length: number,
+    end = hz,
+    volume = 0.055,
+    wave: OscillatorType = 'sine',
+  ) => {
+    notes.push([hz, at, length, end, volume, wave])
+  }
+  if (a.kind !== 'move') {
+    // Dry rolling clicks, followed by a lower double impact on the table.
+    ;[0, 0.092, 0.216, 0.357, 0.505, 0.651, 0.79, 0.91, 1].forEach((fraction, i) => {
+      const at = Math.round(fraction * tumbleMs)
+      const landing = fraction === 1
+      const gain = landing ? 1.24 : 0.95 - fraction * 0.39
+      play(landing ? 1090 : 1460 + ((i * 193) % 590), at, 34, 365, 0.044 * gain, 'triangle')
+      play(landing ? 216 : 282 + ((i * 29) % 85), at, landing ? 95 : 59, 88, 0.085 * gain)
+    })
+    if (a.kind === 'roll' && a.die === 6)
+      [784, 988, 1319].forEach((hz, i) => play(hz, tumbleMs + 62 * i, 220, hz, 0.05, 'triangle'))
+    return notes
+  }
+  const hits = a.victims?.length || 0
+  const hit = travelMs(a.from!, a.to!, !!hits)
+  const steps = a.from === -1 ? 1 : a.die
+  for (let i = 1; i < steps; i++) play(415 + 24 * i, i * stepMs, 81, 164, 0.082, 'triangle')
+  if (hits) {
+    const style = kickStyle(steps, hits)
+    // Wind-up, ceramic knock and a pitched spring, followed by a falling whistle.
+    play(175, hit - 182, 175, 540, 0.041, 'triangle')
+    play(230, hit, 143, 61, 0.185)
+    play(1370, hit, 58, 330, 0.113, 'triangle')
+    play(2590, hit + 6, 42, 1610, 0.037)
+    const peak = style === 'flip' ? 1420 : style === 'scatter' ? 1260 : 1030
+    play(365, hit + 29, 229, peak, 0.084, 'triangle')
+    play(peak, hit + 245, flightMs - 245, 246, 0.057)
+    if (style === 'scatter') play(1080, hit + 228, 249, 325, 0.036)
+    if (style === 'flip') {
+      play(960, hit + 304, 136, 1530, 0.032)
+      play(835, hit + 542, 164, 1320, 0.027)
+    }
+    // First contact in the socket, then the much softer second landing.
+    const land = hit + flightMs
+    play(213, land + 22, 112, 519, 0.051, 'triangle')
+    play(416, land, 110, 89, 0.125, 'triangle')
+    play(1397, land, 114, 1140, 0.04)
+    play(630, land + reboundMs, 84, 230, 0.064, 'triangle')
+    play(1760, land + reboundMs, 151, 1760, 0.028)
+  } else {
+    play(440 + steps * 28, hit, 90, 158, 0.09, 'triangle')
+    const harmony = win ? [523, 659, 784, 1047, 988, 1047, 1319, 1568] : a.to === 56 ? [659, 784, 1047] : []
+    harmony.forEach((n, i) => {
+      play(n, hit + 90 * i, 480)
+      play(n * 2, hit + 90 * i, 240, n * 2, 0.016)
+    })
+  }
+  return notes
+}

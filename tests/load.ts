@@ -1,3 +1,4 @@
+import { blockedMs } from '../shared/timing.ts'
 import { boot, group, wait } from './client.ts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir, cpus } from 'node:os'
@@ -21,7 +22,7 @@ try {
         timings.push(performance.now() - t)
       }),
     )
-    await wait(1420)
+    await wait(blockedMs + 100)
   }
   timings.sort((a, b) => a - b)
   console.log({

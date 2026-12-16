@@ -1,9 +1,9 @@
-import { move, roll, start, seats, type Rules, type Mode } from '../../shared/game.ts'
+import { legal, move, roll, start, seats, type Rules, type Mode } from '../../shared/game.ts'
 import type { View, Player } from '../../shared/protocol.ts'
 
 export const localKey = 'orbit.local.v1'
 export const localCode = 'local'
-export type Profile = Pick<Player, 'name' | 'avatar'>
+export type Profile = Pick<Player, 'name' | 'avatar' | 'bot'>
 export function randomBelow(size: number) {
   if (!Number.isInteger(size) || size < 1 || size > 256) throw Error('range')
   const bytes = new Uint8Array(1)
@@ -17,8 +17,10 @@ export function localStart(profiles: Profile[], mode: Mode, rules: Rules): View 
   const players = seats.map(() => null) as (Player | null)[]
   const order = [3, 1, 0, 2].slice(0, profiles.length)
   order.forEach((c, i) => {
+    const { bot, ...profile } = profiles[i]
     players[c] = {
-      ...profiles[i],
+      ...profile,
+      ...(bot === undefined ? {} : { bot }),
       name: profiles[i].name.trim(),
       host: false,
       left: false,
@@ -43,25 +45,87 @@ export function localStep(view: View, cmd: 'roll' | 'move' | 'rematch', token?: 
       Date.now(),
     )
   } else if (cmd === 'roll') roll(g, r.me, randomBelow(6) + 1, Date.now())
-  else move(g, r.me, token!, Date.now(), auto)
+  else {
+    move(g, r.me, token!, Date.now(), auto)
+    settle(r)
+  }
   r.me = r.game!.turn
   r.v++
   return r
 }
 export function loadLocal(): View | undefined {
   try {
-    const r: View = JSON.parse(localStorage.getItem(localKey) || 'null')
+    return decodeLocal(localStorage.getItem(localKey))
+  } catch {
+    return
+  }
+}
+export function decodeLocal(raw: string | null): View | undefined {
+  if (!raw) return
+  try {
+    const r: View = JSON.parse(raw)
     const g = r?.game
     if (
       r?.code !== localCode ||
       !g ||
+      !g.id ||
+      !g.rules ||
+      !r.rules ||
+      !Number.isSafeInteger(r.v) ||
+      r.v < 1 ||
+      !['teams', 'classic'].includes(g.mode) ||
+      g.mode !== r.mode ||
+      !['roll', 'move', 'finished'].includes(g.phase) ||
+      !Number.isFinite(g.ready) ||
+      !Array.isArray(g.order) ||
+      g.order.length < (g.mode === 'teams' ? 4 : 2) ||
+      new Set(g.order).size !== g.order.length ||
       !g.order.includes(g.turn) ||
-      g.order.some((i) => !r.players[i]) ||
-      !g.pawns.flat().every((p) => Number.isInteger(p) && p >= -1 && p <= 56)
+      r.me !== g.turn ||
+      !Array.isArray(r.players) ||
+      r.players.length !== 4 ||
+      g.order.some((i) => !seats.includes(i) || !r.players[i]) ||
+      !Array.isArray(g.ranks) ||
+      g.ranks.some((i) => !g.order.includes(i)) ||
+      ![g.pawns, g.captures, g.opening].every((a) => Array.isArray(a) && a.length === 4) ||
+      !g.pawns.every(
+        (row) =>
+          Array.isArray(row) &&
+          row.length === 4 &&
+          row.every((p) => Number.isInteger(p) && p >= -1 && p <= 56),
+      ) ||
+      r.players.some(
+        (p) =>
+          p &&
+          (typeof p.name !== 'string' ||
+            !Number.isInteger(p.avatar) ||
+            p.avatar < 0 ||
+            p.avatar > 7 ||
+            (p.bot !== undefined && ![0, 1, 2].includes(p.bot))),
+      ) ||
+      !humans(r).length ||
+      (g.phase === 'move' && (!Number.isInteger(g.die) || g.die < 1 || g.die > 6 || !legal(g).length))
     )
       return
     return r
   } catch {
     return
   }
+}
+// Seats a person plays on this device. Everyone else at the table is a computer.
+export const humans = (view: View) =>
+  view.game ? view.game.order.filter((i) => view.players[i] && view.players[i]!.bot === undefined) : []
+// Once every person at the table has finished, computers do not play on for the remaining places.
+// They are ranked by pieces home, then by distance travelled.
+function settle(r: View) {
+  const g = r.game!,
+    people = humans(r)
+  if (g.phase === 'finished' || !people.length || !people.every((i) => g.ranks.includes(i))) return
+  const progress = (i: number) =>
+    g.pawns[i].filter((p) => p === 56).length * 1000 + g.pawns[i].reduce((s, p) => s + Math.max(p, 0), 0)
+  g.ranks.push(...g.order.filter((i) => !g.ranks.includes(i)).sort((a, b) => progress(b) - progress(a)))
+  g.phase = 'finished'
+  g.ended = g.last!.at
+  g.die = 0
+  g.deadline = 0
 }

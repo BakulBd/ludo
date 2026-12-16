@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently -k \"node --env-file-if-exists=.env --watch server/main.ts\" \"vite web\"",
     "build": "npm run check && vite build web",
+    "bundle": "rolldown server/main.ts --platform node --format esm --minify -o dist/server.mjs",
     "start": "node --env-file-if-exists=.env server/main.ts",
     "check": "tsc --noEmit",
     "lint": "eslint server web/src shared tests",
@@ -16,7 +17,15 @@
     "e2e": "node tests/browser.ts",
     "load": "node tests/load.ts",
     "flow": "node tests/flow.ts",
-    "test:local": "node tests/local-browser.ts"
+    "test:local": "node tests/local-browser.ts",
+    "test:capture": "node tests/capture-browser.ts",
+    "test:recovery": "node tests/recovery-browser.ts",
+    "test:mobile": "node tests/mobile-browser.ts",
+    "test:dice": "node tests/dice-browser.ts",
+    "test:pairs": "node tests/pair-browser.ts",
+    "test:chat": "node tests/chat-browser.ts",
+    "test:screens": "node tests/screens-browser.ts",
+    "test:table": "node tests/table-browser.ts"
   },
   "dependencies": {
     "cookie": "2.0.2",

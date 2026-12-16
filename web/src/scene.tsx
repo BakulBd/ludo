@@ -1,24 +1,169 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
-import { point } from '../../shared/game.ts'
+import { yard, rotate } from '../../shared/game.ts'
+import { flightMs, finishMs } from '../../shared/timing.ts'
+import { clamp, movement, pose, flight, type Movement } from './motion.ts'
 import { layout, type BoardProps } from './board.tsx'
-import { table, pawn, shade, die, light, dispose } from './models.ts'
+import { table, turnRim, pawn, shade, star, stamp, die, light, dispose } from './models.ts'
 type Props = BoardProps & { lost: () => void }
 const pi = Math.PI
-const clamp = (n: number) => Math.max(0, Math.min(1, n))
-function World(props: Props) {
+// A short collision spark and three little stars circling the returned piece.
+function Kick({
+  motion: m,
+  at,
+  offset,
+  low,
+}: {
+  motion: Movement
+  at: number
+  offset: number
+  low: boolean
+}) {
+  const flash = useRef<T.Group>(null),
+    comet = useRef<T.Group>(null),
+    dizzy = useRef<T.Group>(null)
+  const sparkle = useMemo(() => star(0.205, 0.032), [])
+  useEffect(() => () => sparkle.dispose(), [sparkle])
+  useFrame(() => {
+    const age = Date.now() + offset - at - m.hit
+    const hit = flash.current!,
+      trail = comet.current!,
+      orbit = dizzy.current!
+    hit.visible = age >= 0 && age < 265
+    if (hit.visible) {
+      const u = age / 265
+      hit.children.forEach((o, i) => {
+        if (!i) {
+          o.scale.setScalar(0.35 + 1.14 * Math.sqrt(u))
+          ;(o as T.Mesh<T.TorusGeometry, T.MeshBasicMaterial>).material.opacity = 0.9 * (1 - u)
+          return
+        }
+        const a = ((i - 1) * pi) / 4 + 0.35,
+          r = 0.48 + 1.15 * Math.sqrt(u)
+        o.position.set(Math.cos(a) * r, Math.sin(a) * r, 0.08)
+        o.rotation.z = a + u * pi
+        o.scale.setScalar(Math.sin((0.2 + 0.8 * u) * pi) * (i % 2 ? 1.18 : 0.65))
+      })
+    }
+    trail.visible = age > 0 && age < flightMs + 155
+    if (trail.visible)
+      trail.children.forEach((o, i) => {
+        const t = age - 31 * (i + 1)
+        o.visible = t >= 0 && t < flightMs
+        if (!o.visible) return
+        const p = flight(m, 0, t)
+        o.position.set(p.x - 7, 7 - p.y, 1 + p.z)
+        o.scale.setScalar((1 - i * 0.16) * Math.sin((pi * t) / flightMs))
+        o.rotation.z = age * 0.01 + i
+      })
+    orbit.visible = age >= flightMs && age < m.end - m.hit
+    if (orbit.visible) {
+      const u = (age - flightMs) / (m.end - m.hit - flightMs)
+      orbit.children.forEach((o, i) => {
+        const a = pi * 1.22 * u + (i * 2 * pi) / 3
+        o.position.set(0.8 * Math.cos(a), 0.51 * Math.sin(a), 0.1 * Math.sin(2 * a))
+        o.rotation.z = -a
+        o.scale.setScalar(1.13 * Math.sin(pi * u) ** 0.55)
+      })
+    }
+  })
+  const [x, y] = yard(...m.victims[0])
+  return (
+    <>
+      <group ref={flash} position={[m.x - 7, 7 - m.y, 1.7]}>
+        <mesh>
+          <torusGeometry args={[1, 0.04, 6, 42]} />
+          <meshBasicMaterial color="#fff3a1" transparent depthWrite={false} />
+        </mesh>
+        {Array.from({ length: 8 }, (_, i) => (
+          <mesh key={i} geometry={sparkle}>
+            <meshBasicMaterial color={i % 2 ? '#fffce1' : '#ffb624'} />
+          </mesh>
+        ))}
+      </group>
+      <group ref={comet}>
+        {Array.from({ length: low ? 2 : 5 }, (_, i) => (
+          <mesh key={i} geometry={sparkle}>
+            <meshBasicMaterial color={i % 2 ? '#fff2ba' : '#ffb323'} />
+          </mesh>
+        ))}
+      </group>
+      <group ref={dizzy} position={[x - 7, 7 - y, 2.17]}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} geometry={sparkle}>
+            <meshBasicMaterial color={i === 1 ? '#fffcee' : '#ffca26'} />
+          </mesh>
+        ))}
+      </group>
+    </>
+  )
+}
+function TurnRim({ seat }: { seat: number }) {
+  const map = useMemo(turnRim, [])
+  useEffect(() => () => map.dispose(), [map])
+  const [x, y] = rotate([2.5, 2.5], seat)
+  return (
+    <mesh position={[x - 7, 7 - y, 0.25]}>
+      <planeGeometry args={[6.22, 6.22]} />
+      <meshBasicMaterial map={map} transparent depthWrite={false} />
+    </mesh>
+  )
+}
+function World(props: Props & { resolution: (dpr: number) => void }) {
   const { game: g, select, pick, confirm, top, hero, reduce, offset = 0 } = props
   const low = !!props.low
   const { camera, scene, gl, size, invalidate } = useThree()
-  const { pieces, path, rot } = useMemo(() => layout(props), [g, select, props.me])
+  // Supersample fine edges on small displays. Keep full CSS resolution
+  // on a large monitor without multiplying a 4K board by its display scale.
+  useLayoutEffect(() => {
+    const edge = Math.max(1, size.width, size.height)
+    const target = Math.max(low ? 1 : 1.45, window.devicePixelRatio)
+    props.resolution(Math.max(1, Math.min(target, low ? 1.25 : 2.5, (low ? 1024 : 1792) / edge)))
+    invalidate()
+  }, [size.width, size.height, low, props.resolution, invalidate])
+  const { pieces, path, rot } = useMemo(() => layout(props), [g, select, props.me, props.fixed, props.ready])
   const base = useMemo(() => table(low), [low])
   const cube = useMemo(() => (hero ? die() : null), [hero])
   const models = useMemo(() => [0, 1, 2, 3].map((c) => pawn(c, low)), [low])
   const copies = useMemo(() => Array.from({ length: 16 }, (_, i) => models[i >> 2].clone()), [models])
-  const shadows = useRef<(T.Mesh | null)[]>([]),
-    burst = useRef<T.Group>(null)
-  const shadow = useMemo(() => shade(), [])
+  const badges = useMemo(() => {
+    const source = stamp()
+    return copies.map((pawn) => {
+      const mark = source.clone()
+      mark.position.z = -0.006
+      mark.rotation.y = pi
+      mark.visible = false
+      pawn.add(mark)
+      return mark
+    })
+  }, [copies])
+  useEffect(() => () => dispose(badges[0]), [badges])
+  const burst = useRef<T.Group>(null)
+  const shadows = useMemo(() => {
+    const contact = shade(true),
+      cast = shade(false)
+    const pane = new T.PlaneGeometry()
+    const layers = copies.map(() => ({
+      foot: new T.Mesh(pane, contact.clone()),
+      soft: new T.Mesh(pane, cast.clone()),
+    }))
+    return {
+      layers,
+      clear() {
+        layers.forEach(({ foot, soft }) => {
+          foot.material.dispose()
+          soft.material.dispose()
+        })
+        pane.dispose()
+        for (const mat of [contact, cast]) {
+          mat.map?.dispose()
+          mat.dispose()
+        }
+      },
+    }
+  }, [copies])
+  useEffect(() => () => shadows.clear(), [shadows])
   useEffect(() => {
     const lost = (e: Event) => {
       e.preventDefault()
@@ -42,8 +187,6 @@ function World(props: Props) {
   useEffect(
     () => () => {
       if (cube) dispose(cube)
-      shadow.map?.dispose()
-      shadow.dispose()
     },
     [cube],
   )
@@ -57,45 +200,46 @@ function World(props: Props) {
     invalidate()
   }, [size, hero, top])
   const last = g?.last
+  const motion = useMemo(() => movement(last), [last])
+  const upright = useMemo(() => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -angle), [angle])
+  const axis = useMemo(() => new T.Vector3(), [])
+  const sx = 0.78 * Math.cos(angle) - 0.625 * Math.sin(angle),
+    sy = -0.78 * Math.sin(angle) - 0.625 * Math.cos(angle)
   useFrame(() => {
-    const anim = !reduce && last?.kind === 'move' && !document.hidden
-    const time = anim ? Math.max(0, Date.now() + offset - last.at) : Infinity
-    const duration = last?.from === -1 ? 320 : 110 * (last?.die || 1)
-    if (time < duration + 400) invalidate()
-    pieces.forEach(({ x, y, c, t, size }, j) => {
-      const m = copies[c * 4 + t],
-        s = shadows.current[j]
-      let jump = 0
-      if (anim && time < duration + 360) {
-        if (last.color === c && last.token === t && time < duration) {
-          const steps = last.to! - last.from!,
-            u = (time / duration) * steps,
-            step = Math.floor(u),
-            v = u - step
-          const a = point(c, last.from! + step, t),
-            b = point(c, last.from! + step + 1, t)
-          x = a[0] + (b[0] - a[0]) * v
-          y = a[1] + (b[1] - a[1]) * v
-          jump = Math.sin(v * pi) * (last.from === -1 ? 1.65 : 0.58)
-        } else if (last.victims?.some(([d, i]) => d === c && t === i)) {
-          const u = clamp((time - duration) / 360),
-            p = point(last.color, last.to!)
-          x = p[0] + (x - p[0]) * u
-          y = p[1] + (y - p[1]) * u
-          jump = Math.sin(u * pi) * 2
-        }
-      }
-      const scale = size * (hero ? 1.16 : 1)
-      m.position.set(x - 7, 7 - y, 0.27 + jump)
-      m.scale.setScalar(scale)
-      m.rotation.z = -angle
-      if (s) {
-        s.position.set(x - 7 + 0.115 * scale, 7 - y - 0.135 * scale, 0.261)
-        s.scale.setScalar((1.42 + jump * 0.36) * scale)
-      }
+    const time =
+      !reduce && motion && last && !document.hidden ? Math.max(0, Date.now() + offset - last.at) : Infinity
+    const duration = motion?.hit || 0
+    if (motion && time < motion.end) invalidate()
+    pieces.forEach((piece) => {
+      const id = piece.c * 4 + piece.t
+      const { x, y, z, size, tilt, axis: roll, squash } = pose(piece, motion, time)
+      const m = copies[id],
+        { foot, soft } = shadows.layers[id]
+      const scale = size * (hero ? 1.16 : 1),
+        width = scale * (1 + 0.53 * squash)
+      // Rotate about the centre of mass in flight, around the foot at kickoff.
+      const pivot = motion && piece.c !== motion.c ? 0.58 * scale : 0
+      axis.set(Math.cos(roll), Math.sin(roll), 0)
+      badges[id].visible = Math.cos(tilt) < 0.28
+      m.position.set(
+        x - 7 - pivot * Math.sin(roll) * Math.sin(tilt),
+        7 - y + pivot * Math.cos(roll) * Math.sin(tilt),
+        0.27 + z + pivot * (1 - Math.cos(tilt)),
+      )
+      m.quaternion.setFromAxisAngle(axis, tilt).multiply(upright)
+      m.scale.set(width, width, scale * (1 - squash))
+      foot.position.set(x - 7, 7 - y, 0.265)
+      foot.scale.setScalar(width * 1.24)
+      foot.material.opacity = 0.97 * Math.exp(-5.2 * z)
+      foot.visible = foot.material.opacity > 0.025
+      const displacement = scale * (piece.n < 0 ? 0.2 : 0.31) + z * 0.4
+      soft.position.set(x - 7 + sx * displacement, 7 - y + sy * displacement, 0.262)
+      soft.rotation.z = -angle
+      soft.scale.setScalar((piece.n < 0 ? 1.35 : 1.62) * scale + 0.49 * z)
+      soft.material.opacity = 0.93 / (1 + 0.72 * z)
     })
     if (burst.current) {
-      const u = clamp((time - duration) / 390)
+      const u = clamp((time - duration) / finishMs)
       burst.current.visible = u > 0 && u < 1
       burst.current.children.forEach((m, i) => {
         const a = (i * pi) / 6,
@@ -109,16 +253,14 @@ function World(props: Props) {
     <>
       <group rotation-z={angle}>
         <primitive object={base} />
-        {pieces.map(({ c, t, enabled, x, y, size }, i) => (
+        {g && g.phase !== 'finished' && <TurnRim seat={props.active ?? g.turn} />}
+        {!reduce && last && motion?.victims.length && !props.ready ? (
+          <Kick motion={motion} at={last.at} offset={offset} low={low} />
+        ) : null}
+        {pieces.map(({ c, t, enabled, x, y, size, kill, home, target }) => (
           <group key={c * 4 + t}>
-            <mesh
-              ref={(n) => {
-                shadows.current[i] = n
-              }}
-              material={shadow}
-            >
-              <planeGeometry />
-            </mesh>
+            <primitive object={shadows.layers[c * 4 + t].soft} />
+            <primitive object={shadows.layers[c * 4 + t].foot} />
             <primitive
               object={copies[c * 4 + t]}
               onClick={
@@ -130,6 +272,13 @@ function World(props: Props) {
                   : undefined
               }
             />
+            {target && (
+              // An enemy piece one of this roll's moves can capture.
+              <mesh position={[x - 7, 7 - y, 0.3]}>
+                <torusGeometry args={[size * 0.56, 0.07, 8, 40]} />
+                <meshBasicMaterial color="#ff2e48" />
+              </mesh>
+            )}
             {enabled && (
               <group
                 position={[x - 7, 7 - y, 0.293]}
@@ -139,8 +288,10 @@ function World(props: Props) {
                 }}
               >
                 <mesh>
-                  <torusGeometry args={[size * 0.48, select === t ? 0.096 : 0.064, 8, 40]} />
-                  <meshBasicMaterial color={select === t ? '#ffaf17' : '#ffff9d'} />
+                  <torusGeometry args={[size * 0.48, select === t || kill ? 0.096 : 0.064, 8, 40]} />
+                  <meshBasicMaterial
+                    color={select === t ? '#ffaf17' : kill ? '#ff2e48' : home ? '#ffd34a' : '#ffff9d'}
+                  />
                 </mesh>
                 <mesh>
                   <cylinderGeometry args={[0.53, 0.53, 1, 12]} rotation-x={pi / 2} />
@@ -192,14 +343,16 @@ function World(props: Props) {
 }
 export default function Scene(props: Props) {
   const low = props.low || navigator.hardwareConcurrency <= 4
+  const [dpr, resolution] = useState(1)
   return (
     <Canvas
+      flat
       orthographic
       frameloop="demand"
-      dpr={[1, low ? 1.15 : 2]}
+      dpr={dpr}
       gl={{ antialias: !low, alpha: true, powerPreference: 'low-power' }}
     >
-      <World {...props} low={low} />
+      <World {...props} low={low} resolution={resolution} />
     </Canvas>
   )
 }

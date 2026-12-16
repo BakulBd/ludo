@@ -17,7 +17,14 @@ try {
       const p = await browser.newPage({ viewport: { width: 390, height: 844 } })
       p.on('pageerror', console.error)
       await p.addInitScript(() => {
-        localStorage.settings = JSON.stringify({ flat: true, auto: false })
+        localStorage.settings = JSON.stringify({ flat: true, auto: false, preview: true })
+        const startClip = AudioBufferSourceNode.prototype.start
+        const clips: number[] = []
+        Reflect.set(window, 'clips', clips)
+        AudioBufferSourceNode.prototype.start = function (...args) {
+          clips.push(this.buffer?.duration ?? 0)
+          startClip.apply(this, args)
+        }
         const start = OscillatorNode.prototype.start
         Reflect.set(window, 'tones', 0)
         OscillatorNode.prototype.start = function (when) {
@@ -30,6 +37,7 @@ try {
   )
   const [a, b] = pages
   await a.goto(url)
+  assert.equal(await a.locator('footer a').getAttribute('href'), 'https://github.com/BakulBd/ludo')
   await a.getByText('Create Room').click()
   await a.waitForURL('**/r/*')
   await a.getByText('Edit name & avatar').click()
@@ -48,6 +56,9 @@ try {
   await action('Site controls').click()
   await admin.getByLabel('Allow new rooms').uncheck()
   await admin.getByPlaceholder('Home announcement').fill('Testing with friends')
+  await admin.route('**/api/admin/policy', (route) => route.abort(), { times: 1 })
+  await action('Save changes').click()
+  await admin.getByText(/Connection interrupted/).waitFor()
   await action('Save changes').click()
   await admin.getByText('Room creation on hold').waitFor()
   await action('Lock lobby').click()
@@ -65,7 +76,7 @@ try {
   assert.equal(report.policy.accepting, false)
   await action('Sign out').click()
   await action('Sign in').waitFor()
-  await admin.close()
+
   console.log('Admin mobile settings, guest report, lobby lock, activity and logout OK')
   await b.goto(a.url())
   await b.getByRole('button', { name: 'Join Room' }).click()
@@ -95,13 +106,28 @@ try {
       await other.getByLabel('Unmute', { exact: true }).waitFor()
       const before = await other.evaluate(() => Reflect.get(window, 'tones'))
       assert(before >= 16, 'roll sound')
-      const count = await p.evaluate(() => Reflect.get(window, 'tones'))
+      const count = await p.evaluate(() => Reflect.get(window, 'clips').length)
       await p.getByLabel('React', { exact: true }).click()
       await p.getByText('😂', { exact: true }).click()
       await other.waitForSelector('.emojiFx')
       await p.waitForSelector('.emojiFx')
       assert.equal(await other.evaluate(() => Reflect.get(window, 'tones')), before, 'muted reception')
-      assert.equal(await p.evaluate(() => Reflect.get(window, 'tones')), count + 12, 'laugh harmony')
+      const laughter = await p.evaluate(() => Reflect.get(window, 'clips'))
+      assert.equal(laughter.length, count + 1, 'recorded laugh')
+      assert(laughter.at(-1) > 0.8 && laughter.at(-1) < 0.91)
+      assert.equal(await other.evaluate(() => Reflect.get(window, 'clips').length), 0)
+      assert.equal(await p.locator('.emojiFx').getAttribute('data-corner'), '3')
+      assert.equal(await other.locator('.emojiFx').getAttribute('data-corner'), '1')
+      await other.locator('.reactToggle').click()
+      await other.locator('.reactions button').nth(2).click()
+      await p.locator('.emojiFx').nth(1).waitFor()
+      assert.equal(await p.evaluate(() => Reflect.get(window, 'clips').length), count + 2)
+      await p.waitForTimeout(285)
+      await p.screenshot({ path: 'docs/screenshots/reactions.png' })
+      await p.locator('.emojiFx').first().waitFor({ state: 'detached' })
+      await p.goBack()
+      await p.getByText('Stay here').click()
+      assert.equal(await p.locator('.die').getAttribute('aria-label'), die)
       await other.getByLabel('Unmute', { exact: true }).click()
       await p.locator('.choices button').first().click()
       await p.getByText('Move', { exact: true }).click()
@@ -118,6 +144,40 @@ try {
     await p.waitForTimeout(220)
     assert(i < 59)
   }
+  await admin.locator('[name=password]').fill(password)
+  await admin.locator('[name=username]').fill(process.env.ADMIN_USERNAME || 'Bakul')
+  await action('Sign in').click()
+  await admin.getByText('Live match controls', { exact: false }).click()
+  await admin.getByLabel('Weight for 6').fill('50')
+  assert.equal(await admin.locator('.weightGrid output').last().innerText(), '50%')
+  await action('Apply odds').click()
+  await a.locator('.customBadge').click()
+  await a.locator('.oddsRow').first().getByText('50%').waitFor()
+  await a.screenshot({ path: 'docs/screenshots/custom.png' })
+  await a.keyboard.press('Escape')
+  await b.locator('.customBadge').waitFor()
+  for (const width of [320, 390, 844, 1440]) {
+    await admin.setViewportSize({ width, height: 900 })
+    assert(
+      await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      'admin width ' + width,
+    )
+    if (width === 844) await admin.locator('.liveOps').screenshot({ path: 'docs/screenshots/controls.png' })
+  }
+  await action('Exchange colors').click()
+  await admin.getByText(/Custom match · #2/).waitFor()
+  await admin.getByLabel('Winner', { exact: true }).selectOption({ index: 1 })
+  await action('End and award win').click()
+  for (const p of pages) await p.getByText('Winner declared by admin').waitFor()
+  await a.locator('.result .chatBtn button').click()
+  await a.locator('.chat input').fill('Good game!')
+  await a.locator('.chat form button').last().click()
+  await b.locator('.result .chatBtn button').click()
+  await b.locator('.messages .received').getByText('Good game!').waitFor()
+  console.log('Results chat and sender attribution after a color exchange OK')
+  console.log(
+    'Home navigation, simultaneous reactions, recorded audio, live odds, color exchange and award OK',
+  )
 } finally {
   await browser.close()
   await game.close()

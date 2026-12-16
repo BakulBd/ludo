@@ -1,20 +1,24 @@
 # Orbit Ludo rules
 
-These are the house rules for this game. The host selects the mode, seats and switches before the match. The settings freeze at start and carry over into rematches.
+These are the house rules for this game. The host selects the mode, seats and switches before the match. The host settings freeze at start and carry over into rematches. An online match with admin intervention is labelled Custom.
 
 ## Turn sequence
 
 - Classic accepts two to four connected players. Two sit opposite. Teams needs all four. A random occupied seat goes first, then play proceeds clockwise past empty and ranked seats.
-- Tap the die. The server draws with Node crypto.randomInt(1,7). Quick opening is on by default. If a player's first two rolls both miss six, their own third is a guaranteed six. This is the only assisted result. A natural six ends that assistance. Turn it off for independent fair rolls throughout.
+- Tap the die. In a standard match the server draws with Node crypto.randomInt(1,7). Quick opening is on by default. If a player's first two rolls both miss six, their own third is a guaranteed six. This is the only assisted result in standard play. A natural six ends that assistance. Turn it off for independent fair rolls throughout.
 - A six deploys one piece from the yard, consuming the roll, or advances one legal piece by six. The entry switch also permits deployment with one. Do not split, reverse or overshoot a roll.
 - A six, capture or finish grants at most one extra roll. The latter two bonuses are independent switches. A non-six resets the six streak. A third consecutive six normally loses that roll alone and ends the turn. Earlier moves stand. The penalty can be disabled. An unusable six otherwise earns the extra roll. Other unusable rolls pass.
-- Tap a legal piece to preview, then confirm or tap its destination. Equal moves from the same position count as one choice for optional automatic play. Selecting a piece cancels automatic play.
+- Tap a legal piece to move it. A red ring marks a move that captures, a red ring around a rival marks the piece it would hit, and a gold ring marks a move that finishes. Turn on Preview before moving in Settings to see the path first, then confirm or tap its destination. Equal moves from the same position count as one choice for optional automatic play. Selecting a piece cancels automatic play.
 
 ## Route and capture
 
 Red, yellow, green and blue start at ring indices 0, 13, 26 and 39. The 52-cell shared path is generated from one 13-coordinate quadrant. Yard progress is −1. Progress 0–50 follows the shared ring, 51–55 follows the five private cells and 56 finishes in the middle. Ring cells 0, 8, 13, 21, 26, 34, 39 and 47 are safe and marked by stars. Finishing requires an exact roll.
 
-Only landing captures. All players can share safe cells. Partners never capture one another. With pair protection on, an unsafe cell occupied by two or more enemy pieces is unavailable as a destination, including a mixed stack of partners. Passing is allowed. A single enemy returns to its yard. With protection off, landing returns the entire enemy stack. There are no split moves or moving pairs as a single piece.
+You can pass or land on occupied cells. Sharing a star never captures. On any other shared track cell, only the arriving side attacks, and only when a piece lands. Moving away does not trigger a capture. Partners never capture each other.
+
+With the default pair rule, count the arriving piece and all friendly pieces already on the destination. In Teams both colors on a side count together. In Classic each rival color is evaluated separately. An equal or larger attacking group sends all of that rival’s pieces back to their own yards. Smaller groups share the cell and earn no capture bonus. For example, a single blue landing on two greens leaves three pieces on the square. A second blue arriving while the first is still there returns both greens. Three defenders require three attackers. Taking multiple pieces counts each captured piece and grants at most one bonus roll.
+
+Turning off the pair rule allows a lone piece to take any number of rivals on an unsafe cell. Each move always advances one piece.
 
 ## Winning
 
@@ -24,13 +28,27 @@ In Teams, red and green are A. Yellow and blue are B. Finish your own four first
 
 ## Clocks and return
 
-Roll and move each have a fresh server deadline of 15, 30 (default) or 60 seconds with a bounded animation allowance. Connected players timing out get a server roll or the first legal piece in stable order. If you disconnect, play continues to your seat. Allow up to five seconds for reconnection once per interruption before bot takeover. Subsequent bot turns proceed without repeating that pause. Deliberate leave during a match hands over directly. A bot prioritizes finishing, captures and safety with the same dice and intent checks. The original guest can resume a live game with their cookie. Disconnected hosts have a 60-second grace period before leadership transfers. In a lobby the seat is released at that point. Active seats remain reserved even under bot control.
+Roll and move each have a fresh server deadline of 15, 30 (default) or 60 seconds with a bounded animation allowance. Connected players timing out get a server roll or the move the Hard computer would choose. If you disconnect, play continues to your seat. Allow up to five seconds for reconnection once per interruption before bot takeover. Subsequent bot turns proceed without repeating that pause. Deliberate leave during a match hands over directly. The bot weighs finishing, captures, safety from rivals behind it and pressure on rivals ahead, with the same dice and intent checks. The original guest can resume a live game with their cookie. Disconnected hosts have a 60-second grace period before leadership transfers. In a lobby the seat is released at that point. Active seats remain reserved even under bot control.
 
 When everyone goes offline the game suspends, including a pending die. The default expiration is 15 minutes. A clean shutdown preserves remaining time. A crash recovery grants at least 15 seconds on a previously live, unpaused decision. The server never runs a chain of missed offline actions at startup.
 
+## Movement and controls
+
+Dice settle after 880 ms. A legal roll allows a move after 960 ms. A blocked roll or third-six penalty allows the next roll after 1,490 ms. The authoritative deadline starts after that wait. The optional automatic move waits 680 ms once a sole distinct choice is ready. A normal step takes 164 ms and a yard release takes 440 ms. The final step of a capture takes 245 ms. The victim flies for 1,040 ms, bounces for 228 ms and settles for 128 ms.
+
+The board highlights every legal token. The alternative row offers one choice per starting position, including a single choice to bring out a piece. Tap a particular token on the board if several share that position. Turning off auto-move keeps the alternative button available for a forced move.
+
+## Custom online matches
+
+The admin can change a live room from the console. A Custom badge stays beside the turn indicator for that match. Tap it to inspect the current odds for every color. Interventions appear in the activity log. A result awarded by an admin is labelled on the results screen and counted separately in the report.
+
+Each color starts with equal odds. Each of the six weights is an integer from 0 to 100. The chance of a face is its weight divided by the total. A row of zeroes is invalid. Zeroing a face can prevent entry or exact finishes. Reset the odds if play stalls. The server draws a cryptographically random ticket for the rolling color, including automatic rolls. Quick opening still has priority on the third attempt. A pending roll stays unchanged.
+
+The admin may exchange two connected players before anyone ranks. The pawns, scores, dice settings, remaining time and pending roll stay with the colors. The players exchange control of those colors. Declaring a winner immediately ends a live match and replaces any provisional standings. Both partners win together in Teams. Completed results are final. A rematch keeps the current seating and restores standard dice settings.
+
 ## Pass & play
 
-Two to four players share a device. Two teams still need four players. Use distinct names so everyone can tell whose turn it is. The board stays fixed. The same engine handles captures, assistance, rank order, bonus rolls, team handoff and winning. The browser draws the first seat and rolls with Web Crypto, rejecting excess values before taking a remainder. There are no timeouts or bots in this mode. The save includes the pending die. A local rematch is started on the shared screen without a network vote.
+Two to four players share a device. Two teams still need four players. Use distinct names so everyone can tell whose turn it is. When people share a phone, the board stays fixed. Tap the die beside the active player’s name, outside the board, then tap a glowing piece. With Preview enabled, tap its destination, the same piece again or Move to confirm. Pieces sharing the same move have a single shortcut. The same engine handles captures, assistance, rank order, bonus rolls, team handoff and winning. The browser draws the first seat and rolls with Web Crypto, rejecting excess values before taking a remainder. There are no timeouts in this mode. Any seat can be a computer at Easy, Normal or Hard. Computers think for about half a second, wait while the game is paused or the tab is hidden, and never see future dice. Easy takes obvious captures and finishes and otherwise plays loosely. Normal sometimes takes the second-best move. Hard always takes its best-scored move. Once every person has finished, the computers stop and the remaining places go by pieces home, then distance travelled. The save includes the pending die. A local rematch is started on the shared screen without a network vote.
 
 ## Rule comparisons
 

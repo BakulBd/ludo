@@ -7,3 +7,5 @@ data
 release/
 backups/
 orbit-ludo.image
+dist
+bun.lock

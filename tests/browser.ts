@@ -75,7 +75,7 @@ async function page(flat = false) {
     if (m.type() === 'error') errs.push(m.text())
   })
   await p.addInitScript((f) => {
-    localStorage.settings ??= JSON.stringify({ flat: f, auto: false })
+    localStorage.settings ??= JSON.stringify({ flat: f, auto: false, preview: true })
     localStorage.nick = 'Bakul'
     localStorage.avatar = '0'
   }, flat)
@@ -102,7 +102,7 @@ try {
   await a.setViewportSize({ width: 1200, height: 630 })
   const css = await a.addStyleTag({
     content:
-      '.landing header,.landing form{display:none}.home{width:1100px;padding:0}.front{width:41%}.home .hero{width:56%}h1{font-size:145px}.tag{font-size:24px}',
+      '.landing header,.landing form,.landing footer{display:none}.home{width:1100px;padding:0}.front{width:41%}.home .hero{width:56%}h1{font-size:145px}.tag{font-size:24px}',
   })
   await a.waitForTimeout(1200)
   await a.screenshot({ type: 'jpeg', quality: 92, path: 'web/public/preview.jpg' })
@@ -169,10 +169,18 @@ try {
       await shot(p, 'results-mobile', phone)
     } else {
       await p.waitForSelector('.choices button')
+      const current = p.locator('.scores .score.active')
+      assert.equal(await current.getAttribute('data-corner'), '3')
+      assert.equal(await current.locator('em').innerText(), 'You')
+      const label = ['Red', 'Yellow', 'Green', 'Blue'][i % 4]
+      assert((await p.locator('.turnColor').innerText()).includes(label))
+      assert((await current.locator('small').innerText()).includes(label))
       if (i < 6) {
-        await p
-          .locator('.die[aria-label="Die ' + (i + 1) + '"]')
-          .screenshot({ path: 'docs/screenshots/die-' + (i + 1) + '.png' })
+        const die = (await p.locator('.die[aria-label="Die ' + (i + 1) + '"]').boundingBox())!
+        await p.screenshot({
+          path: 'docs/screenshots/die-' + (i + 1) + '.png',
+          clip: { x: die.x - 8, y: die.y - 8, width: die.width + 16, height: die.height + 16 },
+        })
       }
       if (i < 4 || i === 7) {
         const c = i % 4,

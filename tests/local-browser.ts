@@ -38,7 +38,7 @@ const fits = async () => {
 }
 try {
   await p.addInitScript((flat) => {
-    localStorage.settings ??= JSON.stringify({ auto: false, flat })
+    localStorage.settings ??= JSON.stringify({ auto: false, flat, preview: true })
     localStorage.nick = 'Bakul'
     localStorage.avatar = '0'
   }, !three)
@@ -113,12 +113,14 @@ try {
       assert(i < Math.min(n, 4) * 3 - 1)
     }
     const at = await read()
-    await button('Pause game').click()
-    await button('Save & exit').click()
+    if (index === 0) await p.goBack()
+    else await button('Home').click()
+    await button('Save & go home').click()
     await button('Resume local').click()
     assert.deepEqual((await read()).game, at.game)
-    await button('Pause game').click()
-    await button('Save & exit').click()
+    if (index === 0) await p.goBack()
+    else await button('Home').click()
+    await button('Save & go home').click()
     console.log(
       n === 5 ? 'Teams' : n + ' seats',
       'played, saved, resumed',
@@ -126,6 +128,69 @@ try {
       'different actors before first move',
     )
   }
+  // Computer opponents: three Hard seats act on their own while one tap moves the person's piece.
+  await button('vs Computer').click()
+  assert.equal(await p.locator('.localPlayer').count(), 4)
+  assert.equal(await p.locator('.seatKind.cpu').count(), 3)
+  await button('Hard').click()
+  await fits()
+  p.once('dialog', (dialog) => dialog.accept())
+  await button('Start game').click()
+  await p.waitForSelector('.match')
+  let table = await read()
+  assert.deepEqual(
+    [0, 1, 2, 3].map((i) => table.players[i].bot),
+    [2, 2, 2, undefined],
+  )
+  assert.equal(await p.locator('.score small:has-text("CPU · Hard")').count(), 3)
+  await button('Settings').click()
+  await p.getByText('Preview before moving').click()
+  await p.keyboard.press('Escape')
+  let taps = 0
+  for (
+    let turn = 0;
+    turn < 12 && (taps < 1 || table.game.opening.slice(0, 3).some((n: number) => n === 0));
+    turn++
+  ) {
+    await p.waitForFunction(
+      () => {
+        const r = JSON.parse(localStorage['orbit.local.v1'])
+        return r.game.turn === 3 && r.game.phase !== 'finished' && Date.now() >= r.game.ready
+      },
+      undefined,
+      { timeout: 42000 },
+    )
+    table = await read()
+    // The authoritative timestamp can precede the next paint. Check the rendered handoff.
+    await p.locator('.turn').filter({ hasText: 'Your turn' }).waitFor({ timeout: 1800 })
+    if (table.game.phase === 'roll') {
+      await p.locator('.rollNow').tap()
+      await p.waitForFunction(() => JSON.parse(localStorage['orbit.local.v1']).game.last?.by === 3)
+    }
+    table = await read()
+    if (table.game.phase === 'move' && table.game.turn === 3) {
+      await p.locator('.choices button').first().waitFor()
+      const v = table.v
+      await p.locator('.choices button').first().tap()
+      await p.waitForFunction((v) => JSON.parse(localStorage['orbit.local.v1']).v > v, v)
+      assert.equal(await p.locator('.choices .selected').count(), 0)
+      taps++
+    }
+  }
+  assert(taps >= 1, 'one-tap move')
+  table = await read()
+  // Every computer seat rolled by itself before the person's next decision.
+  assert.deepEqual(
+    table.game.opening.slice(0, 3).map((n: number) => n > 0),
+    [true, true, true],
+  )
+  await fits()
+  console.log('vs Computer: three computer seats played, ' + taps + ' one-tap moves')
+  await button('Home').click()
+  await button('Save & go home').click()
+  await button('Pass & play').click()
+  assert.equal(await p.locator('.seatKind.cpu').count(), 0, 'new pass & play starts with people')
+  await p.keyboard.press('Escape')
   await p.addInitScript(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
   await p.reload()
   await button('Resume local').click()

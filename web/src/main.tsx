@@ -1,11 +1,16 @@
+import { chance } from '../../shared/odds.ts'
 import { lazy as ReactLazy, useEffect, useState, useRef, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
+  Sparkles,
+  Star,
+  Gamepad2,
   Smartphone,
   Maximize,
   Minimize,
-  Pause,
+  House,
+  CodeXml,
   MessageCircle,
   ChevronsLeft,
   ChevronsRight,
@@ -14,7 +19,6 @@ import {
   Settings,
   Plus,
   LogIn,
-  LogOut,
   X,
   Copy,
   Share2,
@@ -33,22 +37,28 @@ import {
   Trophy,
   ArrowRightLeft,
   Link2,
+  Bot,
+  WifiOff,
 } from 'lucide-react'
 import { colors, marks, legal, preview, count, moving, ally, type Rules } from '../../shared/game.ts'
 import {
   normalize,
   alphabet,
   reactions,
+  type ResumeMatch,
   type Request,
   type Reply,
   type View,
   type Policy,
 } from '../../shared/protocol.ts'
-import { socket, send, sound, voice, unlock, muteAudio, connect } from './net.ts'
-import { Board, Dice } from './board.tsx'
+import { travelMs, flightMs, tumbleMs, forcedMoveMs } from '../../shared/timing.ts'
+import { socket, send, silence, sound, cue, voice, unlock, muteAudio, fetchMatches } from './net.ts'
+import { choose } from '../../shared/ai.ts'
+import { Fx } from './fx.tsx'
+import { Board, Dice, boardCorner } from './board.tsx'
 import { useFullscreen } from './fullscreen.ts'
 import { LocalSetup } from './local-setup.tsx'
-import { loadLocal, localKey, localCode, localStep } from './local.ts'
+import { loadLocal, localKey, localCode, localStep, humans } from './local.ts'
 import { Avatar } from './avatar.tsx'
 import { Chat } from './chat.tsx'
 import { skins } from './skins.ts'
@@ -57,6 +67,8 @@ import '@fontsource-variable/nunito'
 import '@fontsource-variable/baloo-2'
 import '@fontsource-variable/noto-sans-bengali'
 import './style.css'
+import './mobile.css'
+import './finish.css'
 
 // Some embedded and privacy browsers block storage even on property access.
 function readSetting(key: string) {
@@ -80,6 +92,7 @@ function storedSettings() {
     return {}
   }
 }
+const baseTitle = document.title
 const random = (a: string[]) => a[Math.floor(Math.random() * a.length)]
 const guest =
   readSetting('nick') ||
@@ -113,7 +126,24 @@ const errors: Record<string, [string, string]> = {
 function Modal({ close, children }: { close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    ref.current?.showModal()
+    const dialog = ref.current!
+    dialog.showModal()
+    // Mobile keyboards can shrink and pan only the visual viewport.
+    const viewport = window.visualViewport
+    if (!viewport) return
+    function fit() {
+      if (!viewport || viewport.scale !== 1) return
+      dialog.style.setProperty('--visible-height', viewport.height + 'px')
+      dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px')
+      dialog.classList.toggle('shallow', viewport.height < 440)
+    }
+    fit()
+    viewport.addEventListener('resize', fit)
+    viewport.addEventListener('scroll', fit)
+    return () => {
+      viewport.removeEventListener('resize', fit)
+      viewport.removeEventListener('scroll', fit)
+    }
   }, [])
   return (
     <dialog
@@ -138,13 +168,15 @@ const prefs = {
   top: false,
   reduce: matchMedia('(prefers-reduced-motion: reduce)').matches,
   auto: true,
+  // Off means one tap moves a piece, as most mobile Ludo apps do.
+  preview: false,
   vibrate: false,
   low: false,
   flat: false,
 }
 type Pref = keyof typeof prefs
 function App() {
-  const [opt, setOpt] = useState<typeof prefs>({ ...prefs, ...storedSettings() })
+  const [opt, setOpt] = useState<typeof prefs>(() => ({ ...prefs, ...storedSettings() }))
   const l = (en: string, bn: string) => (opt.bn ? bn : en)
   useEffect(() => {
     muteAudio(opt.mute)
@@ -154,20 +186,28 @@ function App() {
     setOpt(next)
     remember('settings', JSON.stringify(next))
   }
-  const [skin, skinSet] = useState(skins[Number(readSetting('skin'))] ? Number(readSetting('skin')) : 0)
-  const [unread, mark] = useState(false),
-    [fx, playFx] = useState<{ at: number; i: number; emoji: number }>()
+  const [skin, skinSet] = useState(() => {
+    const n = Number(readSetting('skin'))
+    return skins[n] ? n : 0
+  })
+  const draft = useRef<{ value: string; action?: ReturnType<typeof crypto.randomUUID> }>({ value: '' })
+  const [unread, mark] = useState(0),
+    [fx, playFx] = useState<{ at: number; i: number; emoji: number }[]>([])
   const pref = useRef(opt),
     opened = useRef('')
   const [side, setSide] = useState<number>()
-  const [avatar, setAvatar] = useState(Number(readSetting('avatar') ?? Math.floor(Math.random() * 8)))
+  const [avatar, setAvatar] = useState(() => {
+    const saved = Number(readSetting('avatar') ?? -1)
+    return Number.isInteger(saved) && saved >= 0 && saved < 8 ? saved : Math.floor(Math.random() * 8)
+  })
   const [nick, setNick] = useState<string>(guest),
     [code, setCode] = useState(initial),
     [modal, setModal] = useState(''),
     [joining, setJoining] = useState(!!initial)
   pref.current = opt
   opened.current = modal
-  const [resume, setResume] = useState(''),
+  const [resume, setResume] = useState<ResumeMatch[]>([]),
+    [cookieIssue, setCookieIssue] = useState(false),
     [info, setInfo] = useState<{ mode: string; size: number; started: boolean }>()
   const [showOffline, setShowOffline] = useState(!navigator.onLine)
   const [policy, setPolicy] = useState<Policy>({ accepting: true, notice: '' })
@@ -191,12 +231,50 @@ function App() {
     [tray, setTray] = useState(false)
   const [swap, setSwap] = useState<number>(),
     [sel, select] = useState<number>(),
-    [tick, setTick] = useState(Date.now())
+    [tick, setTick] = useState(Date.now()),
+    [awake, setAwake] = useState(0)
   const current = useRef<View | undefined>(r),
     offset = useRef(0),
     lock = useRef(false),
     timeout = useRef(0),
-    bubble = useRef(0)
+    bubbles = useRef(new Map<number, number>())
+  function resetReactions() {
+    for (const timer of bubbles.current.values()) clearTimeout(timer)
+    bubbles.current.clear()
+    playFx([])
+  }
+  function react(i: number, emoji: number, delay = 0) {
+    const id = current.current?.game?.id
+    if (!id || document.hidden) return
+    clearTimeout(bubbles.current.get(i))
+    bubbles.current.set(
+      i,
+      window.setTimeout(() => {
+        if (current.current?.game?.id !== id || document.hidden || opened.current) {
+          playFx((old) => old.filter((b) => b.i !== i))
+          return
+        }
+        const at = Date.now()
+        playFx((old) => [...old.filter((b) => b.i !== i), { i, emoji, at }])
+        if (!pref.current.mute) voice(emoji, i)
+        bubbles.current.set(
+          i,
+          window.setTimeout(() => {
+            bubbles.current.delete(i)
+            playFx((old) => old.filter((b) => b.i !== i))
+          }, 1480),
+        )
+      }, delay),
+    )
+  }
+  useEffect(() => {
+    if (!tray) return
+    const dismiss = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTray(false)
+    }
+    window.addEventListener('keydown', dismiss)
+    return () => window.removeEventListener('keydown', dismiss)
+  }, [tray])
   const cn = normalize(code),
     valid = cn.length === 6 && [...cn].every((c) => alphabet.includes(c))
   const local = r?.code === localCode
@@ -208,10 +286,25 @@ function App() {
     last = g?.last
   const now = tick + offset.current,
     ready = !!g && now >= g.ready,
-    done = g?.phase === 'finished' && (ready || opt.reduce),
-    mine = g?.turn === me
+    done = g?.phase === 'finished' && (ready || opt.reduce)
+  // On a shared device: who holds it, and whether a computer seat is about to act.
+  const people = local && r ? humans(r) : [],
+    solo = people.length === 1,
+    botTurn = local && !!g && g.phase !== 'finished' && r?.players[g.turn]?.bot !== undefined,
+    you = local ? (solo ? people[0] : -1) : me,
+    seat = local ? (solo ? people[0] : botTurn ? -1 : me) : me,
+    mine = g?.turn === me && !botTurn
   const choices = g && mine ? legal(g) : [],
     chosen = g && sel !== undefined && choices.includes(sel) ? preview(g, sel) : null
+  // All tokens at the same progress have the same route and outcome. The board
+  // still accepts any of them, while the large controls show one per decision.
+  const optionsByPosition = new Map<number, number>()
+  if (g)
+    for (const token of choices) {
+      const position = g.pawns[moving(g)][token]
+      if (!optionsByPosition.has(position) || token === sel) optionsByPosition.set(position, token)
+    }
+  const forced = optionsByPosition.size === 1
   const name = (i: number) => r?.players[i]?.name || '',
     color = (i: number) => l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i])
   const mode = (t: boolean) => (t ? l('Teams · 2v2', 'দল · ২ বনাম ২') : l('Classic', 'ক্লাসিক'))
@@ -220,7 +313,34 @@ function App() {
     clearTimeout(timeout.current)
     timeout.current = window.setTimeout(() => setNotice(''), 3200)
   }
+  // Keep one return point even when the player opened an invitation link.
+  function roomAddress(path: string) {
+    if (history.state?.orbitRoom) {
+      if (location.pathname + location.hash !== path) history.replaceState({ orbitRoom: true }, '', path)
+      return
+    }
+    history.replaceState(null, '', '/')
+    history.pushState({ orbitRoom: true }, '', path)
+  }
+  useEffect(() => {
+    if (!r) return
+    const path = local ? '/#play' : '/r/' + r.code
+    roomAddress(path)
+    const back = () => {
+      if (!current.current || history.state?.orbitRoom) return
+      history.pushState({ orbitRoom: true }, '', path)
+      if (opened.current || manual) {
+        setModal('')
+        setManual('')
+      } else if (tray) setTray(false)
+      else if (done && local) home()
+      else setModal(local ? 'pause' : 'leave')
+    }
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [r?.code, tray, manual, done])
   function useLocalGame(state: View, persist = true) {
+    if (state.game?.id !== current.current?.game?.id) resetReactions()
     if (persist) {
       try {
         localStorage.setItem(localKey, JSON.stringify(state))
@@ -236,22 +356,26 @@ function App() {
     setTray(false)
     setModal('')
     select(undefined)
-    history.replaceState(null, '', '/#play')
+    roomAddress('/#play')
   }
   function home() {
-    const currentMode = current.current?.code
-    mark(false)
-    playFx(undefined)
+    silence()
+    mark(0)
+    draft.current = { value: '' }
+    resetReactions()
     current.current = undefined
     setRoom(undefined)
     setModal('')
     setJoining(false)
+    setNotice('')
+    setManual('')
     setCode('')
-    if (currentMode !== localCode) setResume('')
     setSwap(undefined)
     setInfo(undefined)
     setTray(false)
+    const returnToHome = history.state?.orbitRoom
     history.replaceState(null, '', '/')
+    if (returnToHome) history.back()
     window.dispatchEvent(new Event('orbit-home'))
   }
   function receive({ state, time }: Reply) {
@@ -259,14 +383,45 @@ function App() {
     const old = current.current
     if (old?.code === state.code && old.v > state.v) return
     if (state.game && !old?.game && opened.current === 'profile') setModal('')
+    if (old?.game?.id !== state.game?.id && opened.current === 'odds') setModal('')
+    if (
+      state.game?.controls &&
+      state.game.phase !== 'finished' &&
+      old?.game?.controls?.revision !== state.game.controls.revision
+    ) {
+      const swaps = (old?.game?.controls?.swaps ?? 0) !== state.game.controls.swaps
+      toast(
+        swaps
+          ? pref.current.bn
+            ? 'অ্যাডমিন রং বদলেছেন। আপনার রং ' + ['লাল', 'হলুদ', 'সবুজ', 'নীল'][state.me]
+            : 'Admin exchanged colors · You are ' + colors[state.me]
+          : pref.current.bn
+            ? 'অ্যাডমিন পাশার নিয়ম বদলেছেন। কাস্টম চাপুন।'
+            : 'Admin changed the odds · Tap Custom',
+      )
+    }
+    if (
+      old?.game?.id !== state.game?.id ||
+      old?.me !== state.me ||
+      old?.game?.controls?.swaps !== state.game?.controls?.swaps
+    ) {
+      resetReactions()
+      select(undefined)
+    }
     offset.current = time - Date.now()
     current.current = state
     setRoom(state)
     setTick(Date.now())
     if (old?.game?.last?.at !== state.game?.last?.at || old?.game?.id !== state.game?.id) select(undefined)
-    if (location.pathname !== '/r/' + state.code) history.replaceState(null, '', '/r/' + state.code)
+    roomAddress('/r/' + state.code)
   }
   async function act(cmd: Request['cmd'], args: Partial<Request> = {}) {
+    if (cmd === 'react' && r && !local) {
+      if (!socket.connected) return toast('server')
+      const res = await send({ cmd, code: r.code, ...args })
+      if (res.error && current.current?.code === r.code) toast(res.error)
+      return
+    }
     if (lock.current) return
     if (local && r) {
       if (current.current !== r) return
@@ -275,10 +430,7 @@ function App() {
         return
       }
       if (cmd === 'react' && args.emoji !== undefined) {
-        playFx({ at: Date.now(), i: me, emoji: args.emoji })
-        if (!opt.mute) voice(args.emoji)
-        clearTimeout(bubble.current)
-        bubble.current = window.setTimeout(() => playFx(undefined), 1750)
+        react(solo ? people[0] : people.includes(displayed) ? displayed : people[0], args.emoji)
       }
       if (cmd === 'roll' || cmd === 'move' || cmd === 'rematch') {
         const disk = loadLocal()
@@ -300,47 +452,116 @@ function App() {
     const res = await send({ cmd, code: r?.code, v: r?.v, id: g?.id, ...args })
     lock.current = false
     setBusy(false)
+    if (current.current?.code !== r?.code) return
     if (res.state) receive(res)
     if (res.error) {
+      if (cmd === 'sync' && (res.error === 'expired' || res.error === 'seat')) {
+        setModal('')
+        setResume((list) => list.filter((m) => m.code !== args.code))
+        window.dispatchEvent(new Event('orbit-home'))
+      }
       toast(res.error)
       return
     }
-    if (cmd === 'leave') {
-      home()
-      if (r && g && !done) setResume(r.code)
-    }
+    if (cmd === 'leave') home()
     if (['create', 'join', 'sync', 'profile'].includes(cmd)) {
       setJoining(false)
       setModal('')
-      remember('nick', nick.trim())
+      const profile = res.state?.players[res.state.me]
+      if (profile) {
+        setNick(profile.name)
+        setAvatar(profile.avatar)
+        remember('nick', profile.name)
+        remember('avatar', profile.avatar)
+      }
     }
     if (cmd === 'swap') setSwap(undefined)
   }
   useEffect(() => {
+    let booting = false,
+      blocked = false,
+      renewing = false,
+      pending = '',
+      retry = 0,
+      retrySync = 0
+    function recover() {
+      if (current.current?.code === localCode) return
+      if (renewing) {
+        blocked = true
+        setCookieIssue(true)
+        setResume([])
+        if (current.current) home()
+        return
+      }
+      renewing = true
+      void init()
+    }
+    async function init() {
+      if (blocked || booting || !navigator.onLine || current.current?.code === localCode) return
+      if (socket.connected && current.current) return
+      booting = true
+      clearTimeout(retry)
+      const bootstrap = !socket.connected
+      try {
+        const matches = await fetchMatches(bootstrap)
+        setResume(matches)
+        if (
+          !current.current &&
+          location.pathname.startsWith('/r/') &&
+          matches.some((m) => m.code === initial)
+        ) {
+          pending = initial
+        }
+        if (!socket.connected) socket.connect()
+        else if (pending && !current.current) void sync()
+      } catch (error) {
+        if (error instanceof Error && error.message === 'session') {
+          socket.disconnect()
+          setResume([])
+          retry = window.setTimeout(recover, 0)
+        } else retry = window.setTimeout(init, 8000)
+      } finally {
+        booting = false
+      }
+    }
     const sync = async () => {
       if (!socket.connected) return
+      clearTimeout(retrySync)
       const c = current.current?.code
-      if (c && c !== localCode) {
+      if (!c && pending && location.pathname.startsWith('/r/')) {
+        const code = pending
+        pending = ''
+        await act('sync', { code })
+      } else if (c && c !== localCode) {
         const res = await send({ cmd: 'sync', code: c })
+        if (!socket.connected) return
         if (current.current?.code === c) {
           if (res.state) receive(res)
           else if (res.error === 'seat' || res.error === 'expired') {
             home()
             toast(res.error)
+          } else {
+            setOnline(false)
+            retrySync = window.setTimeout(sync, 5000)
+            return
           }
         }
       }
-      setOnline(true)
+      setOnline(socket.connected)
     }
     socket
       .on('policy', setPolicy)
-      .on('connect', sync)
+      .on('connect', () => {
+        renewing = false
+        setCookieIssue(false)
+        void sync()
+      })
       .on('connect_error', (e) => {
-        if (e.message === 'session' && current.current?.code !== localCode) location.reload()
+        if (e.message === 'session') recover()
       })
       .on('disconnect', (reason) => {
         setOnline(false)
-        if (reason === 'io server disconnect' && current.current?.code !== localCode) location.reload()
+        if (reason === 'io server disconnect') recover()
       })
       .on('state', (res) => {
         if (current.current?.code === res.state.code) receive(res)
@@ -349,20 +570,15 @@ function App() {
         if (c === current.current?.code) home()
       })
       .on('message', (e) => {
-        if (e.code === current.current?.code && opened.current !== 'chat') mark(true)
+        if (e.code === current.current?.code && !e.message.mine && opened.current !== 'chat')
+          mark((n) => n + 1)
+      })
+      .on('clearChat', (code) => {
+        if (code === current.current?.code) mark(0)
       })
       .on('reaction', ({ code, i, emoji, at }) => {
         if (current.current?.code !== code || document.hidden) return
-        clearTimeout(bubble.current)
-        bubble.current = window.setTimeout(
-          () => {
-            if (current.current?.code !== code || document.hidden) return
-            playFx({ at, i, emoji })
-            if (!pref.current.mute) voice(emoji)
-            bubble.current = window.setTimeout(() => playFx(undefined), 1750)
-          },
-          Math.max(0, at - Date.now() - offset.current),
-        )
+        react(i, emoji, Math.min(200, Math.max(0, at - Date.now() - offset.current)))
       })
     const restore = () => {
       const next = loadLocal()
@@ -381,8 +597,10 @@ function App() {
       if (!document.hidden) {
         restore()
         setTick(Date.now())
+        setAwake(Date.now())
         unlock()
-        void sync()
+        if (!current.current || !socket.connected) void init()
+        else void sync()
       }
     }
     document.addEventListener('visibilitychange', wake)
@@ -397,27 +615,30 @@ function App() {
         .then(() => cacheReady(true))
         .catch(() => {})
     }
-    let booting = false
-    const init = async () => {
-      if (booting || socket.connected || !navigator.onLine || current.current?.code === localCode) return
-      booting = true
-      await connect()
-        .then((codes) => {
-          if (location.pathname.startsWith('/r/') && initial && codes.includes(initial))
-            void act('sync', { code: initial })
-          else setResume(codes.at(-1) || '')
-        })
-        .catch(() => {
-          setTimeout(init, 8000)
-        })
-        .finally(() => {
-          booting = false
-        })
-    }
+    window.addEventListener('orbit-retry', () => {
+      blocked = false
+      renewing = false
+      setCookieIssue(false)
+      void init()
+    })
     window.addEventListener('online', init)
     window.addEventListener('orbit-home', init)
     void init()
   }, [])
+  useEffect(() => {
+    if (r) return
+    const expires = Math.min(...resume.map((m) => m.expires || Infinity))
+    if (Number.isFinite(expires)) {
+      const id = setTimeout(
+        () => {
+          setResume((matches) => matches.filter((m) => !m.expires || m.expires > Date.now()))
+          window.dispatchEvent(new Event('orbit-home'))
+        },
+        Math.max(1, expires - Date.now() + 50),
+      )
+      return () => clearTimeout(id)
+    }
+  }, [resume, r])
   useEffect(() => {
     document.documentElement.lang = opt.bn ? 'bn' : 'en'
   }, [opt.bn])
@@ -439,7 +660,7 @@ function App() {
     const finish = window.setTimeout(() => setTick(Date.now()), Math.max(0, delay + 10))
     const reveal = window.setTimeout(
       () => setTick(Date.now()),
-      Math.max(0, (g.last?.at || 0) + 720 - offset.current - Date.now()),
+      Math.max(0, (g.last?.at || 0) + tumbleMs - offset.current - Date.now()),
     )
     const id = local
       ? undefined
@@ -453,20 +674,22 @@ function App() {
     }
   }, [g, local, done])
   useEffect(() => {
-    if (!g || !last || document.hidden || Date.now() + offset.current - last.at > 450) return
-    if (opt.vibrate) navigator.vibrate?.(last.victims?.length ? [25, 40, 40] : 14)
-    if (!opt.mute)
-      sound(
-        g.phase === 'finished'
-          ? 'win'
-          : last.victims?.length
-            ? 'capture'
-            : last.to === 56
-              ? 'finish'
-              : last.kind,
-        last.from === -1 ? 1 : last.die,
-      )
-  }, [last?.at])
+    if (!g || !last || document.hidden) return
+    const elapsed = Math.max(0, Date.now() + offset.current - last.at)
+    if (elapsed > 450) return
+    if (!opt.mute) sound(last, g.phase === 'finished', elapsed)
+    if (!opt.vibrate || !navigator.vibrate) return
+    const cut = !!last.victims?.length
+    const hit = last.kind === 'move' ? travelMs(last.from!, last.to!, cut) : 0
+    if (elapsed > hit + 60) return
+    const id = window.setTimeout(
+      () => {
+        if (pref.current.vibrate && !document.hidden) navigator.vibrate(cut ? [28, flightMs - 28, 14] : 14)
+      },
+      Math.max(0, hit - elapsed),
+    )
+    return () => clearTimeout(id)
+  }, [last?.at, g?.id])
   useEffect(() => {
     if (
       !g ||
@@ -480,13 +703,54 @@ function App() {
       sel !== undefined
     )
       return
-    if (new Set(choices.map((t) => g.pawns[moving(g)][t])).size === 1) {
+    if (forced) {
       const id = setTimeout(() => {
         if (!document.hidden) void act('move', { token: choices[0], auto: true })
-      }, 740)
+      }, forcedMoveMs)
       return () => clearTimeout(id)
     }
-  }, [g?.ready, ready, online, busy, opt.auto, sel, r?.v, modal])
+  }, [g?.ready, ready, online, busy, opt.auto, sel, r?.v, modal, awake])
+  // Computer seats in a game on this device. They pause with the game and while the tab is hidden.
+  useEffect(() => {
+    if (!botTurn || !g || !r || modal || document.hidden) return
+    const level = r.players[g.turn]!.bot!
+    const think = g.phase === 'roll' ? 710 : 510 + Math.random() * 210
+    const id = window.setTimeout(
+      () => {
+        if (document.hidden) return
+        if (g.phase === 'roll') void act('roll')
+        else void act('move', { token: choose(g, level) })
+      },
+      Math.max(0, g.ready - Date.now()) + think,
+    )
+    return () => clearTimeout(id)
+  }, [botTurn, g, modal, awake])
+  // A ping when control comes back to this screen. Not for pass-and-play, where the banner names the next person.
+  useEffect(() => {
+    if (!g || g.phase !== 'roll' || !mine || (local && !solo)) return
+    const id = window.setTimeout(
+      () => {
+        if (document.hidden) return
+        if (!pref.current.mute) cue('turn')
+        if (pref.current.vibrate) navigator.vibrate?.([30, 60, 30])
+      },
+      Math.max(0, g.ready - offset.current - Date.now()),
+    )
+    return () => clearTimeout(id)
+  }, [g?.id, g?.turn, mine])
+  // Show the turn in the tab title while this page is in the background.
+  useEffect(() => {
+    if (!g || g.phase === 'finished' || !mine || local) return
+    const flag = () => {
+      document.title = document.hidden ? '🎲 ' + l('Your turn', 'আপনার পালা') + ' · ' + baseTitle : baseTitle
+    }
+    flag()
+    document.addEventListener('visibilitychange', flag)
+    return () => {
+      document.removeEventListener('visibilitychange', flag)
+      document.title = baseTitle
+    }
+  }, [mine, local, g?.phase, opt.bn])
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -529,24 +793,48 @@ function App() {
   const chat = (
     <div className={'chatBtn ' + (unread ? 'unread' : '')}>
       {icon(l('Room chat', 'রুমের চ্যাট'), <MessageCircle />, () => {
-        mark(false)
+        mark(0)
         setModal('chat')
       })}
+      {unread > 0 && (
+        <span
+          className="unreadCount"
+          role="status"
+          aria-label={unread + l(' unread messages', 'টি নতুন বার্তা')}
+        >
+          {unread > 99 ? '99+' : unread}
+        </span>
+      )}
     </div>
   )
-  const leave = local
-    ? icon(l('Pause game', 'বিরতি'), <Pause />, () => setModal('pause'))
-    : icon(l('Leave', 'বের হোন'), <LogOut />, () => setModal('leave'))
+  const leave = (
+    <button
+      type="button"
+      aria-label={l('Home', 'হোম')}
+      title={l('Back to home', 'হোমে ফিরুন')}
+      className="icon goHome"
+      onClick={() => {
+        setTray(false)
+        setModal(local ? 'pause' : 'leave')
+      }}
+    >
+      <House size={21} />
+      <span>{l('Home', 'হোম')}</span>
+    </button>
+  )
+  const skill = (k: number) => [l('Easy', 'সহজ'), l('Normal', 'মাঝারি'), l('Hard', 'কঠিন')][k]
   const ruleText = (u: Rules) =>
     [
       u.quick
         ? l('A 6 within your first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')
-        : l('Random rolls only', 'প্রতি দানে সমান সম্ভাবনা'),
+        : g?.controls?.weights.some(Boolean)
+          ? l('Custom odds', 'কাস্টম সম্ভাবনা')
+          : l('Random rolls only', 'প্রতি দানে সমান সম্ভাবনা'),
       l('Enter on ', 'গুটি বের হবে ') + (u.one ? l('1 or 6', '১ বা ৬ পেলে') : l('6', '৬ পেলে')),
       l('Exact finish', 'ঠিক দানে ঘরে ঢুকুন'),
       l('Safe stars', 'তারায় নিরাপদ'),
       u.pairs
-        ? l('Enemy pairs cannot be captured or landed on', 'প্রতিপক্ষের জোড়া গুটি কাটা বা সেখানে নামা যাবে না')
+        ? l('Land on pairs · Match their numbers to capture', 'জোড়ার ঘরে ওঠা যায়। কাটতে সমান গুটি লাগবে')
         : l('Capture entire enemy stacks', 'একসঙ্গে থাকা সব প্রতিপক্ষের গুটি কাটা যাবে'),
       l('Extra roll for 6', '৬ পেলে আবার চাল') +
         (u.capture ? l(', capture', ', কাটলে') : '') +
@@ -588,6 +876,7 @@ function App() {
     </div>
   )
   const options: [Pref, string][] = [
+    ['preview', l('Preview before moving', 'চালের আগে পথ দেখুন')],
     ['auto', l('Auto-move a single choice', 'একটিই চাল থাকলে স্বয়ংক্রিয় চাল')],
     ['top', l('Top view', 'ওপর থেকে দেখুন')],
     ['reduce', l('Reduce motion', 'অ্যানিমেশন কমান')],
@@ -596,7 +885,7 @@ function App() {
     ['flat', l('2D board', '২ডি বোর্ড')],
   ]
   const advanced: [keyof Rules, string][] = [
-    ['pairs', l('Protect pairs and larger stacks', 'জোড়া বা বেশি গুটি সুরক্ষিত')],
+    ['pairs', l('Match stack size to capture', 'কাটতে অন্তত সমান গুটি লাগবে')],
     ['ranked', l('Play for all places', 'সবার স্থান নির্ধারণ করুন')],
     ['quick', l('A 6 within the first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')],
     ['one', l('Enter on 1 or 6', '১ বা ৬ পেলে বের হবে')],
@@ -607,46 +896,130 @@ function App() {
   const countOnline = r?.players.filter((p) => p?.online).length || 0,
     need = (team ? 4 : 2) - countOnline,
     wait = r?.players.some((p) => p && !p.online)
-  const leaderboard = (result = false) =>
+  // The server already knows the next player. Keep the current actor lit until
+  // the die or piece settles, without changing the authoritative turn or timer.
+  const rolling = !!last && last.kind !== 'move' && !ready && !opt.reduce && now - last.at < tumbleMs
+  const animating = rolling || (last?.kind === 'move' && !ready && !opt.reduce)
+  const fixed = local && !solo
+  const displayed = (animating || (fixed && !ready)) && last ? last.by : (g?.turn ?? me)
+  const corner = (i: number) => boardCorner(i, seat, fixed)
+  // Map the clockwise seat indices to the two rows of the board as seen by this player.
+  const positions = g?.order.length === 2 ? [3, 1, 0, 2] : [0, 1, 3, 2]
+  const boardOrder =
+    g?.order.slice().sort((a, b) => positions.indexOf(corner(a)) - positions.indexOf(corner(b))) ?? []
+  const resultOrder =
+    done && g && g.winner !== null
+      ? g.ranks.length === g.order.length
+        ? g.ranks
+        : [...g.order].sort((a, b) => Number(ally(g, b, g.winner!)) - Number(ally(g, a, g.winner!)))
+      : []
+  const winnerTitle = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (done) winnerTitle.current?.focus({ preventScroll: true })
+  }, [done])
+  const leaderboard = (result = false, edge?: 'north' | 'south') =>
     r &&
     g && (
-      <div className={result ? 'ranking' : 'scores'}>
-        {(result && g.ranks.length === g.order.length ? g.ranks : g.order).map((i) => (
-          <div className={'score c' + i + (i === g.turn && !result ? ' active' : '')} key={i}>
-            <Avatar i={r.players[i]?.avatar} />
-            <div>
-              <b>
-                {g.ranks.includes(i) ? '#' + (g.ranks.indexOf(i) + 1) + ' ' : ''}
-                {name(i)}
-                {!local && i === me ? ' ' + l('(you)', '(আপনি)') : ''}
-              </b>
-              <small>
-                {marks[i]}{' '}
-                {!r.players[i]?.online && !result
-                  ? i === g.turn && !r.paused
-                    ? l('Bot playing', 'বট খেলছে')
-                    : l('Offline', 'অফলাইন')
-                  : team
-                    ? l('Team ', 'দল ') + (i % 2 ? 'B' : 'A')
-                    : color(i)}{' '}
-                {result && ' · ' + g.captures[i] + l(' captures', 'টি কেটেছেন')}
-              </small>
+      <div
+        className={
+          result
+            ? 'ranking'
+            : edge
+              ? 'scores tableRow ' + edge
+              : 'scores' + (g.order.length > 2 ? ' byCorner' : '')
+        }
+      >
+        {(result ? resultOrder : boardOrder).map((i) => {
+          if (edge && corner(i) < 2 !== (edge === 'north')) return null
+          const player = r.players[i]!
+          const active = i === displayed && !result && g.phase !== 'finished'
+          const status = result
+            ? g.captures[i] + l(' captures', 'টি কেটেছেন')
+            : player.bot !== undefined
+              ? l('CPU · ', 'সিপিইউ · ') + skill(player.bot)
+              : !player.online
+                ? active && !r.paused
+                  ? l('Bot playing', 'বট খেলছে')
+                  : l('Offline', 'অফলাইন')
+                : ''
+          const teamName = team ? (i % 2 ? 'B' : 'A') : ''
+          return (
+            <div
+              className={
+                'score c' +
+                i +
+                (active ? ' active' : '') +
+                (result && g.winner !== null && ally(g, i, g.winner) ? ' victor' : '')
+              }
+              key={i}
+              data-corner={corner(i)}
+              aria-current={active ? 'true' : undefined}
+              title={[name(i), color(i), teamName, status].filter(Boolean).join(' · ')}
+            >
+              <span className="portrait">
+                <Avatar i={player.avatar} />
+                {status && !result && (
+                  <span className="seatStatus" role="img" aria-label={status}>
+                    {player.bot !== undefined || (active && !r.paused) ? <Bot /> : <WifiOff />}
+                  </span>
+                )}
+              </span>
+              <div className="identity">
+                <div className="seatName">
+                  <b>
+                    {result && g.winner !== null && ally(g, i, g.winner) && (
+                      <Crown size={15} aria-hidden="true" />
+                    )}
+                    {g.ranks.includes(i) ? '#' + (g.ranks.indexOf(i) + 1) + ' ' : ''}
+                    {name(i)}
+                  </b>
+                  {i === you && <em>{l('You', 'আপনি')}</em>}
+                </div>
+                <small>
+                  {marks[i]} <span className="seatColor">{color(i)}</span>
+                  {team && ' · ' + teamName}
+                  {fixed && !result && <span className="tableCount"> · {count(g, i)}/4</span>}
+                  {status && <span className={result ? '' : 'statusDetail'}>{' · ' + status}</span>}
+                </small>
+              </div>
+              <strong className="homeTotal">
+                {count(g, i)}/4
+                <span className="homeDots" aria-hidden="true">
+                  {[0, 1, 2, 3].map((n) => (
+                    <i key={n} className={n < count(g, i) ? 'filled' : ''} />
+                  ))}
+                </span>
+              </strong>
             </div>
-            <strong>{count(g, i)}/4</strong>
-          </div>
-        ))}
+          )
+        })}
       </div>
     )
   const disabled = busy || (!local && !online)
   const confirm = () => {
     if (ready && chosen) void act('move', { token: sel })
   }
+  // One tap moves the piece unless the player asked to preview moves first.
+  const tap = (t: number) => {
+    if (!ready || disabled) return
+    if (fixed && opt.preview && sel === t && chosen) confirm()
+    else if (opt.preview) select(t)
+    else void act('move', { token: t })
+  }
+  // The memoized board keeps its first callback, so it calls through to the latest one.
+  const tapLatest = useRef(tap)
+  tapLatest.current = tap
   const seconds = g
     ? Math.max(
         0,
         Math.min(r?.paused ? 60 : g.rules.seconds, Math.ceil(((r?.paused || g.deadline) - now) / 1000)),
       )
     : 0
+  // A clock tick for each of the last five seconds of this player's online decision.
+  useEffect(() => {
+    if (!g || local || !mine || !ready || r?.paused || seconds < 1 || seconds > 5 || opt.mute) return
+    cue('tick')
+  }, [seconds])
   const hint =
     last?.kind === 'third'
       ? l('Third six lost', 'তৃতীয় ৬ বাতিল')
@@ -654,33 +1027,112 @@ function App() {
         ? l('No legal move', 'চাল নেই')
         : last?.kind === 'move'
           ? last.victims?.length
-            ? l('Captured ×', 'কেটেছেন ×') + last.victims.length
+            ? l('Captured ×', 'কেটেছেন ×') +
+              last.victims.length +
+              (last.bonus ? l(' · Bonus roll', ' · বোনাস চাল') : '')
             : last.to === 56
               ? l('Home!', 'ঘরে পৌঁছেছে!')
               : last.bonus
                 ? l('Bonus roll', 'বোনাস চাল')
                 : l('Moved #', 'চাল দিয়েছেন #') + (last.token! + 1)
-          : ''
+          : last?.kind === 'roll' && last.die === 6 && ready
+            ? g?.sixes === 2 && g.rules.penalty
+              ? l('One more six loses the turn', 'আরেকটি ছক্কায় পালা বাতিল')
+              : l('Six!', 'ছক্কা!')
+            : ''
   const title =
     g &&
-    (r?.paused
-      ? name(g.turn) + l(' · Reconnecting', ' · ফিরছেন')
-      : !ready && last?.kind !== 'move' && now - (last?.at ?? 0) < 720
-        ? l('Rolling…', 'পাশা ঘুরছে…')
-        : mine && !local
-          ? l('Your turn', 'আপনার পালা')
-          : name(g.turn) + l('’s turn', ' এর পালা'))
+    (fixed && !ready && !animating && last && displayed !== g.turn
+      ? name(displayed) + ' · ' + hint
+      : animating
+        ? name(displayed) + (rolling ? l(' · Rolling…', ' · পাশা ঘুরছে…') : l(' · Moving…', ' · চাল চলছে…'))
+        : r?.paused
+          ? name(g.turn) + l(' · Reconnecting', ' · ফিরছেন')
+          : !local && !r?.players[g.turn]?.online
+            ? l('Bot · ', 'বট · ') + name(g.turn)
+            : mine && (!local || solo)
+              ? l('Your turn', 'আপনার পালা')
+              : name(g.turn) + l('’s turn', ' এর পালা'))
   const canRoll = !disabled && ready && mine && g?.phase === 'roll' && !r?.paused
   const vote = r?.players[me]?.vote
+  const dieButton = (
+    <button
+      data-corner={fixed ? corner(displayed) : undefined}
+      className={
+        'rollPad' +
+        (fixed ? ' seatDie c' + displayed : '') +
+        (canRoll ? ' rollNow' : '') +
+        (chosen && ready ? ' narrow' : '')
+      }
+      aria-label={
+        l('Roll dice', 'পাশা ঘোরান') + (fixed ? ' · ' + color(displayed) + ' · ' + name(displayed) : '')
+      }
+      disabled={!canRoll}
+      onClick={() => act('roll')}
+    >
+      {canRoll && !fixed && <ChevronsRight />}
+      <span className="die" role="img" aria-live="polite" aria-label={l('Die ', 'পাশা ') + (last?.die || 6)}>
+        <Suspense fallback={last?.die || 6}>
+          <Dice
+            skin={skin}
+            face={last?.die || 6}
+            at={last && last.kind !== 'move' ? last.at : 0}
+            offset={offset.current}
+            reduce={opt.reduce}
+            flat={opt.flat}
+          />
+        </Suspense>
+        {!fixed && last && !rolling && <span className="face">{last.die}</span>}
+      </span>
+      {canRoll && !fixed && <ChevronsLeft />}
+    </button>
+  )
+  const moveHint = g && (
+    <div className="hint" role="status">
+      {animating
+        ? ''
+        : g.ranks.includes(me)
+          ? '#' + (g.ranks.indexOf(me) + 1) + l(' · Finished', ' · শেষ')
+          : mine && moving(g) !== me
+            ? l('Moving your partner’s pieces', 'সঙ্গীর গুটি চালছেন') + ' · ' + color(moving(g))
+            : chosen
+              ? chosen.to === 56
+                ? l('Finish!', 'ঘরে যাবে!')
+                : chosen.victims.length
+                  ? l('Capture ×', 'কাটবেন ×') + chosen.victims.length
+                  : chosen.defended
+                    ? l('Share square · Capture with ', 'একই ঘর · কাটতে লাগবে ') + chosen.defended
+                    : chosen.star
+                      ? l('★ Safe landing', '★ নিরাপদ ঘর')
+                      : l('Move ', 'এগোবে ') + g.die
+              : mine && ready && choices.length && !(last?.die === 6 && g.sixes === 2 && g.rules.penalty)
+                ? !forced && choices.some((t) => preview(g, t).victims.length)
+                  ? l('Capture available', 'গুটি কাটার সুযোগ')
+                  : ''
+                : last && hint
+                  ? name(last.by) +
+                    ' · ' +
+                    last.die +
+                    ' · ' +
+                    hint +
+                    (last.auto ? l(' · Auto', ' · স্বয়ংক্রিয়') : '')
+                  : g.previous
+                    ? name(g.previous.by) + ' · ' + l('moved #', 'চাল #') + (g.previous.token! + 1)
+                    : fixed
+                      ? l('Tap the die beside your name', 'নিজের নামের পাশের পাশা চাপুন')
+                      : mode(team)}
+    </div>
+  )
   return (
     <>
       <Sky />
       <div
+        inert={!!done}
         className={
           (full.focus ? 'focusMode ' : '') +
           (opt.reduce ? 'reduce ' : '') +
           'app ' +
-          (g ? 'playing' : r ? 'waiting' : 'landing')
+          (g ? (fixed ? 'playing tabletop' : 'playing') : r ? 'waiting' : 'landing')
         }
       >
         <header>
@@ -751,6 +1203,7 @@ function App() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
+                  if (disabled) return
                   if (!nick.trim()) return toast('name')
                   if (joining && !valid) return toast('invalid')
                   void act(joining ? 'join' : 'create', {
@@ -766,9 +1219,13 @@ function App() {
                     <input
                       className="code"
                       placeholder={l('Room code or invite link', 'রুম কোড বা লিংক')}
-                      aria-label="Room code"
+                      aria-label={l('Room code', 'রুম কোড')}
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      enterKeyHint="go"
                       autoFocus={!initial}
                     />
                     {info && (
@@ -785,6 +1242,7 @@ function App() {
                       <button
                         type="button"
                         key={a}
+                        aria-pressed={side === a}
                         className={side === a ? 'on' : ''}
                         onClick={() => setSide(side === a ? undefined : a)}
                       >
@@ -794,24 +1252,38 @@ function App() {
                   </div>
                 )}
                 {nickname}
-                {(policy.notice || !policy.accepting || showOffline) && (
-                  <small className="availability">
-                    {showOffline
-                      ? joining
-                        ? l('Reconnect to join this room.', 'যোগ দিতে ইন্টারনেট চালু করুন।')
-                        : l('Offline? Choose Pass & play below.', 'ইন্টারনেট নেই? এক ফোনে খেলুন।')
-                      : policy.notice || l('New rooms are paused', 'নতুন রুম খোলা বন্ধ')}
+                {cookieIssue ? (
+                  <small className="availability" role="alert">
+                    {l(
+                      'Allow cookies to play online and remember your seat.',
+                      'অনলাইনে খেলতে ও আসন মনে রাখতে কুকি চালু করুন।',
+                    )}{' '}
+                    <button type="button" onClick={() => window.dispatchEvent(new Event('orbit-retry'))}>
+                      {l('Retry', 'আবার চেষ্টা করুন')}
+                    </button>
                   </small>
+                ) : (
+                  (policy.notice || !policy.accepting || showOffline) && (
+                    <small className="availability">
+                      {showOffline
+                        ? joining
+                          ? l('Reconnect to join this room.', 'যোগ দিতে ইন্টারনেট চালু করুন।')
+                          : l('Offline? Choose Pass & play below.', 'ইন্টারনেট নেই? এক ফোনে খেলুন।')
+                        : policy.notice || l('New rooms are paused', 'নতুন রুম খোলা বন্ধ')}
+                    </small>
+                  )
                 )}
-                {!joining && resume && (
+                {!joining && resume.length > 0 && (
                   <button
                     type="button"
                     className="resume"
                     disabled={disabled}
-                    onClick={() => void act('sync', { code: resume })}
+                    onClick={() =>
+                      resume.length === 1 ? void act('sync', { code: resume[0].code }) : setModal('resume')
+                    }
                   >
                     <RefreshCw />
-                    {l('Resume Match', 'আবার খেলুন')} · {resume}
+                    {l('Resume Match', 'আবার খেলুন')} · {resume.length === 1 ? resume[0].code : resume.length}
                   </button>
                 )}
                 <button className="gold" disabled={disabled || (!joining && !policy.accepting)}>
@@ -832,6 +1304,10 @@ function App() {
                         {l('Resume local', 'আগের খেলা')}
                       </button>
                     )}
+                    <button type="button" className="cpuLink" onClick={() => setModal('cpu')}>
+                      <Bot size={18} />
+                      {l('vs Computer', 'কম্পিউটার')}
+                    </button>
                     <button type="button" onClick={() => setModal('local')}>
                       <Smartphone size={18} />
                       {l('Pass & play', 'এক ফোনে খেলুন')}
@@ -844,132 +1320,138 @@ function App() {
           </main>
         ) : !g ? (
           <main className="lobby panel">
-            <h2>{l('Room lobby', 'খেলার রুম')}</h2>
-            <button
-              className="editProfile"
-              onClick={() => {
-                setNick(name(me))
-                setAvatar(r.players[me]!.avatar)
-                setModal('profile')
-              }}
-            >
-              <Pencil size={14} />
-              {l('Edit name & avatar', 'নাম ও অ্যাভাটার বদলান')}
-            </button>
-            {r.locked && <small>{l('Lobby locked by admin', 'অ্যাডমিন নতুন সদস্য নেওয়া বন্ধ করেছেন')}</small>}
-            <div className="invite">
-              <button title={l('Copy code', 'কোড কপি')} onClick={() => copy(r.code)}>
-                {r.code}
-                <Copy />
+            <div className="lobbySeats">
+              <h2>{l('Room lobby', 'খেলার রুম')}</h2>
+              <button
+                className="editProfile"
+                onClick={() => {
+                  setNick(name(me))
+                  setAvatar(r.players[me]!.avatar)
+                  setModal('profile')
+                }}
+              >
+                <Pencil size={14} />
+                {l('Edit name & avatar', 'নাম ও অ্যাভাটার বদলান')}
               </button>
-              <button onClick={() => copy(invite)}>
-                <Link2 />
-                {l('Copy link', 'লিংক কপি')}
-              </button>
-              {icon(l('Share', 'শেয়ার'), <Share2 />, share)}
-            </div>
-            <div className="tabs">
-              {[false, true].map((t) => (
-                <button
-                  key={+t}
-                  disabled={!host || busy}
-                  className={team === t ? 'on' : ''}
-                  onClick={() => act('mode', { mode: t ? 'teams' : 'classic' })}
-                >
-                  {t ? <UsersRound /> : <Dices />}
-                  {mode(t)}
+              {r.locked && <small>{l('Lobby locked by admin', 'অ্যাডমিন নতুন সদস্য নেওয়া বন্ধ করেছেন')}</small>}
+              <div className="invite">
+                <button title={l('Copy code', 'কোড কপি')} onClick={() => copy(r.code)}>
+                  {r.code}
+                  <Copy />
                 </button>
-              ))}
-            </div>
-            <div className="seats">
-              {[0, 2, 1, 3].map((i) => {
-                const p = r.players[i]
-                return (
+                <button onClick={() => copy(invite)}>
+                  <Link2 />
+                  {l('Copy link', 'লিংক কপি')}
+                </button>
+                {icon(l('Share', 'শেয়ার'), <Share2 />, share)}
+              </div>
+              <div className="tabs">
+                {[false, true].map((t) => (
                   <button
-                    key={i}
-                    className={'seat c' + i + (swap === i ? ' swapping' : '')}
-                    disabled={!host}
-                    onClick={() =>
-                      swap === undefined
-                        ? setSwap(i)
-                        : swap === i
-                          ? setSwap(undefined)
-                          : act('swap', { a: swap, b: i })
-                    }
+                    key={+t}
+                    disabled={!host || busy}
+                    aria-pressed={team === t}
+                    className={team === t ? 'on' : ''}
+                    onClick={() => act('mode', { mode: t ? 'teams' : 'classic' })}
                   >
-                    {p ? <Avatar i={r.players[i]?.avatar} /> : <Plus />}
-                    <span>
-                      <b>
-                        {p?.host && <Crown size={15} />}
-                        {p ? p.name : l('Open seat', 'ফাঁকা আসন')}
-                      </b>
-                      <small>
-                        {marks[i]} {color(i)} {team ? ' · ' + (i % 2 ? 'B' : 'A') : ''}{' '}
-                        {p &&
-                          (p.online
-                            ? i === me
-                              ? l('· You', '· আপনি')
-                              : l('· Online', '· অনলাইন')
-                            : l('· Reconnecting', '· ফিরছেন'))}
-                      </small>
-                    </span>
+                    {t ? <UsersRound /> : <Dices />}
+                    {mode(t)}
                   </button>
-                )
-              })}
-            </div>
-            <div className="seatTools">
-              {host ? (
-                <>
-                  <ArrowRightLeft size={16} />
-                  {swap === undefined
-                    ? l('Tap seats to swap', 'আসন বদলাতে চাপুন')
-                    : l('Choose another seat', 'অন্য আসন বাছুন')}
-                  {team && (
-                    <button disabled={countOnline < 4} onClick={() => act('shuffle')}>
-                      <Shuffle />
-                      {l('Shuffle teams', 'দল বদলান')}
+                ))}
+              </div>
+              <div className="seats">
+                {[0, 2, 1, 3].map((i) => {
+                  const p = r.players[i]
+                  return (
+                    <button
+                      key={i}
+                      aria-pressed={swap === i}
+                      className={'seat c' + i + (swap === i ? ' swapping' : '') + (!p ? ' emptySeat' : '')}
+                      disabled={!host}
+                      onClick={() =>
+                        swap === undefined
+                          ? setSwap(i)
+                          : swap === i
+                            ? setSwap(undefined)
+                            : act('swap', { a: swap, b: i })
+                      }
+                    >
+                      {p ? <Avatar i={r.players[i]?.avatar} /> : <Plus />}
+                      <span>
+                        <b>
+                          {p?.host && <Crown size={15} />}
+                          {p ? p.name : l('Open seat', 'ফাঁকা আসন')}
+                        </b>
+                        <small>
+                          {marks[i]} {color(i)} {team ? ' · ' + (i % 2 ? 'B' : 'A') : ''}{' '}
+                          {p &&
+                            (p.online
+                              ? i === me
+                                ? l('· You', '· আপনি')
+                                : l('· Online', '· অনলাইন')
+                              : l('· Reconnecting', '· ফিরছেন'))}
+                        </small>
+                      </span>
                     </button>
-                  )}
-                </>
-              ) : (
-                l('Host controls seats, rules and start', 'হোস্ট আসন ও নিয়ম ঠিক করে খেলা শুরু করবেন')
+                  )
+                })}
+              </div>
+              <div className="seatTools">
+                {host ? (
+                  <>
+                    <ArrowRightLeft size={16} />
+                    {swap === undefined
+                      ? l('Tap seats to swap', 'আসন বদলাতে চাপুন')
+                      : l('Choose another seat', 'অন্য আসন বাছুন')}
+                    {team && (
+                      <button disabled={countOnline < 4} onClick={() => act('shuffle')}>
+                        <Shuffle />
+                        {l('Shuffle teams', 'দল বদলান')}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  l('Host controls seats, rules and start', 'হোস্ট আসন ও নিয়ম ঠিক করে খেলা শুরু করবেন')
+                )}
+              </div>
+            </div>
+            <div className="lobbyRules">
+              <b>{l('How we play', 'যেভাবে খেলব')}</b>
+              <p className="summary">
+                {ruleText(r.rules)}
+                {team && l(' · Finish four, then help your partner.', ' · চারটি ঘরে নিলে সঙ্গীর গুটি চালান।')}
+              </p>
+              {host && (
+                <details>
+                  <summary>
+                    {l('Advanced settings', 'অতিরিক্ত সেটিংস')} <ChevronDown />
+                  </summary>
+                  {advanced
+                    .filter(([k]) => k !== 'ranked' || !team)
+                    .map(([key, label]) => (
+                      <label key={key}>
+                        {label}
+                        <input
+                          type="checkbox"
+                          checked={!!r.rules[key]}
+                          onChange={() => act('rules', { rules: { ...r.rules, [key]: !r.rules[key] } })}
+                        />
+                      </label>
+                    ))}
+                  <label>
+                    {l('Turn timer', 'চালের সময়')}
+                    <select
+                      value={r.rules.seconds}
+                      onChange={(e) => act('rules', { rules: { ...r.rules, seconds: +e.target.value } })}
+                    >
+                      {[15, 30, 60].map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                </details>
               )}
             </div>
-            <b>{l('How we play', 'যেভাবে খেলব')}</b>
-            <p className="summary">
-              {ruleText(r.rules)}
-              {team && l(' · Finish four, then help your partner.', ' · চারটি ঘরে নিলে সঙ্গীর গুটি চালান।')}
-            </p>
-            {host && (
-              <details>
-                <summary>
-                  {l('Advanced settings', 'অতিরিক্ত সেটিংস')} <ChevronDown />
-                </summary>
-                {advanced
-                  .filter(([k]) => k !== 'ranked' || !team)
-                  .map(([key, label]) => (
-                    <label key={key}>
-                      {label}
-                      <input
-                        type="checkbox"
-                        checked={!!r.rules[key]}
-                        onChange={() => act('rules', { rules: { ...r.rules, [key]: !r.rules[key] } })}
-                      />
-                    </label>
-                  ))}
-                <label>
-                  {l('Turn timer', 'চালের সময়')}
-                  <select
-                    value={r.rules.seconds}
-                    onChange={(e) => act('rules', { rules: { ...r.rules, seconds: +e.target.value } })}
-                  >
-                    {[15, 30, 60].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>
-                </label>
-              </details>
-            )}
             <button
               className="gold"
               disabled={!host || need > 0 || wait || disabled}
@@ -986,151 +1468,225 @@ function App() {
           </main>
         ) : (
           <main className="match">
-            <Board
-              ready={ready}
-              game={g}
-              offset={offset.current}
-              me={me}
-              fixed={local}
-              select={ready ? sel : undefined}
-              pick={(t) => {
-                if (ready) select(t)
-              }}
-              confirm={confirm}
-              {...opt}
-            />
+            <div className="boardDock">
+              <Board
+                overlay={
+                  fx.length && !modal && !done ? (
+                    <div className="reactionLayer" aria-live="polite">
+                      {fx.map(({ i, at, emoji }) => (
+                        <div
+                          key={i + '-' + at}
+                          data-corner={corner(i)}
+                          className={'emojiFx c' + i + (opt.reduce ? ' still' : '')}
+                        >
+                          <span>{reactions[emoji]}</span>
+                          <b>{name(i)}</b>
+                          {!opt.reduce &&
+                            ['✦', '✧', '✦'].map((star, k) => (
+                              <i key={k} aria-hidden="true">
+                                {star}
+                              </i>
+                            ))}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null
+                }
+                ready={ready}
+                game={g}
+                offset={offset.current}
+                me={seat}
+                fixed={fixed}
+                active={displayed}
+                select={ready ? sel : undefined}
+                pick={(t) => tapLatest.current(t)}
+                confirm={confirm}
+                {...opt}
+              />
+            </div>
             <div className="rail">
-              {leaderboard()}
+              {fixed ? (
+                <>
+                  {leaderboard(false, 'north')}
+                  {leaderboard(false, 'south')}
+                  {!done && dieButton}
+                </>
+              ) : (
+                leaderboard()
+              )}
               {team && (
                 <div className="teamLine">
-                  {l('Team', 'দল')} A · {count(g, 0) + count(g, 2)}/8　{l('Team', 'দল')} B ·{' '}
-                  {count(g, 1) + count(g, 3)}/8
+                  {[0, 1].map((i) => (
+                    <span key={i}>
+                      <b className={'c' + i}>{marks[i]}</b>
+                      <b className={'c' + (i + 2)}>{marks[i + 2]}</b>
+                      {l('Team', 'দল')} {i ? 'B' : 'A'} <strong>{count(g, i) + count(g, i + 2)}/8</strong>
+                    </span>
+                  ))}
                 </div>
               )}
-              <div className={'turn c' + g.turn + (mine ? ' mine' : '')} aria-live="polite">
+              <div className={'turn c' + displayed + (mine && !animating ? ' mine' : '')} aria-live="polite">
                 {!local && <i style={{ width: (seconds / (r.paused ? 5 : g.rules.seconds)) * 100 + '%' }} />}
-                <span>
-                  {marks[g.turn]} {title}
-                </span>
-                {local ? (
+                <b className="turnColor">
+                  {marks[displayed]} {color(displayed)}
+                </b>
+                <span>{title}</span>
+                {g.controls && (
+                  <button
+                    className="customBadge"
+                    onClick={() => {
+                      setNotice('')
+                      setModal('odds')
+                    }}
+                  >
+                    {l('Custom', 'কাস্টম')}
+                  </button>
+                )}
+                {fixed && last && !rolling && last.by === displayed ? (
+                  <strong className="turnDie">
+                    {String.fromCodePoint(0x2680 + last.die - 1)} {last.die}
+                  </strong>
+                ) : local ? (
                   <Smartphone size={18} />
                 ) : (
                   <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>
                 )}
               </div>
-              <div className="hint" role="status">
-                {g.ranks.includes(me)
-                  ? '#' + (g.ranks.indexOf(me) + 1) + l(' · Finished', ' · শেষ')
-                  : mine && moving(g) !== me
-                    ? l('Moving your partner’s pieces', 'সঙ্গীর গুটি চালছেন')
-                    : chosen
-                      ? chosen.to === 56
-                        ? l('Finish!', 'ঘরে যাবে!')
-                        : chosen.victims.length
-                          ? l('Capture ×', 'কাটবেন ×') + chosen.victims.length
-                          : chosen.star
-                            ? l('★ Safe landing', '★ নিরাপদ ঘর')
-                            : l('Move ', 'এগোবে ') + g.die
-                      : last && hint
-                        ? name(last.by) +
-                          ' · ' +
-                          last.die +
-                          ' · ' +
-                          hint +
-                          (last.auto ? l(' · Auto', ' · স্বয়ংক্রিয়') : '')
-                        : g.previous
-                          ? name(g.previous.by) + ' · ' + l('moved #', 'চাল #') + (g.previous.token! + 1)
-                          : mode(team)}
-              </div>
+              {!fixed && moveHint}
               <div className="actions">
+                {g && r && (
+                  <Fx
+                    game={g}
+                    name={name}
+                    you={you}
+                    bn={opt.bn}
+                    reduce={opt.reduce}
+                    offset={offset.current}
+                  />
+                )}
+
                 <div className="choices">
                   {ready &&
-                    choices.map((t) => (
-                      <button
-                        key={t}
-                        aria-label={color(moving(g)) + l(' piece ', ' গুটি ') + (t + 1)}
-                        className={'c' + moving(g) + (sel === t ? ' selected' : '')}
-                        onClick={() => select(t)}
-                      >
-                        {marks[moving(g)]} {t + 1}
-                      </button>
-                    ))}
+                    !(forced && opt.auto && !chosen) &&
+                    [...optionsByPosition].map(([position, t]) => {
+                      const outcome = preview(g, t)
+                      const label =
+                        position < 0
+                          ? l('Bring out', 'গুটি বের করুন')
+                          : outcome.to === 56
+                            ? l('Finish', 'ঘরে নিন')
+                            : outcome.victims.length
+                              ? l('Capture', 'কাটুন')
+                              : outcome.defended
+                                ? l('Share square', 'একই ঘরে উঠুন')
+                                : forced
+                                  ? l('Move', 'চাল দিন') + ' ' + g.die
+                                  : ''
+                      const compact = optionsByPosition.size > 2
+                      return (
+                        <button
+                          key={position}
+                          disabled={disabled}
+                          aria-label={
+                            color(moving(g)) + l(' piece ', ' গুটি ') + (t + 1) + (label ? ' · ' + label : '')
+                          }
+                          aria-pressed={opt.preview ? sel === t : undefined}
+                          className={
+                            'c' +
+                            moving(g) +
+                            (sel === t ? ' selected' : '') +
+                            (!compact && label ? ' descriptive' : '')
+                          }
+                          onClick={() => tap(t)}
+                        >
+                          <span>
+                            {position < 0 ? (
+                              <Plus size={18} />
+                            ) : outcome.victims.length ? (
+                              '✦'
+                            ) : outcome.star ? (
+                              '★'
+                            ) : (
+                              marks[moving(g)]
+                            )}
+                          </span>
+                          {label && !compact ? label : t + 1}
+                        </button>
+                      )
+                    })}
                 </div>
-                <div className={'controls c' + g.turn}>
-                  {local ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('options')) : chat}
-                  <button
-                    className={
-                      'rollPad' +
-                      (canRoll ? ' rollNow' : '') +
-                      (g.phase === 'move' && mine && ready ? ' narrow' : '')
-                    }
-                    aria-label={l('Roll dice', 'পাশা ঘোরান')}
-                    disabled={!canRoll}
-                    onClick={() => act('roll')}
-                  >
-                    {canRoll && <ChevronsRight />}
-                    <span
-                      className="die"
-                      role="img"
-                      aria-live="polite"
-                      aria-label={l('Die ', 'পাশা ') + (last?.die || 6)}
+                <div className={'controls c' + displayed}>
+                  {done
+                    ? null
+                    : local
+                      ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('options'))
+                      : chat}
+                  {!fixed && dieButton}
+                  {fixed && !(chosen && ready) && moveHint}
+                  {chosen && ready && (
+                    <button
+                      className="gold"
+                      aria-label={l('Move', 'চাল দিন')}
+                      disabled={disabled}
+                      onClick={confirm}
                     >
-                      <Suspense fallback={last?.die || 6}>
-                        <Dice
-                          skin={skin}
-                          face={last?.die || 6}
-                          at={last && last.kind !== 'move' ? last.at : 0}
-                          offset={offset.current}
-                          reduce={opt.reduce}
-                          flat={opt.flat}
-                        />
-                      </Suspense>
-                      {last && now - last.at > 700 && <span className="face">{last.die}</span>}
-                    </span>
-                    {canRoll && <ChevronsLeft />}
-                  </button>
-                  {g.phase === 'move' && mine && ready && (
-                    <button className="gold" disabled={disabled || !chosen} onClick={confirm}>
-                      {chosen ? (
-                        <>
-                          <Check />
-                          {l('Move', 'চাল দিন')}
-                        </>
-                      ) : (
-                        l('Pick a piece', 'গুটি বাছুন')
-                      )}
+                      <Check />
+                      <span>{l('Move', 'চাল দিন')}</span>
                     </button>
                   )}
-                  {icon(l('React', 'প্রতিক্রিয়া'), <SmilePlus />, () => setTray(!tray))}
+                  <button
+                    type="button"
+                    className="icon reactToggle"
+                    aria-label={l('React', 'প্রতিক্রিয়া')}
+                    aria-expanded={tray}
+                    onClick={() => setTray(!tray)}
+                  >
+                    <SmilePlus />
+                  </button>
                 </div>
                 {tray && (
-                  <div className="reactions">
-                    {reactions.map((emoji, i) => (
-                      <button
-                        key={i}
-                        onClick={() => {
-                          setTray(false)
-                          void act('react', { emoji: i })
-                        }}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <div className="trayBackdrop" onClick={() => setTray(false)} />
+                    <div className="reactions" role="group" aria-label={l('Reactions', 'প্রতিক্রিয়া')}>
+                      {reactions.map((emoji, i) => (
+                        <button
+                          key={i}
+                          onClick={() => {
+                            setTray(false)
+                            void act('react', { emoji: i })
+                          }}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
             </div>
           </main>
         )}
+        {!r && !joining && (
+          <footer>
+            <a href="https://github.com/BakulBd/ludo" target="_blank" rel="noopener noreferrer">
+              <CodeXml size={16} />
+              {l('Source code', 'সোর্স কোড')}
+            </a>
+          </footer>
+        )}
       </div>
       {done && g && r && (
         <div className="scrim">
-          <section className="panel result">
-            <Trophy size={56} />
-            <h2>
+          <section className="panel result" role="dialog" aria-labelledby="winner" aria-modal="true">
+            <div className="cup" aria-hidden="true">
+              <Sparkles />
+              <Trophy size={53} />
+              <Sparkles />
+            </div>
+            <h2 id="winner" tabIndex={-1} ref={winnerTitle}>
               {team
                 ? l('Team ', 'দল ') + (g.winner! % 2 ? 'B' : 'A') + l(' wins!', ' জিতেছে!')
-                : !local && ally(g, me, g.winner!)
+                : you >= 0 && ally(g, you, g.winner!)
                   ? l('You win!', 'আপনি জিতেছেন!')
                   : name(g.winner!) + l(' wins!', ' জিতেছেন!')}
             </h2>
@@ -1138,6 +1694,13 @@ function App() {
               {mode(team)} · {Math.floor((g.ended - g.started) / 60000)}m{' '}
               {Math.floor((g.ended - g.started) / 1000) % 60}s
             </p>
+            {g.controls && (
+              <p className="customResult">
+                {g.controls.awarded
+                  ? l('Winner declared by admin', 'অ্যাডমিন বিজয়ী ঘোষণা করেছেন')
+                  : l('Custom match', 'কাস্টম ম্যাচ')}
+              </p>
+            )}
             {leaderboard(true)}
             <button
               className="gold"
@@ -1155,9 +1718,12 @@ function App() {
                     '/' +
                     g.order.length}
             </button>
-            <button className="back" onClick={() => (local ? home() : setModal('leave'))}>
-              {local ? l('Home', 'প্রথম পাতা') : l('Leave room', 'রুম ছাড়ুন')}
-            </button>
+            <div className="resultActions">
+              {!local && chat}
+              <button className="back" onClick={() => (local ? home() : setModal('leave'))}>
+                {local ? l('Home', 'প্রথম পাতা') : l('Leave room', 'রুম ছাড়ুন')}
+              </button>
+            </div>
           </section>
         </div>
       )}
@@ -1173,6 +1739,71 @@ function App() {
               <h3>{l('Copy manually', 'কপি করুন')}</h3>
               <input readOnly onFocus={(e) => e.target.select()} value={manual} />
             </>
+          ) : modal === 'odds' && g?.controls ? (
+            <>
+              <h2>{l('Custom match', 'কাস্টম ম্যাচ')}</h2>
+              <p>
+                {l(
+                  'The admin can change colors, dice chances or declare the result. These are the current chances per roll.',
+                  'অ্যাডমিন রং ও পাশার সম্ভাবনা বদলাতে বা ফল ঘোষণা করতে পারেন। প্রতি দানের বর্তমান সম্ভাবনা দেখুন।',
+                )}
+              </p>
+              {g.rules.quick && (
+                <p>
+                  {l(
+                    'Quick opening guarantees a six by roll three.',
+                    'দ্রুত শুরুর নিয়মে প্রথম তিন দানে ছক্কা নিশ্চিত।',
+                  )}
+                </p>
+              )}
+              {g.order.map((i) => {
+                const row = g.controls!.weights[i] ?? [1, 1, 1, 1, 1, 1]
+                return (
+                  <div className={'oddsRow c' + i} key={i}>
+                    <b>
+                      {marks[i]} {color(i)} · {name(i)}
+                    </b>
+                    <div>
+                      {row.map((n, j) => (
+                        <span key={j}>
+                          <strong>{String.fromCodePoint(0x2680 + j)}</strong>
+                          {chance(n, row)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </>
+          ) : modal === 'resume' ? (
+            <div className="matchList">
+              <h2>{l('Resume Match', 'আবার খেলুন')}</h2>
+              {!resume.length && <p>{l('No available seats', 'ফিরে যাওয়ার মতো রুম নেই')}</p>}
+              {resume.map((m) => (
+                <button
+                  className={'c' + m.seat}
+                  key={m.code}
+                  disabled={disabled}
+                  onClick={() => void act('sync', { code: m.code })}
+                >
+                  <span>
+                    <b>
+                      {marks[m.seat]} {m.code}
+                    </b>
+                    <br />
+                    {color(m.seat)} · {m.mode === 'teams' ? '2v2' : l('Classic', 'ক্লাসিক')}
+                  </span>
+                  <small>{m.names.join(' · ')}</small>
+                  <strong>
+                    {m.phase === 'lobby'
+                      ? l('Lobby', 'লবি')
+                      : m.phase === 'playing'
+                        ? l('In play', 'চলছে')
+                        : l('Results', 'ফলাফল')}
+                  </strong>
+                </button>
+              ))}
+            </div>
           ) : modal === 'profile' && r && !g ? (
             <>
               <h2>{l('Your seat', 'আপনার আসন')}</h2>
@@ -1188,6 +1819,7 @@ function App() {
                   <button
                     key={i}
                     aria-label={l('Avatar ', 'অ্যাভাটার ') + (i + 1)}
+                    aria-pressed={avatar === i}
                     className={i === avatar ? 'chosen' : ''}
                     onClick={() => setAvatar(i)}
                   >
@@ -1206,8 +1838,10 @@ function App() {
                 {l('Save', 'সেভ করুন')}
               </button>
             </>
-          ) : modal === 'local' ? (
+          ) : modal === 'local' || modal === 'cpu' ? (
             <LocalSetup
+              key={modal}
+              cpu={modal === 'cpu'}
               bn={opt.bn}
               first={{ name: nick.trim() || guest, avatar }}
               saved={saved}
@@ -1223,17 +1857,42 @@ function App() {
                 {l('Resume game', 'খেলায় ফিরুন')}
               </button>
               <button className="back" onClick={home}>
-                {l('Save & exit', 'সেভ করে বের হোন')}
+                <House />
+                {l('Save & go home', 'সেভ করে হোমে ফিরুন')}
               </button>
             </>
           ) : modal === 'chat' && r ? (
-            <Chat muted={!!r.players[me]?.muted} code={r.code} bn={opt.bn} turn={title || undefined} />
+            <Chat
+              key={r.code}
+              draft={draft.current}
+              online={online}
+              muted={!!r.players[me]?.muted}
+              code={r.code}
+              bn={opt.bn}
+              turn={
+                !done &&
+                title && (
+                  <button
+                    className={'chatTurn c' + displayed}
+                    onClick={() => setModal('')}
+                    aria-label={l('Back to board', 'বোর্ডে ফিরুন')}
+                  >
+                    <span>
+                      {marks[displayed]} {title}
+                    </span>
+                    <strong>{seconds}s</strong>
+                    <ArrowLeft size={17} />
+                  </button>
+                )
+              }
+            />
           ) : modal === 'avatar' ? (
             <>
               <h2>{l('Choose avatar', 'অ্যাভাটার বাছুন')}</h2>
               <div className="avatars">
                 {Array.from({ length: 8 }, (_, i) => (
                   <button
+                    aria-pressed={avatar === i}
                     className={avatar === i ? 'chosen' : ''}
                     key={i}
                     onClick={() => {
@@ -1250,7 +1909,7 @@ function App() {
             </>
           ) : modal === 'leave' ? (
             <>
-              <h2>{l('Leave room?', 'রুম ছাড়বেন?')}</h2>
+              <h2>{l('Back to home?', 'হোমে ফিরবেন?')}</h2>
               <p>
                 {g && !done
                   ? l(
@@ -1259,48 +1918,95 @@ function App() {
                     )
                   : l('You will give up your seat.', 'আপনার আসন ছেড়ে দেবেন।')}
               </p>
-              <button className="gold" onClick={() => act('leave')}>
-                {l('Leave room', 'রুম ছাড়ুন')}
+              <button
+                className="gold"
+                disabled={online && busy}
+                onClick={() => {
+                  if (!online) {
+                    socket.disconnect()
+                    home()
+                  } else void act('leave')
+                }}
+              >
+                <House />
+                {l('Go home', 'হোমে ফিরুন')}
+              </button>
+              <button className="back" onClick={() => setModal('')}>
+                {l('Stay here', 'এখানেই থাকুন')}
               </button>
             </>
           ) : modal === 'help' ? (
             <>
               <h2>{how}</h2>
-              <p>
-                {l(
-                  'Pass & play lets everyone share one phone. Hand it to the player named above the board. Pause to save and return later.',
-                  'এক ফোনে খেলতে বোর্ডের ওপরে যার নাম দেখাবে তাকে ফোন দিন। বিরতি দিয়ে খেলা সেভ করে পরে ফিরতে পারবেন।',
-                )}
-              </p>
-              <p>
-                {l(
-                  'Invite 1–3 friends. By default, if your first two rolls miss six, your third is a six. Tap the die to roll. Get a six to bring a piece out. Move clockwise and get all four home with exact rolls.',
-                  '১–৩ জন বন্ধুকে ডাকুন। পাশায় চাপ দিয়ে চাল দিন। শুরুতে প্রথম দুই দানে ৬ না এলে তৃতীয় দানে ৬ দেওয়া হয়। ৬ পেলে গুটি বের করুন। ঘড়ির কাঁটার দিকে এগিয়ে ঠিক দানে চারটি গুটি ঘরে নিন।',
-                )}
-              </p>
-              <p>
-                {l(
-                  'Tap a glowing piece to preview its path, then tap the destination or Move. A single choice can move automatically.',
-                  'উজ্জ্বল গুটিতে চাপ দিয়ে পথ দেখুন। তারপর গন্তব্যে বা চাল দিন বোতামে চাপুন। একটিই চাল থাকলে সেটি স্বয়ংক্রিয়ভাবে চলতে পারে।',
-                )}
-              </p>
-              <p>
-                {l(
-                  'Stars are safe. Capture a lone rival by landing on it. You can pass a pair but cannot land there. A six, capture or finish earns one bonus. The third six is lost. After first place, the others play for rank.',
-                  'তারায় নিরাপদ। প্রতিপক্ষের একা গুটির ঘরে নামলে সেটি কাটা যাবে। জোড়া গুটি পার হওয়া যায়, সেখানে নামা যায় না। ৬ পেলে, কাটলে বা ঘরে নিলে একটি বোনাস। তৃতীয় ৬ বাতিল। একজন জিতলে বাকিরা পরের স্থানের জন্য খেলবেন।',
-                )}
-              </p>
-              <p>
-                {l(
-                  'In teams, opposite colors play together and cannot capture one another. Finish your four, then move your partner’s pieces. First to eight wins. Hosts can adjust rules before play.',
-                  'দলীয় খেলায় মুখোমুখি দুই রং এক দল। সঙ্গীর গুটি কাটা যায় না। নিজের চারটি ঘরে নিলে সঙ্গীর গুটি চালান। আটটি আগে নিলেই জয়। শুরুর আগে হোস্ট নিয়ম বদলাতে পারেন।',
-                )}
-              </p>
+              <div className="guideSections">
+                <h3>
+                  <Dices /> {l('Roll and move', 'পাশা ও চাল')}
+                </h3>
+                <p>
+                  {l(
+                    'Invite 1–3 friends. By default, if your first two rolls miss six, your third is a six. Tap the die to roll. Get a six to bring a piece out. Move clockwise and get all four home with exact rolls.',
+                    '১–৩ জন বন্ধুকে ডাকুন। পাশায় চাপ দিয়ে চাল দিন। শুরুতে প্রথম দুই দানে ৬ না এলে তৃতীয় দানে ৬ দেওয়া হয়। ৬ পেলে গুটি বের করুন। ঘড়ির কাঁটার দিকে এগিয়ে ঠিক দানে চারটি গুটি ঘরে নিন।',
+                  )}
+                </p>
+                <p>
+                  {l(
+                    'Tap a glowing piece to move it. A red ring means that move captures, and red marks the rival you would hit. Turn on Preview before moving in Settings to see the path first.',
+                    'উজ্জ্বল গুটিতে চাপ দিলেই চাল হবে। লাল বৃত্ত মানে ওই চালে কাটা যাবে, আর লাল দাগ দেখায় কোন প্রতিপক্ষ কাটা পড়বে। আগে পথ দেখতে সেটিংসে "চালের আগে পথ দেখুন" চালু করুন।',
+                  )}
+                </p>
+                <h3>
+                  <Star /> {l('Safe squares and captures', 'নিরাপদ ঘর ও কাটাকাটি')}
+                </h3>
+                <p>
+                  {l(
+                    'Stars are safe. Capture a lone rival by landing on it. You can land on a pair. A second friendly piece arriving there captures both. A stack of three needs three attackers. Partners count together. A six, capture or finish earns one bonus. The third six is lost. After first place, the others play for rank.',
+                    'তারায় নিরাপদ। প্রতিপক্ষের একা গুটির ঘরে নামলে সেটি কাটা যাবে। জোড়ার ঘরে ওঠা যায়। একই ঘরে আপনার পক্ষের দ্বিতীয় গুটি এলে জোড়া কাটা যায়। তিনটি কাটতে তিনটি লাগে। দলের গুটি একসঙ্গে গুনুন। ৬ পেলে, কাটলে বা ঘরে নিলে একটি বোনাস। তৃতীয় ৬ বাতিল। একজন জিতলে বাকিরা পরের স্থানের জন্য খেলবেন।',
+                  )}
+                </p>
+                <h3>
+                  <UsersRound /> {l('Teams', 'দলীয় খেলা')}
+                </h3>
+                <p>
+                  {l(
+                    'In teams, opposite colors play together and cannot capture one another. Finish your four, then move your partner’s pieces. First to eight wins. Hosts can adjust rules before play.',
+                    'দলীয় খেলায় মুখোমুখি দুই রং এক দল। সঙ্গীর গুটি কাটা যায় না। নিজের চারটি ঘরে নিলে সঙ্গীর গুটি চালান। আটটি আগে নিলেই জয়। শুরুর আগে হোস্ট নিয়ম বদলাতে পারেন।',
+                  )}
+                </p>
+                <h3>
+                  <Smartphone /> {l('Pass & play', 'এক ফোনে খেলুন')}
+                </h3>
+                <p>
+                  {l(
+                    'Sharing a phone? Tap the die beside your name. The board stays still. Tap a glowing piece and, if Preview is on, tap the marked destination to confirm.',
+                    'এক ফোনে খেললে নিজের নামের পাশের পাশায় চাপুন। বোর্ড স্থির থাকবে। উজ্জ্বল গুটিতে চাপুন। পথ দেখানো চালু থাকলে গন্তব্যে চাপ দিয়ে চাল শেষ করুন।',
+                  )}
+                </p>
+                <p>
+                  {l(
+                    'Use Home to save and leave. Choose Resume local on this device to continue.',
+                    'হোম চাপলে খেলা সেভ করে বের হতে পারবেন। এই ফোনে ‘আগের খেলা’ চাপলে সেখান থেকে শুরু হবে।',
+                  )}
+                </p>
+                <h3>
+                  <Bot /> {l('vs Computer', 'কম্পিউটার')}
+                </h3>
+                <p>
+                  {l(
+                    'Play vs Computer works offline. Choose Easy, Normal or Hard, and switch any seat between a person and the computer.',
+                    'কম্পিউটারের সঙ্গে খেলতে ইন্টারনেট লাগে না। সহজ, মাঝারি বা কঠিন বাছুন, আর যেকোনো আসনে মানুষ বা কম্পিউটার রাখুন।',
+                  )}
+                </p>
+              </div>
+              <button className="back" onClick={() => setModal('')}>
+                <Check size={18} />
+                {l('Got it', 'বুঝেছি')}
+              </button>
             </>
           ) : (
             <>
               <h2>{l('Settings', 'সেটিংস')}</h2>
-              <small>
+              <small className="skinHeading">
+                <Dices size={18} />
                 {l('Dice', 'পাশা')} · {skins[skin][opt.bn ? 1 : 0]}
               </small>
               <div className="skins">
@@ -1315,16 +2021,26 @@ function App() {
                       remember('skin', k)
                     }}
                   >
-                    <span style={{ background: fill, color: pip }}>⚄</span>
+                    <span aria-hidden="true" style={{ backgroundColor: fill, color: pip }}>
+                      {[0, 2, 4, 6, 8].map((n) => (
+                        <i key={n} style={{ gridArea: Math.floor(n / 3) + 1 + ' / ' + ((n % 3) + 1) }} />
+                      ))}
+                    </span>
                   </button>
                 ))}
               </div>
-              {options.map(([key, label]) => (
-                <label key={key}>
-                  {label}
-                  <input type="checkbox" checked={opt[key]} onChange={() => toggle(key)} />
-                </label>
-              ))}
+              <h3 className="preferenceTitle">
+                <Gamepad2 size={20} />
+                {l('Play and display', 'খেলা ও ডিসপ্লে')}
+              </h3>
+              <div className="preferences">
+                {options.map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input type="checkbox" checked={opt[key]} onChange={() => toggle(key)} />
+                  </label>
+                ))}
+              </div>
               {r && <p>{ruleText(r.rules)}</p>}
               <button className="back" onClick={() => setModal('help')}>
                 <BookOpen />
@@ -1335,14 +2051,7 @@ function App() {
           {notice && <p role="alert">{errors[notice] ? l(...errors[notice]) : notice}</p>}
         </Modal>
       )}
-      {fx && r && !modal && (
-        <div className={'emojiFx' + (opt.reduce ? ' still' : '')} key={fx.at}>
-          <b>{name(fx.i)}</b>
-          <span>{reactions[fx.emoji]}</span>
-          {!opt.reduce && [0, 1, 2, 3].map((i) => <i key={i}>{reactions[fx.emoji]}</i>)}
-        </div>
-      )}
-      {(notice || (!online && !local && (r || joining))) && !modal && (
+      {(notice || (!cookieIssue && !online && !local && (r || joining))) && !modal && (
         <div className="toast" role="alert">
           {notice ? (errors[notice] ? l(...errors[notice]) : notice) : l('Connecting…', 'সংযোগ হচ্ছে…')}
         </div>
