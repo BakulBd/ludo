@@ -14,7 +14,7 @@ RUN npm run build && npm run bundle
 # Runtime: plain Alpine plus only the Node binary. No npm, headers or node_modules.
 # node:sqlite is built into Node, so the bundled server needs nothing else.
 FROM node:24-alpine AS node
-FROM alpine:3.22
+FROM alpine:3.24
 RUN apk add --no-cache libstdc++ libgcc && adduser -D -u 1000 node && mkdir /data && chown node:node /data
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
