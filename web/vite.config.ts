@@ -16,7 +16,12 @@ export default defineConfig({
           '/',
           '/orbit.svg',
           ...Object.keys(bundle)
-            .filter((n) => n.startsWith('assets/'))
+            // Font subsets for scripts this game never shows, and the admin panel, load on demand only.
+            .filter(
+              (n) =>
+                n.startsWith('assets/') &&
+                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese)-|^assets\/admin-/.test(n),
+            )
             .map((n) => '/' + n),
         ]
         const src = readFileSync(new URL('./worker.js', import.meta.url), 'utf8')

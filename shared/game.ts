@@ -117,6 +117,9 @@ export function start(
   }
 }
 export const count = (g: Game, c: number) => g.pawns[c].filter((p) => p === 56).length
+// How far a color got: pieces home first, then distance travelled. Orders unfinished players.
+export const progress = (g: Game, c: number) =>
+  count(g, c) * 1000 + g.pawns[c].reduce((s, p) => s + Math.max(p, 0), 0)
 export const ally = (g: Game, c: number, d: number) => c === d || (g.mode === 'teams' && c % 2 === d % 2)
 export const moving = (g: Game) => (g.mode === 'teams' && count(g, g.turn) === 4 ? (g.turn + 2) % 4 : g.turn)
 export const legal = (g: Game) =>

@@ -40,7 +40,18 @@ import {
   Bot,
   WifiOff,
 } from 'lucide-react'
-import { colors, marks, seats, legal, preview, count, moving, ally, type Rules } from '../../shared/game.ts'
+import {
+  colors,
+  marks,
+  seats,
+  legal,
+  preview,
+  count,
+  progress,
+  moving,
+  ally,
+  type Rules,
+} from '../../shared/game.ts'
 import {
   normalize,
   alphabet,
@@ -121,7 +132,6 @@ const errors: Record<string, [string, string]> = {
   players: ['More players needed', 'আরও খেলোয়াড় দরকার'],
   name: ['Enter a nickname', 'একটি ডাকনাম দিন'],
   offline: ['Waiting for reconnection', 'আবার সংযোগের অপেক্ষায়'],
-  left: ['That player left the room.', 'সেই খেলোয়াড় রুম ছেড়েছেন।'],
 }
 function Modal({ close, children }: { close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -911,7 +921,14 @@ function App() {
     done && g && g.winner !== null
       ? g.ranks.length === g.order.length
         ? g.ranks
-        : [...g.order].sort((a, b) => Number(ally(g, b, g.winner!)) - Number(ally(g, a, g.winner!)))
+        : // Ranked players keep their places. The rest follow the winning side, then by progress.
+          [...g.order].sort(
+            (a, b) =>
+              Number(g.ranks.includes(b)) - Number(g.ranks.includes(a)) ||
+              g.ranks.indexOf(a) - g.ranks.indexOf(b) ||
+              Number(ally(g, b, g.winner!)) - Number(ally(g, a, g.winner!)) ||
+              progress(g, b) - progress(g, a),
+          )
       : []
   const winnerTitle = useRef<HTMLHeadingElement>(null)
   useEffect(() => {

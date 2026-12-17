@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { defaults } from '../shared/game.ts'
+import { defaults, progress, start } from '../shared/game.ts'
 import { decodeLocal, localStart, localStep, humans } from '../web/src/local.ts'
 const people = [
   { name: 'Bakul', avatar: 0 },
@@ -63,4 +63,18 @@ test('recover valid local saves only, including a pending decision', () => {
   }
   assert.equal(decode({ ...original, me: -1 }), undefined)
   assert.equal(decodeLocal('{"game":'), undefined)
+})
+
+test('progress orders unfinished players by pieces home, then distance travelled', () => {
+  const g = start('p', 'classic', defaults, [0, 1, 2, 3], 0, 0)
+  g.pawns[0] = [56, -1, -1, -1]
+  g.pawns[1] = [50, 50, 50, -1]
+  g.pawns[2] = [56, 1, -1, -1]
+  g.pawns[3] = [-1, -1, -1, -1]
+  assert.equal(progress(g, 3), 0)
+  assert.equal(progress(g, 1), 150)
+  assert.deepEqual(
+    [0, 1, 2, 3].sort((a, b) => progress(g, b) - progress(g, a)),
+    [2, 0, 1, 3],
+  )
 })

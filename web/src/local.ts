@@ -1,4 +1,4 @@
-import { legal, move, roll, start, seats, type Rules, type Mode } from '../../shared/game.ts'
+import { legal, move, roll, start, seats, progress, type Rules, type Mode } from '../../shared/game.ts'
 import type { View, Player } from '../../shared/protocol.ts'
 
 export const localKey = 'orbit.local.v1'
@@ -121,9 +121,7 @@ function settle(r: View) {
   const g = r.game!,
     people = humans(r)
   if (g.phase === 'finished' || !people.length || !people.every((i) => g.ranks.includes(i))) return
-  const progress = (i: number) =>
-    g.pawns[i].filter((p) => p === 56).length * 1000 + g.pawns[i].reduce((s, p) => s + Math.max(p, 0), 0)
-  g.ranks.push(...g.order.filter((i) => !g.ranks.includes(i)).sort((a, b) => progress(b) - progress(a)))
+  g.ranks.push(...g.order.filter((i) => !g.ranks.includes(i)).sort((a, b) => progress(g, b) - progress(g, a)))
   g.phase = 'finished'
   g.ended = g.last!.at
   g.die = 0

@@ -991,11 +991,7 @@ export function service(
         reply()
       } catch (e) {
         const reason = e instanceof Error ? e.message : ''
-        if (
-          ['players', 'offline', 'stale', 'left', 'turn', 'illegal', 'started', 'host', 'invalid'].includes(
-            reason,
-          )
-        )
+        if (['players', 'offline', 'stale', 'turn', 'illegal', 'started', 'host', 'invalid'].includes(reason))
           reply(reason)
         else {
           console.error('Room transaction failed')
