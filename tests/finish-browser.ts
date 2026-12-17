@@ -1,0 +1,97 @@
+import { strict as assert } from 'node:assert'
+import { chromium } from 'playwright'
+import { defaults, roll } from '../shared/game.ts'
+import { localKey, localStart } from '../web/src/local.ts'
+import { homeSlot } from '../web/src/motion.ts'
+import { service } from '../server/service.ts'
+
+const url = 'http://127.0.0.1:17997'
+const app = service(':memory:', url)
+app.http.listen(17997, '127.0.0.1')
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+  args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
+})
+const errors: string[] = []
+try {
+  for (const mode of ['duel', 'three', 'ranked', 'teams', 'cpu']) {
+    const three = mode === 'ranked' || mode === 'cpu'
+    const n = mode === 'duel' ? 2 : mode === 'three' ? 3 : 4
+    const state = localStart(
+      ['Mira', 'Bakul', 'Kai', 'Luna'].slice(0, n).map((name, avatar) => ({
+        name,
+        avatar,
+        bot: mode === 'cpu' && avatar ? 1 : undefined,
+      })),
+      mode === 'teams' ? 'teams' : 'classic',
+      defaults,
+    )
+    const g = state.game!
+    const partner = mode === 'teams'
+    const color = partner ? 1 : 3
+    state.me = g.turn = 3
+    g.ready = Date.now() - 4000
+    for (const seat of g.order) g.pawns[seat] = [56, 56, 56, 55]
+    if (partner) g.pawns[3][3] = 56
+    else if (mode !== 'cpu') {
+      g.ranks = g.order.filter((c) => c !== 3).slice(0, n - 2)
+      for (const c of g.ranks) g.pawns[c][3] = 56
+      g.winner = g.ranks[0] ?? null
+    }
+    roll(g, 3, 1, g.ready)
+    const p = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } })
+    p.setDefaultTimeout(15000)
+    p.on('pageerror', (e) => errors.push(String(e)))
+    await p.addInitScript(
+      ({ key, state, three }) => {
+        localStorage[key] = JSON.stringify(state)
+        localStorage.settings = JSON.stringify({
+          flat: !three,
+          reduce: false,
+          auto: false,
+          top: true,
+          preview: true,
+        })
+        localStorage.nick = 'Mira'
+      },
+      { key: localKey, state, three },
+    )
+    await p.goto(url + '/#play')
+    await p.locator(three ? '.board canvas' : '.board .flat').waitFor()
+    const canvas = p.locator('.board')
+    await p.locator('.choices button').tap()
+    await p.locator('.controls .gold').waitFor()
+    await p.waitForTimeout(three ? 900 : 120)
+    const rect = (await canvas.boundingBox())!
+    const [x, y] = homeSlot(color, 3)
+    const unit = rect.width / (three ? 16.2 : 16)
+    await p.touchscreen.tap(
+      rect.x + rect.width / 2 + (x - 7) * unit,
+      rect.y + rect.height / 2 + (y - 7) * unit,
+    )
+    await p.locator('.viewBoard').tap()
+    const saved = await p.evaluate((key) => JSON.parse(localStorage[key]), localKey)
+    assert.equal(saved.game.last.color, color)
+    assert.equal(saved.game.last.by, 3)
+    assert.equal(saved.game.pawns[color][3], 56)
+    const count = saved.game.pawns.flat().filter((i: number) => i === 56).length
+    if (!three) assert.equal(await p.locator('.flat [data-home]').count(), count)
+    assert.equal(await p.locator('.rollPad,.choices button').count(), 0)
+    if (mode === 'ranked') {
+      assert.equal(count, 15)
+      await p.setViewportSize({ width: 1440, height: 900 })
+      await p.waitForTimeout(800)
+      await p.screenshot({ path: 'docs/screenshots/final-ranked.png' })
+    }
+    await p.locator('.resultsButton').tap()
+    await p.locator('.result .gold').tap()
+    await p.waitForSelector('.match')
+    assert.equal(await p.locator('.flat [data-home]').count(), 0)
+    await p.close()
+    console.log(mode, count, 'home, final board and rematch OK')
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+  await app.close()
+}

@@ -101,8 +101,14 @@ try {
   await shot(a, 'home')
   await a.setViewportSize({ width: 1200, height: 630 })
   const css = await a.addStyleTag({
-    content:
-      '.landing header,.landing form,.landing footer{display:none}.home{width:1100px;padding:0}.front{width:41%}.home .hero{width:56%}h1{font-size:145px}.tag{font-size:24px}',
+    content: ` .landing header,.landing form,.landing footer{display:none}
+      .landing .home{width:1140px;max-width:none;padding:0;margin:auto;justify-content:center}
+      .landing .home .front{width:480px;flex:none;transform:translateX(25px)}
+      .landing .home .front + .hero{width:680px;max-width:none;margin:0;flex:none}
+      .landing .home .front h1{font-size:154px}
+      .landing .home .front .tag{display:block;font-size:25px;margin:38px 0 0;line-height:1.4}
+      .landing .home .tag::before{display:block;content:'Play 3D Ludo with friends';font-size:33px;color:#fff;font-weight:900}
+      .landing .home .front .tag{color:#ffdb86}`,
   })
   await a.waitForTimeout(1200)
   await a.screenshot({ type: 'jpeg', quality: 92, path: 'web/public/preview.jpg' })
@@ -168,6 +174,12 @@ try {
       await p.waitForSelector('.result')
       await shot(p, 'results')
       await shot(p, 'results-mobile', phone)
+      await p.locator('.viewBoard').tap()
+      await p.locator('.resultsButton').waitFor()
+      await shot(p, 'final-mobile', phone)
+      await shot(p, 'final-board')
+      await p.keyboard.press('Escape')
+      await p.locator('.result').waitFor()
     } else {
       await p.waitForSelector('.choices button')
       const current = p.locator('.scores .score.active')
@@ -194,8 +206,8 @@ try {
         const box = (await p.locator('.board').boundingBox())!
         const [x, y] = rotate(point(c, t ? 19 : n), 3 - c)
         await p.touchscreen.tap(
-          box.x + box.width * (0.5 + (x - 7) / 16.4),
-          box.y + box.height * (0.5 + ((y - 7) * 0.966 - 0.21) / 16.4),
+          box.x + box.width * (0.5 + (x - 7) / 16.2),
+          box.y + box.height * (0.5 + ((y - 7) * 0.966 - 0.21) / 16.2),
         )
         await p.waitForSelector('.choices .selected', { timeout: 2500 })
         if (i < 4) await shot(p, 'view-' + c, phone)

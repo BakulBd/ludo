@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /health
 Disallow: /socket.io/
 Disallow: /admin
 Disallow: /r/

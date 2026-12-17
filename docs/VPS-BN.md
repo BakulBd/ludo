@@ -50,9 +50,9 @@ VPS-এ লগইন করে চালান।
 ```bash
 cd ~/orbit-ludo
 chmod 600 .env
-sha256sum -c SHA256SUMS
-tar -xzf orbit-ludo-vps.tar.gz
-bash deploy/start.sh
+sha256sum -c SHA256SUMS &&
+tar -xzf orbit-ludo-vps.tar.gz &&
+bash deploy/start.sh &&
 curl -fsS http://127.0.0.1:5050/health
 ```
 
@@ -142,13 +142,14 @@ bash deploy/restore.sh backups/REPLACE_WITH_BACKUP_NAME.sqlite
 নতুন আর্কাইভ ও চেকসাম `~/orbit-next`-এ পাঠান। বর্তমান .env অক্ষুণ্ণ রাখুন। একই Compose নাম ও ডেটা ভলিউম ব্যবহার করুন। নতুন ও পুরোনো সার্ভার একসঙ্গে চালাবেন না।
 
 ```bash
-cd ~/orbit-ludo
-bash deploy/backup.sh
-docker image tag orbit-ludo:local orbit-ludo:rollback
-cd ~/orbit-next
-sha256sum -c SHA256SUMS && tar -xzf orbit-ludo-vps.tar.gz
-cp -p ~/orbit-ludo/.env .env
-bash deploy/start.sh
+cd ~/orbit-ludo || exit 1
+bash deploy/backup.sh || exit 1
+previous=$(docker compose images -q game)
+test -n "$previous" && docker image tag "$previous" orbit-ludo:rollback || exit 1
+cd ~/orbit-next &&
+sha256sum -c SHA256SUMS && tar -xzf orbit-ludo-vps.tar.gz &&
+cp -p ~/orbit-ludo/.env .env &&
+bash deploy/start.sh &&
 curl -fsS https://ludo.cloudclone.io/health
 ```
 

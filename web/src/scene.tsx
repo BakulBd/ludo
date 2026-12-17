@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
 import { yard, rotate } from '../../shared/game.ts'
 import { flightMs, finishMs } from '../../shared/timing.ts'
-import { clamp, movement, pose, flight, type Movement } from './motion.ts'
+import { homeSlot, clamp, movement, pose, flight, type Movement } from './motion.ts'
 import { layout, type BoardProps } from './board.tsx'
 import { table, turnRim, pawn, shade, star, stamp, die, light, dispose, numberCap } from './models.ts'
 type Props = BoardProps & { lost: () => void }
@@ -122,8 +122,15 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
     props.resolution(Math.max(1, Math.min(target, low ? 1.25 : 2.5, (low ? 1024 : 1792) / edge)))
     invalidate()
   }, [size.width, size.height, low, props.resolution, invalidate])
-  const { pieces, path, rot } = useMemo(() => layout(props), [g, select, props.me, props.fixed, props.ready])
+  const { pieces, path, rot, occupied, targetSize } = useMemo(
+    () => layout(props),
+    [g, select, props.me, props.fixed, props.ready],
+  )
   const base = useMemo(() => table(low), [low])
+  useLayoutEffect(() => {
+    base.setOccupied(occupied)
+    invalidate()
+  }, [base, occupied, invalidate])
   const cube = useMemo(() => (hero ? die() : null), [hero])
   const models = useMemo(() => [0, 1, 2, 3].map((c) => pawn(c, low)), [low])
   const copies = useMemo(() => Array.from({ length: 16 }, (_, i) => models[i >> 2].clone()), [models])
@@ -149,9 +156,13 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
     for (const { c, t, numbered, size } of pieces) {
       const { mesh, original } = caps[c * 4 + t]
       mesh.material = numbered ? numbers[t] : original
-      mesh.scale.setScalar(numbered ? Math.min(2.12, 1.71 / size) : 1)
+      mesh.scale.setScalar(numbered ? Math.min(1.86, 1.5 / size) : 1)
     }
-  }, [pieces, caps, numbers])
+    // Opponents have no pick rings to mount or remove. Their moves often
+    // change only the transforms written in useFrame, so demand rendering
+    // needs an explicit first frame even when the scene graph is unchanged.
+    invalidate()
+  }, [pieces, caps, numbers, reduce, offset, invalidate])
   const badges = useMemo(() => {
     const source = stamp()
     return copies.map((pawn) => {
@@ -204,7 +215,7 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
   }, [low])
   useEffect(
     () => () => {
-      dispose(base)
+      dispose(base.root)
       models.forEach(dispose)
     },
     [base, models],
@@ -215,16 +226,24 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
     },
     [cube],
   )
+  // A single short lift confirms a preview tap. Stop redrawing once the
+  // piece lands, including on shared phones with the top-down camera.
+  const selectedAt = useRef(0)
+  useLayoutEffect(() => {
+    selectedAt.current = select === undefined ? 0 : performance.now()
+    invalidate()
+  }, [select, invalidate])
   const angle = hero ? -0.225 : (-rot * pi) / 2
   useLayoutEffect(() => {
     const tilt = hero ? 0.59 : top ? 0 : 0.26
     camera.position.set(0, -35 * Math.sin(tilt), 35 * Math.cos(tilt))
     camera.rotation.set(tilt, 0, 0)
-    camera.zoom = Math.min(size.width, size.height) / (hero ? 20.3 : 16.4)
+    camera.zoom = Math.min(size.width, size.height) / (hero ? 20.3 : 16.2)
     camera.updateProjectionMatrix()
     invalidate()
   }, [size, hero, top])
   const last = g?.last
+  const destination = last?.to === 56 ? homeSlot(last.color, last.token!) : undefined
   const motion = useMemo(() => movement(last), [last])
   const upright = useMemo(() => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -angle), [angle])
   const axis = useMemo(() => new T.Vector3(), [])
@@ -234,13 +253,19 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
     const time =
       !reduce && motion && last && !document.hidden ? Math.max(0, Date.now() + offset - last.at) : Infinity
     const duration = motion?.hit || 0
-    if (motion && time < motion.end) invalidate()
+    const pulse =
+      !reduce && selectedAt.current && select !== undefined
+        ? clamp((performance.now() - selectedAt.current) / 290)
+        : 1
+    if ((motion && time < motion.end) || pulse < 1) invalidate()
     pieces.forEach((piece) => {
       const id = piece.c * 4 + piece.t
-      const { x, y, z, size, tilt, axis: roll, squash } = pose(piece, motion, time)
+      const { x, y, z: hop, size, tilt, axis: roll, squash } = pose(piece, motion, time)
+      const lift = piece.enabled && select === piece.t && pulse < 1 ? Math.sin(pi * pulse) : 0
+      const z = hop + 0.26 * lift
       const m = copies[id],
         { foot, soft } = shadows.layers[id]
-      const scale = size * (hero ? 1.16 : 1),
+      const scale = size * (hero ? 1.16 : 1 + lift * 0.085),
         width = scale * (1 + 0.53 * squash)
       // Rotate about the centre of mass in flight, around the foot at kickoff.
       const pivot = motion && piece.c !== motion.c ? 0.58 * scale : 0
@@ -268,16 +293,16 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
       burst.current.visible = u > 0 && u < 1
       burst.current.children.forEach((m, i) => {
         const a = (i * pi) / 6,
-          r = 2.1 * u
+          r = 0.25 + 1.32 * Math.sqrt(u)
         m.position.set(Math.cos(a) * r, Math.sin(a) * r, 0.85 + Math.sin(u * pi))
-        m.scale.setScalar(1 - u)
+        m.scale.setScalar(0.75 * (1 - u))
       })
     }
   })
   return (
     <>
       <group rotation-z={angle}>
-        <primitive object={base} />
+        <primitive object={base.root} />
         {g && g.phase !== 'finished' && <TurnRim seat={props.active ?? g.turn} />}
         {!reduce && last && motion?.victims.length && !props.ready ? (
           <Kick motion={motion} at={last.at} offset={offset} low={low} />
@@ -341,7 +366,7 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
               />
             </mesh>
             <mesh position-z={0.01}>
-              <torusGeometry args={[i === path.length - 1 ? 0.44 : 0.15, 0.036, 8, 32]} />
+              <torusGeometry args={[i === path.length - 1 ? targetSize - 0.03 : 0.15, 0.036, 8, 32]} />
               <meshBasicMaterial
                 color={i === path.length - 1 ? '#ffbc19' : '#5f3816'}
                 transparent
@@ -350,8 +375,8 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
             </mesh>
           </group>
         ))}
-        {last?.to === 56 && (
-          <group ref={burst}>
+        {destination && !props.ready && !reduce && (
+          <group ref={burst} position={[destination[0] - 7, 7 - destination[1], 0]}>
             {Array.from({ length: 12 }, (_, i) => (
               <mesh key={i}>
                 <octahedronGeometry args={[0.2]} />

@@ -475,3 +475,36 @@ test('rematch never waits for players who left or stayed away, and short tables 
   assert.equal(fresh.v.players.filter(Boolean).length, 4)
   for (const p of [w, x, y, fresh]) p.s.disconnect()
 })
+
+test('shutdown drains an unresponsive WebSocket and preserves the room', async (t) => {
+  const dir = mkdtempSync(tmpdir() + '/orbit-stop-')
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = dir + '/test.sqlite'
+  const app = await boot(file)
+  const [a, b] = await group(app.url, 2)
+  await a.cmd('start')
+  const { code, game } = a.v
+  const ws = Reflect.get(a.s.io.engine.transport, 'ws')
+  ws.pause()
+  const fallback = setTimeout(() => ws.terminate(), 7000)
+  const began = performance.now()
+  try {
+    await Promise.all([app.close(), app.close()])
+    assert(performance.now() - began < 5000, 'stalled WebSocket delayed server shutdown')
+  } finally {
+    clearTimeout(fallback)
+    ws.terminate()
+    a.s.disconnect()
+    b.s.disconnect()
+  }
+  const restored = await boot(file)
+  try {
+    const player = await client(restored.url, a.cookie)
+    const result = await player.cmd('sync', { code })
+    assert.equal(result.state?.game?.id, game!.id)
+    assert.equal(result.state?.me, a.v.me)
+    player.s.disconnect()
+  } finally {
+    await restored.close()
+  }
+})

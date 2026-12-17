@@ -136,8 +136,8 @@ try {
   await p.waitForTimeout(700)
   for (let face = 1; face <= 6; face++) {
     const state = sample(face)
-    state.game!.last!.at = now + face * 1000
-    state.game!.ready = now + face * 1000 + rollReadyMs
+    state.game!.last!.at = now + face * 1101
+    state.game!.ready = now + face * 1101 + rollReadyMs
     await p.evaluate(
       ({ key, state, at }) => {
         Reflect.set(window, 'time', at)
@@ -155,7 +155,7 @@ try {
             requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))),
           )
         },
-        now + face * 1000 + t,
+        now + face * 1101 + t,
       )
       await inspect('face-' + face + '-' + t, t === rollReadyMs)
     }

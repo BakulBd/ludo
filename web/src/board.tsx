@@ -9,7 +9,7 @@ import {
   useId,
   type ReactNode,
 } from 'react'
-import { movement, pose, spacing } from './motion.ts'
+import { homeScale, homeSlot, movement, pose, spacing } from './motion.ts'
 import { flightMs } from '../../shared/timing.ts'
 import {
   ring,
@@ -63,19 +63,19 @@ export function moveOptions(g: Game | undefined | null, choices: number[], selec
 export function layout({ game: g, me = 3, select, fixed, ready }: BoardProps) {
   const choices = g && g.turn === me && ready !== false ? legal(g) : []
   const options = moveOptions(g, choices, select)
-  const path = g && select !== undefined && choices.includes(select) ? preview(g, select).path : []
+  const move = g && select !== undefined && choices.includes(select) ? preview(g, select) : undefined
+  const path = move?.path ?? []
+  if (move?.to === 56) path[path.length - 1] = homeSlot(move.c, select!)
   const pieces = (g?.pawns || demo).flatMap((vals, c) =>
     vals.flatMap((n, t) => {
-      // A finished token is absent in the snapshot. Keep it on screen through its final hop.
-      const finishing = g?.last?.kind === 'move' && g.last.color === c && g.last.token === t && !ready
-      if ((n === 56 && !finishing) || (g && !g.order.includes(c))) return []
+      if (g && !g.order.includes(c)) return []
       const enabled = !!g && moving(g) === c && choices.includes(t)
       return [
         {
           c,
           t,
           n,
-          p: point(c, n, t),
+          p: n === 56 ? homeSlot(c, t) : point(c, n, t),
           enabled,
           numbered: enabled && options.size > 1 && n >= 0 && options.get(n) === t,
         },
@@ -94,8 +94,9 @@ export function layout({ game: g, me = 3, select, fixed, ready }: BoardProps) {
       return a.p
     })
   const positions = pieces.map((a) => a.p)
-  function place(points: Point[], i: number, inYard: boolean) {
+  function place(points: Point[], i: number, position: number) {
     const [x, y] = points[i]
+    if (position === 56) return { x, y, size: homeScale }
     let k = 0,
       idx = 0
     points.forEach(([u, v], j) => {
@@ -105,26 +106,28 @@ export function layout({ game: g, me = 3, select, fixed, ready }: BoardProps) {
       }
     })
     const { ox, oy, scale } = spacing(k, idx)
-    return { x: x + ox, y: y + oy, size: inYard ? 1.35 : scale }
+    return { x: x + ox, y: y + oy, size: position < 0 ? 1.35 : scale }
   }
   return {
     pieces: pieces.map((a, i) => ({
       ...a,
-      ...place(positions, i, a.n < 0),
+      ...place(positions, i, a.n),
       prior:
         before &&
         place(
           before,
           i,
-          last?.color === a.c && last.token === a.t ? last.from! < 0 : a.n < 0 && !wasCaptured(a),
+          last?.color === a.c && last.token === a.t ? last.from! : wasCaptured(a) ? last.to! : a.n,
         ),
     })),
+    occupied: move?.to === 56 || pieces.some((p) => p.n === 56),
+    targetSize: move?.to === 56 ? 0.3 : 0.48,
     path,
     rot: boardRotation(me, fixed),
   }
 }
 function Flat(props: BoardProps) {
-  const { pieces, path, rot } = layout(props)
+  const { pieces, path, rot, occupied, targetSize } = layout(props)
   const pos = (p: Point) => {
     const [x, y] = rotate(p, rot)
     return 'translate(' + x + ' ' + y + ')'
@@ -257,7 +260,11 @@ function Flat(props: BoardProps) {
             width="5.84"
             height="5.84"
             rx=".5"
-            stroke={(props.active ?? props.game?.turn) === c ? '#fff5bd' : 'none'}
+            stroke={
+              props.game?.phase !== 'finished' && (props.active ?? props.game?.turn) === c
+                ? '#fff5bd'
+                : 'none'
+            }
             strokeWidth=".14"
           />
           <rect
@@ -299,7 +306,15 @@ function Flat(props: BoardProps) {
           {star && <use href={'#' + id + 'star'} fill={c < 0 ? fill('metal') : '#fff5d7'} />}
         </g>
       ))}
-      <g transform="translate(7 7)">
+      {seats.map((c) => (
+        <g key={c} transform={'translate(7 7) rotate(' + (rot + c) * 90 + ')'}>
+          <path d="M-1.47 -1.43L-.03 0 -1.47 1.43Z" fill={hues[c]} />
+          <path d="M-1.47 -1.43L-.03 0 -1.47 1.43Z" fill={fill('tray')} />
+          <path d="M-1.44 -1.44L0 0" stroke={fill('metal')} strokeWidth=".04" />
+          <path d="M-1.47 -1.43L-.03 0 -1.47 1.43Z" fill="#0b092f" opacity={occupied ? 0.61 : 0.15} />
+        </g>
+      ))}
+      <g transform={'translate(7 7) scale(' + (occupied ? 0.31 : 1) + ')'}>
         <circle r="1.07" fill="#1b1c45" stroke={fill('metal')} strokeWidth=".095" />
         <circle r=".9" stroke={fill('metal')} strokeWidth=".025" fill="none" />
         <ellipse
@@ -312,9 +327,12 @@ function Flat(props: BoardProps) {
         />
         <use href={'#' + id + 'star'} fill={fill('metal')} transform="scale(1.96)" />
       </g>
-      {pieces.map(({ x, y, size, enabled, c, t, numbered }) => (
+      {pieces.map(({ x, y, size, enabled, c, t, numbered, n }) => (
         <g
           key={c + '-' + t}
+          data-piece={c + '-' + t}
+          data-home={n === 56 || undefined}
+          className={enabled && props.select === t && !props.reduce ? 'previewLift' : undefined}
           onClick={() => enabled && props.pick?.(t)}
           ref={(node) => {
             const key = c * 4 + t
@@ -335,7 +353,7 @@ function Flat(props: BoardProps) {
               r=".43"
               fill={hues[c]}
               stroke={enabled ? (props.select === t ? '#ffaf17' : '#ffef64') : fill('metal')}
-              strokeWidth={enabled ? 0.17 : 0.055}
+              strokeWidth={enabled ? 0.17 : n === 56 ? 0.078 : 0.055}
             />
             <circle r=".41" fill={fill('tray')} />
             <circle cy="-.068" r=".355" fill={hues[c]} stroke="#16092570" strokeWidth=".025" />
@@ -378,7 +396,7 @@ function Flat(props: BoardProps) {
         <circle
           key={i}
           transform={pos(p)}
-          r={i === path.length - 1 ? 0.48 : 0.15}
+          r={i === path.length - 1 ? targetSize : 0.15}
           stroke={i === path.length - 1 ? '#ffbc19' : '#5f3b18'}
           strokeWidth={i === path.length - 1 ? '.095' : '.06'}
           fill={i === path.length - 1 ? 'transparent' : '#ffda49'}
@@ -398,7 +416,7 @@ export function available() {
   return support
 }
 const Scene = lazy(() => import('./scene.tsx'))
-class Guard extends Component<{ children: ReactNode; backup: ReactNode }> {
+export class Guard extends Component<{ children: ReactNode; backup: ReactNode }> {
   state = { bad: false }
   static getDerivedStateFromError() {
     return { bad: true }

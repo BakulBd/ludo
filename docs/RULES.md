@@ -34,7 +34,9 @@ When everyone goes offline the game suspends, including a pending die. The defau
 
 ## Movement and controls
 
-Dice settle after 880 ms. A legal roll allows a move after 960 ms. A blocked roll or third-six penalty allows the next roll after 1,490 ms. The authoritative deadline starts after that wait. The optional automatic move waits 680 ms once a sole distinct choice is ready. A normal step takes 164 ms and a yard release takes 440 ms. The final step of a capture takes 245 ms. The victim flies for 1,040 ms, bounces for 228 ms and settles for 128 ms.
+Dice settle after 940 ms. A legal roll allows a move after 1,020 ms. A blocked roll or third-six penalty allows the next roll after 1,550 ms. The authoritative deadline starts after that wait. The optional automatic move waits 680 ms once a sole distinct choice is ready. A normal step takes 210 ms and a yard release takes 560 ms. The final step of a capture takes 305 ms. The victim flies for 1,040 ms, bounces for 228 ms and settles for 128 ms.
+
+If a network delay delivers a roll and a move together, the board shows the roll first and then the move. It buffers at most two actions. Reconnecting, returning to the tab or starting a new match clears the buffer. The game server keeps the decision deadline throughout.
 
 The board highlights every legal token. When there are multiple choices, match the number on a piece to its shortcut below the board. Stacked pieces on the same route share a single shortcut. Use + to bring out a piece. Tap a particular token on the board if several share that position. Turning off auto-move keeps the alternative button available for a forced move.
 

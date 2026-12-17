@@ -1,48 +1,109 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" prefix="og: https://ogp.me/ns#">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Orbit Ludo – Play 3D Ludo Online with Friends</title>
+    <title>Free 3D Ludo Online with Friends | No Signup, No Ads | Orbit Ludo</title>
     <meta
       name="description"
-      content="Play private 3D Ludo with friends. Play 2–4 players or 2v2 online with chat or offline on one phone. No login or install."
+      content="Play free 3D Ludo online with 2–4 friends in a private room. Try 2v2 teams, challenge the computer or play offline on one phone. No signup, ads or downloads."
     />
+    <meta
+      name="keywords"
+      content="Orbit Ludo, free online Ludo, play Ludo with friends, no signup game, no ads Ludo, ad-free games, 3D Ludo, private Ludo room, multiplayer Ludo, 2v2 Ludo, offline Ludo, Ludo vs computer, লুডু খেলা, অনলাইন লুডু"
+    />
+    <meta name="robots" content="max-image-preview:large" />
     <link rel="canonical" href="https://ludo.cloudclone.io/" />
-    <link rel="icon" href="/orbit.svg" />
+    <link rel="icon" type="image/svg+xml" href="/orbit.svg" />
     <meta name="theme-color" content="#0b0b27" />
-    <meta property="og:title" content="Orbit Ludo · Your friends, your table" />
+    <meta property="og:site_name" content="Orbit Ludo" />
+    <meta property="og:title" content="Play Free 3D Ludo with Friends | Orbit Ludo" />
     <meta
       property="og:description"
-      content="A private 3D game night for 2–4 friends. Pick a nickname, join a room and tap the die. বন্ধুদের সঙ্গে লুডু খেলুন।"
+      content="Start a private game for 2–4 players or team up for 2v2. Play in your browser with no signup and no ads."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="bn_BD" />
     <meta property="og:url" content="https://ludo.cloudclone.io/" />
     <meta property="og:image" content="https://ludo.cloudclone.io/preview.jpg" />
+    <meta property="og:image:secure_url" content="https://ludo.cloudclone.io/preview.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Orbit Ludo and its moonlit 3D board" />
+    <meta
+      property="og:image:alt"
+      content="Orbit Ludo’s four-color 3D board and die against a starry sky. Free to play with no signup or ads."
+    />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Orbit Ludo | Free 3D Ludo with Friends" />
+    <meta
+      name="twitter:description"
+      content="Play in a private room with 2–4 friends, on teams or against the computer. No signup. No ads."
+    />
     <meta name="twitter:image" content="https://ludo.cloudclone.io/preview.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="Orbit Ludo’s four-color 3D board and die against a starry sky. Free to play with no signup or ads."
+    />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "VideoGame",
-        "name": "Orbit Ludo",
-        "url": "https://ludo.cloudclone.io/",
-        "description": "Play private 3D Ludo with friends in your browser.",
-        "inLanguage": ["en", "bn"],
-        "gamePlatform": "Web browser",
-        "genre": "Board game",
-        "playMode": "MultiPlayer",
-        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 4 },
-        "image": "https://ludo.cloudclone.io/preview.jpg"
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://ludo.cloudclone.io/#website",
+            "name": "Orbit Ludo",
+            "url": "https://ludo.cloudclone.io/",
+            "inLanguage": ["en", "bn"]
+          },
+          {
+            "@type": "VideoGame",
+            "@id": "https://ludo.cloudclone.io/#game",
+            "name": "Orbit Ludo",
+            "url": "https://ludo.cloudclone.io/",
+            "isPartOf": { "@id": "https://ludo.cloudclone.io/#website" },
+            "description": "Free 3D Ludo in English and Bengali. Play online in private rooms, offline on one device or against the computer. No signup or ads.",
+            "inLanguage": ["en", "bn"],
+            "gamePlatform": "Web browser",
+            "applicationCategory": "GameApplication",
+            "operatingSystem": "Any",
+            "genre": "Board game",
+            "playMode": [
+              "https://schema.org/SinglePlayer",
+              "https://schema.org/MultiPlayer",
+              "https://schema.org/CoOp"
+            ],
+            "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 4 },
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "image": "https://ludo.cloudclone.io/preview.jpg"
+          }
+        ]
       }
     </script>
   </head>
   <body style="margin: 0; background: #090923">
     <div id="root">
-      <noscript>Enable JavaScript to play Orbit Ludo with friends. খেলতে জাভাস্ক্রিপ্ট চালু করুন।</noscript>
+      <noscript>
+        <main
+          style="
+            max-width: 38rem;
+            margin: 12vh auto;
+            padding: 1rem;
+            color: white;
+            font: 1.15rem/1.6 system-ui;
+          "
+        >
+          <h1>Orbit Ludo</h1>
+          <p>
+            Play free 3D Ludo with friends. Choose a nickname to create or join a private room for 2–4
+            players, play 2v2 or take turns on one phone.
+          </p>
+          <p>Enable JavaScript to play. No signup, downloads or ads.</p>
+          <p lang="bn">বন্ধুদের সঙ্গে বিনা মূল্যে লুডু খেলতে জাভাস্ক্রিপ্ট চালু করুন। নিবন্ধন লাগে না, বিজ্ঞাপনও নেই।</p>
+        </main>
+      </noscript>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

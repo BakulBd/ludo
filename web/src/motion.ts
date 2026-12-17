@@ -1,5 +1,11 @@
-import { point, yard, type Action } from '../../shared/game.ts'
+import { point, rotate, yard, type Action } from '../../shared/game.ts'
 import { moveMs, flightMs, kickMs, kickStyle, reboundMs, stepMs, travelMs } from '../../shared/timing.ts'
+// The central 3×3 square has four triangular bays. A token owns its socket
+// for the whole game, regardless of finish order, camera or reconnects.
+export const homeScale = 0.54
+export function homeSlot(color: number, token: number) {
+  return rotate([token === 3 ? 6.38 : 5.82, 7 + [0, -0.63, 0.63, 0][token]], color)
+}
 const pi = Math.PI
 export const clamp = (n: number) => Math.min(1, Math.max(0, n))
 const smooth = (u: number) => u * u * (3 - 2 * u)
@@ -82,7 +88,6 @@ export function pose(p: Piece, m: Movement | undefined, time: number) {
     tilt = 0,
     axis = 0,
     squash = 0
-  if (m && m.to === 56 && p.c === m.c && p.t === m.t && time >= m.end) size = 0
   if (m && time < m.end) {
     const age = time - m.hit
     const i = m.victims.findIndex(([c, t]) => c === p.c && t === p.t)
@@ -114,17 +119,27 @@ export function pose(p: Piece, m: Movement | undefined, time: number) {
         const a = point(p.c, m.from + step, p.t),
           b = point(p.c, m.from + step + 1, p.t)
         const landing = m.from + step + 1 === m.to
-        const progress = m.from < 0 ? smooth(u) : u
+        // Ease through each cell centre, with a short compression at footfall.
+        // The clock still hits every corner and audio cue at an exact step boundary.
+        const progress = m.from < 0 ? smooth(u) : 0.4 * u + 0.6 * smooth(u)
         x = a[0] + ((landing ? p.x : b[0]) - a[0]) * progress
         y = a[1] + ((landing ? p.y : b[1]) - a[1]) * progress
-        z = arc(u) * (m.from < 0 ? 1.52 : 0.47)
+        const diagonal = a[0] !== b[0] && a[1] !== b[1]
+        z = arc(u) * (m.from < 0 ? 1.62 : diagonal ? 0.77 : 0.58)
+        if (step > 0) squash = 0.083 * Math.sin(pi * clamp(u / 0.26))
         const launchScale = m.from < 0 ? 1.35 : 1
         size = landing ? launchScale + (size - launchScale) * smooth(u) : launchScale
-        tilt = (m.from < 0 ? 0.13 : 0.072) * Math.sin(2 * pi * u)
+        tilt = (m.from < 0 ? 0.17 : 0.106) * Math.sin(2 * pi * u)
         axis = Math.atan2(b[0] - a[0], b[1] - a[1])
       } else {
         squash = 0.095 * Math.sin(pi * clamp(age / 130))
-        if (m.to === 56) size *= 1 - smooth(clamp(age / 245))
+        if (m.to === 56) {
+          // Settle into the gold rim, then give the newly arrived pawn one soft bounce.
+          const u = clamp(age / 315)
+          z = 0.22 * arc(u)
+          size *= 1 + 0.15 * Math.sin(pi * u)
+          squash = 0.12 * Math.sin(pi * clamp((age - 315) / 95))
+        }
       }
       if (p.prior && m.from >= 0 && time < stepMs) {
         const w = 1 - smooth(time / stepMs)

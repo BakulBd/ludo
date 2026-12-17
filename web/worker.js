@@ -19,7 +19,22 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(version)
-      return (await cache.match(url.pathname)) || fetch(req)
+      // Prefer the latest release on a fresh visit. Keep an in-progress match
+      // running, and let offline players open the installed version immediately.
+      const saved = await cache.match(url.pathname)
+      if (url.pathname === '/' && saved) {
+        if (self.navigator.onLine === false) return saved
+        try {
+          const fresh = await Promise.race([
+            fetch(req),
+            new Promise((resolve) => setTimeout(() => resolve(saved), 2200)),
+          ])
+          return fresh.ok ? fresh : saved
+        } catch {
+          return saved
+        }
+      }
+      return saved || fetch(req)
     })(),
   )
 })

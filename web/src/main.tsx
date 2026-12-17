@@ -1,3 +1,4 @@
+import { Playback } from './playback.ts'
 import { chance } from '../../shared/odds.ts'
 import { lazy as ReactLazy, useEffect, useState, useRef, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -6,6 +7,7 @@ import {
   Sparkles,
   Star,
   Gamepad2,
+  Grid3X3,
   Smartphone,
   Maximize,
   Minimize,
@@ -246,6 +248,7 @@ function App() {
     [awake, setAwake] = useState(0)
   const current = useRef<View | undefined>(r),
     offset = useRef(0),
+    serverOffset = useRef(0),
     lock = useRef(false),
     timeout = useRef(0),
     bubbles = useRef(new Map<number, number>()),
@@ -329,9 +332,14 @@ function App() {
     host = r?.players[me]?.host,
     team = r?.mode === 'teams',
     last = g?.last
+  const [playback] = useState(() => new Playback(presentRoom))
+  useEffect(() => () => playback.reset(), [playback])
   const now = tick + offset.current,
-    ready = !!g && now >= g.ready,
+    ready = !!g && now >= g.ready && !playback.pending,
     done = g?.phase === 'finished' && (ready || opt.reduce)
+  const [reviewId, setReviewId] = useState('')
+  const reviewing = done && reviewId === g?.id
+  const resultsButton = useRef<HTMLButtonElement>(null)
   // On a shared device: who holds it, and whether a computer seat is about to act.
   const people = local && r ? humans(r) : [],
     solo = people.length === 1,
@@ -371,12 +379,13 @@ function App() {
         setModal('')
         setManual('')
       } else if (tray) setTray(false)
+      else if (reviewing) setReviewId('')
       else if (done && local) home()
       else setModal(local ? 'pause' : 'leave')
     }
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)
-  }, [r?.code, tray, manual, done])
+  }, [r?.code, tray, manual, done, reviewing])
   function useLocalGame(state: View, persist = true) {
     if (state.game?.id !== current.current?.game?.id) resetReactions()
     if (persist) {
@@ -388,7 +397,8 @@ function App() {
     }
     setSaved(state)
     current.current = state
-    offset.current = 0
+    playback.reset()
+    serverOffset.current = offset.current = 0
     setRoom(state)
     setTick(Date.now())
     setTray(false)
@@ -397,6 +407,7 @@ function App() {
     roomAddress('/#play')
   }
   function home() {
+    playback.reset()
     stopPulse()
     silence()
     mark(0)
@@ -417,8 +428,11 @@ function App() {
     if (returnToHome) history.back()
     window.dispatchEvent(new Event('orbit-home'))
   }
-  function receive({ state, time }: Reply) {
-    if (!state) return
+  function receive({ state, time }: Reply, sync = false) {
+    if (!state || (current.current?.code === state.code && current.current.v > state.v)) return
+    playback.receive(state, time, sync || document.hidden || pref.current.reduce)
+  }
+  function presentRoom(state: View, motionClock: number, serverClock: number) {
     const old = current.current
     if (old?.code === state.code && old.v > state.v) return
     if (state.game && !old?.game && opened.current === 'profile') setModal('')
@@ -447,7 +461,8 @@ function App() {
       resetReactions()
       select(undefined)
     }
-    offset.current = time - Date.now()
+    offset.current = motionClock
+    serverOffset.current = serverClock
     current.current = state
     setRoom(state)
     setTick(Date.now())
@@ -492,7 +507,7 @@ function App() {
     lock.current = false
     setBusy(false)
     if (current.current?.code !== r?.code) return
-    if (res.state) receive(res)
+    if (res.state) receive(res, cmd === 'sync')
     if (res.error) {
       if (cmd === 'sync' && (res.error === 'expired' || res.error === 'seat')) {
         setModal('')
@@ -575,7 +590,7 @@ function App() {
         const res = await send({ cmd: 'sync', code: c })
         if (!socket.connected) return
         if (current.current?.code === c) {
-          if (res.state) receive(res)
+          if (res.state) receive(res, true)
           else if (res.error === 'seat' || res.error === 'expired') {
             home()
             toast(res.error)
@@ -599,6 +614,7 @@ function App() {
         if (e.message === 'session') recover()
       })
       .on('disconnect', (reason) => {
+        playback.reset()
         setOnline(false)
         if (reason === 'io server disconnect') recover()
       })
@@ -621,7 +637,7 @@ function App() {
       })
       .on('reaction', ({ code, i, emoji, at }) => {
         if (current.current?.code !== code || document.hidden) return
-        react(i, emoji, Math.min(200, Math.max(0, at - Date.now() - offset.current)))
+        react(i, emoji, Math.min(200, Math.max(0, at - Date.now() - serverOffset.current)))
       })
     const restore = () => {
       const next = loadLocal()
@@ -637,7 +653,8 @@ function App() {
       if (e.key === localKey) restore()
     })
     const wake = () => {
-      if (!document.hidden) {
+      if (document.hidden) playback.reset()
+      else {
         restore()
         setTick(Date.now())
         setAwake(Date.now())
@@ -862,7 +879,8 @@ function App() {
       className="icon goHome"
       onClick={() => {
         setTray(false)
-        setModal(local ? 'pause' : 'leave')
+        if (local && done) home()
+        else setModal(local ? 'pause' : 'leave')
       }}
     >
       <House size={21} />
@@ -974,8 +992,19 @@ function App() {
       : []
   const winnerTitle = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    if (done) winnerTitle.current?.focus({ preventScroll: true })
-  }, [done])
+    if (!done) return
+    setTray(false)
+    if (!reviewing) {
+      winnerTitle.current?.focus({ preventScroll: true })
+      return
+    }
+    resultsButton.current?.focus({ preventScroll: true })
+    const back = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !opened.current) setReviewId('')
+    }
+    window.addEventListener('keydown', back)
+    return () => window.removeEventListener('keydown', back)
+  }, [done, reviewing])
   const leaderboard = (result = false, edge?: 'north' | 'south') =>
     r &&
     g && (
@@ -1008,7 +1037,7 @@ function App() {
                 'score c' +
                 i +
                 (active ? ' active' : '') +
-                (result && g.winner !== null && ally(g, i, g.winner) ? ' victor' : '')
+                ((result || reviewing) && g.winner !== null && ally(g, i, g.winner) ? ' victor' : '')
               }
               key={i}
               data-corner={corner(i)}
@@ -1026,7 +1055,7 @@ function App() {
               <div className="identity">
                 <div className="seatName">
                   <b>
-                    {result && g.winner !== null && ally(g, i, g.winner) && (
+                    {(result || reviewing) && g.winner !== null && ally(g, i, g.winner) && (
                       <Crown size={15} aria-hidden="true" />
                     )}
                     {g.ranks.includes(i) ? '#' + (g.ranks.indexOf(i) + 1) + ' ' : ''}
@@ -1071,7 +1100,10 @@ function App() {
   const seconds = g
     ? Math.max(
         0,
-        Math.min(r?.paused ? 60 : g.rules.seconds, Math.ceil(((r?.paused || g.deadline) - now) / 1000)),
+        Math.min(
+          r?.paused ? 60 : g.rules.seconds,
+          Math.ceil(((r?.paused || g.deadline) - (tick + serverOffset.current)) / 1000),
+        ),
       )
     : 0
   // A clock tick for each of the last five seconds of this player's online decision.
@@ -1178,7 +1210,7 @@ function App() {
     <>
       <Sky />
       <div
-        inert={!!done}
+        inert={!!done && !reviewing}
         className={
           (full.focus ? 'focusMode ' : '') +
           (opt.reduce ? 'reduce ' : '') +
@@ -1240,7 +1272,9 @@ function App() {
                       />
                     </svg>
                   </div>
-                  <p className="tag">{l('A private game with friends', 'বন্ধুদের সঙ্গে নিজের রুমে খেলুন')}</p>
+                  <p className="tag">
+                    {l('Free Ludo · No signup · No ads', 'ফ্রি লুডু · নিবন্ধন ও বিজ্ঞাপন ছাড়াই')}
+                  </p>
                 </>
               ) : (
                 <>
@@ -1587,121 +1621,139 @@ function App() {
                   ))}
                 </div>
               )}
-              <div className={'turn c' + displayed + (mine && !animating ? ' mine' : '')} aria-live="polite">
-                {!local && <i style={{ width: (seconds / (r.paused ? 5 : g.rules.seconds)) * 100 + '%' }} />}
-                <b className="turnColor">
-                  {marks[displayed]} {color(displayed)}
-                </b>
-                <span>{title}</span>
-                {g.controls && (
-                  <button
-                    className="customBadge"
-                    onClick={() => {
-                      setNotice('')
-                      setModal('odds')
-                    }}
-                  >
-                    {l('Custom', 'কাস্টম')}
-                  </button>
-                )}
-                {fixed && last && !rolling && last.by === displayed ? (
-                  <strong className="turnDie">
-                    {String.fromCodePoint(0x2680 + last.die - 1)} {last.die}
-                  </strong>
-                ) : local ? (
-                  <Smartphone size={18} />
-                ) : (
-                  <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>
-                )}
-              </div>
-              {!fixed && moveHint}
-              <div className="actions">
-                {g && r && (
-                  <Fx
-                    game={g}
-                    name={name}
-                    you={you}
-                    bn={opt.bn}
-                    reduce={opt.reduce}
-                    offset={offset.current}
-                  />
-                )}
-
-                <div className="choices">
-                  {ready &&
-                    !(forced && opt.auto && !chosen) &&
-                    [...optionsByPosition].map(([position, t]) => {
-                      const label =
-                        position < 0
-                          ? l('Bring out', 'গুটি বের করুন')
-                          : forced
-                            ? l('Move', 'চাল দিন') + ' ' + g.die
-                            : ''
-                      const compact = optionsByPosition.size > 2
-                      return (
-                        <button
-                          key={position}
-                          disabled={disabled}
-                          aria-label={
-                            color(moving(g)) + l(' piece ', ' গুটি ') + (t + 1) + (label ? ' · ' + label : '')
-                          }
-                          aria-pressed={opt.preview ? sel === t : undefined}
-                          className={
-                            'c' +
-                            moving(g) +
-                            (sel === t ? ' selected' : '') +
-                            (!compact && label ? ' descriptive' : '')
-                          }
-                          onClick={() => tap(t)}
-                        >
-                          <span>{position < 0 ? <Plus size={18} /> : marks[moving(g)]}</span>
-                          {label && !compact ? label : t + 1}
-                        </button>
-                      )
-                    })}
+              {done ? (
+                <div className={'turn finalTurn c' + g.winner}>
+                  <Trophy size={19} /> <span>{l('Final board', 'শেষ বোর্ড')}</span>
                 </div>
-                <div className={'controls c' + displayed}>
-                  {done
-                    ? null
-                    : local
-                      ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('options'))
-                      : chat}
-                  {!fixed && dieButton}
-                  {fixed && !(chosen && ready) && moveHint}
-                  {chosen && ready && (
+              ) : (
+                <div
+                  className={'turn c' + displayed + (mine && !animating ? ' mine' : '')}
+                  aria-live="polite"
+                >
+                  {!local && (
+                    <i style={{ width: (seconds / (r.paused ? 5 : g.rules.seconds)) * 100 + '%' }} />
+                  )}
+                  <b className="turnColor">
+                    {marks[displayed]} {color(displayed)}
+                  </b>
+                  <span>{title}</span>
+                  {g.controls && (
                     <button
-                      className="gold"
-                      aria-label={l('Move', 'চাল দিন')}
-                      disabled={disabled}
-                      onClick={confirm}
+                      className="customBadge"
+                      onClick={() => {
+                        setNotice('')
+                        setModal('odds')
+                      }}
                     >
-                      <Check />
-                      <span>{l('Move', 'চাল দিন')}</span>
+                      {l('Custom', 'কাস্টম')}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="icon reactToggle"
-                    aria-label={l('React', 'প্রতিক্রিয়া')}
-                    aria-expanded={tray}
-                    onClick={() => setTray(!tray)}
-                  >
-                    <SmilePlus />
+                  {fixed && last && !rolling && last.by === displayed ? (
+                    <strong className="turnDie">
+                      {String.fromCodePoint(0x2680 + last.die - 1)} {last.die}
+                    </strong>
+                  ) : local ? (
+                    <Smartphone size={18} />
+                  ) : (
+                    <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>
+                  )}
+                </div>
+              )}
+              {!fixed && !done && moveHint}
+              {done ? (
+                <div className="actions reviewActions">
+                  <button className="gold resultsButton" ref={resultsButton} onClick={() => setReviewId('')}>
+                    <Trophy size={18} /> {l('Results', 'ফলাফল')}
                   </button>
                 </div>
-                {tray && (
-                  <>
-                    <div className="trayBackdrop" onClick={() => setTray(false)} />
-                    <div className="reactions" role="group" aria-label={l('Reactions', 'প্রতিক্রিয়া')}>
-                      {reactions.map((emoji, i) => (
-                        <button key={i} disabled={cooling} onClick={() => sendReaction(i)}>
-                          {emoji}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
+              ) : (
+                <div className="actions">
+                  {g && r && (
+                    <Fx
+                      game={g}
+                      name={name}
+                      you={you}
+                      bn={opt.bn}
+                      reduce={opt.reduce}
+                      offset={offset.current}
+                    />
+                  )}
+
+                  <div className="choices">
+                    {ready &&
+                      !(forced && opt.auto && !chosen) &&
+                      [...optionsByPosition].map(([position, t]) => {
+                        const label =
+                          position < 0
+                            ? l('Bring out', 'গুটি বের করুন')
+                            : forced
+                              ? l('Move', 'চাল দিন') + ' ' + g.die
+                              : ''
+                        const compact = optionsByPosition.size > 2
+                        return (
+                          <button
+                            key={position}
+                            disabled={disabled}
+                            aria-label={
+                              color(moving(g)) +
+                              l(' piece ', ' গুটি ') +
+                              (t + 1) +
+                              (label ? ' · ' + label : '')
+                            }
+                            aria-pressed={opt.preview ? sel === t : undefined}
+                            className={
+                              'c' +
+                              moving(g) +
+                              (sel === t ? ' selected' : '') +
+                              (!compact && label ? ' descriptive' : '')
+                            }
+                            onClick={() => tap(t)}
+                          >
+                            <span>{position < 0 ? <Plus size={18} /> : marks[moving(g)]}</span>
+                            {label && !compact ? label : t + 1}
+                          </button>
+                        )
+                      })}
+                  </div>
+                  <div className={'controls c' + displayed}>
+                    {local ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('options')) : chat}
+                    {!fixed && dieButton}
+                    {fixed && !(chosen && ready) && moveHint}
+                    {chosen && ready && (
+                      <button
+                        className="gold"
+                        aria-label={l('Move', 'চাল দিন')}
+                        disabled={disabled}
+                        onClick={confirm}
+                      >
+                        <Check />
+                        <span>{l('Move', 'চাল দিন')}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon reactToggle"
+                      aria-label={l('React', 'প্রতিক্রিয়া')}
+                      aria-expanded={tray}
+                      onClick={() => setTray(!tray)}
+                    >
+                      <SmilePlus />
+                    </button>
+                  </div>
+                  {tray && (
+                    <>
+                      <div className="trayBackdrop" onClick={() => setTray(false)} />
+                      <div className="reactions" role="group" aria-label={l('Reactions', 'প্রতিক্রিয়া')}>
+                        {reactions.map((emoji, i) => (
+                          <button key={i} disabled={cooling} onClick={() => sendReaction(i)}>
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </main>
         )}
@@ -1714,7 +1766,7 @@ function App() {
           </footer>
         )}
       </div>
-      {done && g && r && (
+      {done && !reviewing && g && r && (
         <div className="scrim">
           <section className="panel result" role="dialog" aria-labelledby="winner" aria-modal="true">
             <div className="cup" aria-hidden="true">
@@ -1755,6 +1807,10 @@ function App() {
             </button>
             <div className="resultActions">
               {!local && chat}
+              <button className="back viewBoard" onClick={() => setReviewId(g.id)}>
+                <Grid3X3 size={17} />
+                {l('View board', 'বোর্ড দেখুন')}
+              </button>
               <button className="back" onClick={() => (local ? home() : setModal('leave'))}>
                 {local ? l('Home', 'প্রথম পাতা') : l('Leave room', 'রুম ছাড়ুন')}
               </button>

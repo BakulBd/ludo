@@ -94,8 +94,8 @@ try {
       assert(die.width <= box.width && die.width >= 34)
       const token = c
       const [px, py] = yard(c, token)
-      const sx = board.x + board.width * (0.5 + (px - 7) / (three ? 16.4 : 16))
-      const sy = board.y + board.height * (0.5 + (three ? ((py - 7) * 0.966 - 0.26) / 16.4 : (py - 7) / 16))
+      const sx = board.x + board.width * (0.5 + (px - 7) / (three ? 16.2 : 16))
+      const sy = board.y + board.height * (0.5 + (three ? ((py - 7) * 0.966 - 0.26) / 16.2 : (py - 7) / 16))
       assert(
         !(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.rollPad'), [sx, sy])),
       )

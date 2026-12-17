@@ -2,7 +2,7 @@ import { tumbleMs } from '../../shared/timing.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react'
 import { tumble } from './tumble.ts'
 import { skins, pips } from './skins.ts'
-import { available } from './board.tsx'
+import { available, Guard } from './board.tsx'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
 import { die, faceUp, light, dispose } from './models.ts'
@@ -43,14 +43,22 @@ function Tumble({
     invalidate()
   }, [at, face, reduce, skin])
   useFrame(() => {
-    const u = reduce || document.hidden ? 1 : THREEClamp((Date.now() + offset - at) / tumbleMs)
+    const u = !at || reduce || document.hidden ? 1 : THREEClamp((Date.now() + offset - at) / tumbleMs)
     const { spin: v, lean, lift, scale } = tumble(u)
+    // Mirrored throws use the same spin on every screen without influencing the result.
+    const direction = at % 2 ? -1 : 1
     const turn = v * 2 * Math.PI
     cube.quaternion
       .slerpQuaternions(start.current, target, v)
-      .multiply(spin.setFromEuler(euler.set(turn + lean, turn, 0.46 * Math.sin(turn) + 0.4 * lean)))
-    cube.position.set(-0.23 * lift, 0.12 * lift, 0.7 * lift)
+      .multiply(
+        spin.setFromEuler(
+          euler.set(turn + lean, direction * turn, direction * (0.46 * Math.sin(turn) + 0.4 * lean)),
+        ),
+      )
+    cube.position.set(-direction * 0.23 * lift, 0.12 * lift, 0.7 * lift)
     cube.scale.setScalar(scale)
+    // A soft contact shadow recedes during the hop. Only the tiny die canvas repaints.
+    gl.domElement.style.filter = `drop-shadow(1px ${3 + 10 * lift}px ${2 + 8 * lift}px rgb(6 2 28 / ${0.54 - 1.1 * lift}))`
     if (!gl.domElement.dataset.painted) {
       gl.domElement.dataset.painted = 'yes'
       requestAnimationFrame(show)
@@ -87,7 +95,7 @@ function Pips({ skin, face, at, offset, reduce }: Props) {
       style={{
         width: '68%',
         height: '68%',
-        transform: `translateY(${-35 * lift}%) rotate(${8 + 360 * spin + 28 * lean}deg) scale(${scale})`,
+        transform: `translateY(${-35 * lift}%) rotate(${8 + (at % 2 ? -1 : 1) * (360 * spin + 28 * lean)}deg) scale(${scale})`,
       }}
     >
       <defs>
@@ -128,9 +136,17 @@ export default function Dice(props: Props) {
   return (
     <>
       {!shown && <Pips {...props} />}
-      <Canvas flat orthographic frameloop="demand" gl={{ antialias: true }} dpr={2}>
-        <Tumble {...props} lost={() => set(true)} show={() => show(true)} />
-      </Canvas>
+      <Guard backup={shown ? <Pips {...props} /> : null}>
+        <Canvas
+          flat
+          orthographic
+          frameloop="demand"
+          gl={{ antialias: true }}
+          dpr={Math.max(2, Math.min(3, devicePixelRatio))}
+        >
+          <Tumble {...props} lost={() => set(true)} show={() => show(true)} />
+        </Canvas>
+      </Guard>
     </>
   )
 }

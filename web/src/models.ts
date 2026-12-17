@@ -254,6 +254,30 @@ function enamel(low: boolean) {
   t.offset.set(0.5, 0.5)
   return t
 }
+// Finishing bays share one texture. The centre star and inset edge cast a
+// soft shadow across the enamel even when real-time shadows are disabled.
+function bayGlaze() {
+  const map = texture((ctx) => {
+    const light = ctx.createRadialGradient(128, 64, 8, 128, 64, 79)
+    light.addColorStop(0, '#8987a5')
+    light.addColorStop(0.55, '#ffffff')
+    light.addColorStop(0.86, '#e4e3f0')
+    light.addColorStop(1, '#b5b1cd')
+    ctx.fillStyle = light
+    ctx.fillRect(0, 0, 128, 128)
+    ctx.beginPath()
+    ctx.moveTo(68, 10)
+    ctx.lineTo(121, 64)
+    ctx.lineTo(68, 118)
+    ctx.closePath()
+    ctx.strokeStyle = '#ffffff8a'
+    ctx.lineWidth = 1.1
+    ctx.stroke()
+  }, 256)
+  map.repeat.set(1 / 3, 1 / 3)
+  map.offset.set(1, 0.5)
+  return map
+}
 // Ten cut faces share a raised point. Flat normals keep the two halves
 // of each ray distinct under the key light, even in top view.
 function cutStar(r: number) {
@@ -313,6 +337,9 @@ export function table(low: boolean) {
   const insetAO = well(),
     finish = enamel(low)
   const pane = new T.PlaneGeometry(1, 1)
+  const glaze = bayGlaze()
+  const bays: T.MeshPhysicalMaterial[] = []
+  const seam = new T.BoxGeometry(2.03, 0.035, 0.015)
   for (const c of seats) {
     const [u, v] = rotate([2.5, 2.5], c),
       x = u - 7,
@@ -333,6 +360,11 @@ export function table(low: boolean) {
       mesh(root, pane, insetAO, i - 7, 7 - j, 0.23).scale.set(1.96, 1.96, 1)
     }
     mesh(root, pane, label(c), x, y, 0.24).scale.set(0.83, 0.83, 1)
+    const bay = trays[c].clone()
+    bay.map = glaze
+    bays.push(bay)
+    const [u0, v0] = rotate([6.28, 6.28], c)
+    mesh(root, seam, brass, u0 - 7, 7 - v0, 0.227).rotation.z = -pi * (0.25 + c / 2)
     const tri = new T.Shape()
     tri.moveTo(-1.45, -1.44)
     tri.lineTo(0, 0)
@@ -341,7 +373,7 @@ export function table(low: boolean) {
     mesh(
       root,
       new T.ExtrudeGeometry(tri, { depth: 0.12, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 2 }),
-      trays[c],
+      bay,
       0,
       0,
       0.07,
@@ -372,14 +404,16 @@ export function table(low: boolean) {
   })
   track.forEach((m) => m.dispose())
   root.add(group)
+  const medal = new T.Group()
+  root.add(medal)
   const disk = new T.CylinderGeometry(1.1, 1.1, 0.21, 64).rotateX(pi / 2)
-  mesh(root, disk, brass, 0, 0, 0.26)
-  mesh(root, disk, navy, 0, 0, 0.31).scale.setScalar(0.937)
-  mesh(root, new T.TorusGeometry(0.884, 0.021, 8, 64), brass, 0, 0, 0.43)
-  mesh(root, new T.TorusGeometry(0.94, 0.03, 8, 64), brass, 0, 0, 0.51).scale.y = 0.36
-  root.children.at(-1)!.rotation.z = 0.43
-  mesh(root, star(0.665, 0.07), brass, 0, 0, 0.465)
-  mesh(root, cutStar(0.66), material('#ffbd38', 0.29, 0.3), 0, 0, 0.543)
+  mesh(medal, disk, brass, 0, 0, 0.26)
+  mesh(medal, disk, navy, 0, 0, 0.31).scale.setScalar(0.937)
+  mesh(medal, new T.TorusGeometry(0.884, 0.021, 8, 64), brass, 0, 0, 0.43)
+  mesh(medal, new T.TorusGeometry(0.94, 0.03, 8, 64), brass, 0, 0, 0.51).scale.y = 0.36
+  medal.children.at(-1)!.rotation.z = 0.43
+  mesh(medal, star(0.665, 0.07), brass, 0, 0, 0.465)
+  mesh(medal, cutStar(0.66), material('#ffbd38', 0.29, 0.3), 0, 0, 0.543)
   const adjusted = new Set<T.Material>()
   root.traverse((m) => {
     if (m instanceof T.Mesh && m.material.isMeshStandardMaterial && !adjusted.has(m.material)) {
@@ -389,7 +423,16 @@ export function table(low: boolean) {
     }
   })
   batchTable(root)
-  return root
+  const colors = bays.map((b) => b.color.clone())
+  return {
+    root,
+    setOccupied(occupied: boolean) {
+      const k = occupied ? 0.31 : 1
+      medal.scale.setScalar(k)
+      medal.position.z = (1 - k) * 0.2
+      bays.forEach((bay, i) => bay.color.copy(colors[i]).multiplyScalar(occupied ? 0.23 : 1))
+    },
+  }
 }
 // An enamel stamp hidden under the base. It appears only during a tumble.
 export function stamp() {
@@ -470,7 +513,7 @@ export function pawn(c: number, low: boolean) {
   mesh(root, new T.TorusGeometry(0.384, 0.037, 8, 32), band, 0, 0, 0.155)
   mesh(root, new T.TorusGeometry(0.196, 0.038, 8, 32), band, 0, 0, 0.643)
   mesh(root, new T.SphereGeometry(0.324, low ? 20 : 40, low ? 14 : 26), paint, 0, 0, 0.946)
-  const mark = mesh(root, new T.PlaneGeometry(0.32, 0.32), label(c), 0, -0.113, 1.257)
+  const mark = mesh(root, new T.PlaneGeometry(0.365, 0.365), label(c), 0, -0.113, 1.257)
   mark.name = 'cap'
   mark.rotation.x = 0.35
   return root
@@ -494,6 +537,17 @@ export function die(skin = 0) {
       edge.addColorStop(1, '#21073155')
       c.fillStyle = edge
       c.fillRect(0, 0, 128, 128)
+      // A narrow reflection follows the rounded shoulder, clear of all nine pip positions.
+      const bevel = c.createLinearGradient(10, 0, 102, 128)
+      bevel.addColorStop(0, '#fffefa91')
+      bevel.addColorStop(0.41, '#ffffff12')
+      bevel.addColorStop(0.88, '#fff5d33d')
+      bevel.addColorStop(1, '#fff5cf08')
+      c.beginPath()
+      c.roundRect(10, 10, 108, 108, 13)
+      c.lineWidth = 1.8
+      c.strokeStyle = bevel
+      c.stroke()
       for (const [x, y] of marks) {
         c.beginPath()
         c.arc(x, y, 11.2, 0, 2 * pi)

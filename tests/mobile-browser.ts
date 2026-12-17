@@ -49,6 +49,11 @@ const dims = [
   [1280, 720],
   [1440, 900],
   [1920, 1080],
+  [1024, 1366],
+  [820, 790],
+  [768, 768],
+  [960, 660],
+  [1536, 2048],
 ]
 async function open() {
   const p = await browser.newPage({
@@ -103,6 +108,8 @@ async function inspect(p: Page, label: string) {
           // Two columns share the width on square screens.
           if (board.width < (w >= h ? Math.min(h * 0.68, w * 0.51) : Math.min(w * 0.68, h * 0.48)))
             result.push('board ' + Math.round(board.width))
+          if (w >= 1280 && w / h >= 1.55 && board.width < h * 0.96) result.push('unused desktop space')
+          if (w < h && h >= w * 1.95 && board.width < w * 0.95) result.push('unused phone space')
           if (Math.abs(board.width - board.height) > 1) result.push('aspect')
           for (const el of document.querySelectorAll(
             '.score, .turn, .rollPad, .controls, .choices, header, header button',
@@ -136,7 +143,7 @@ async function inspect(p: Page, label: string) {
       { w, h },
     )
     if (issues.length) errors.push(label + ' ' + w + 'x' + h + ' ' + issues.join(','))
-    if ([320, 390, 568, 844, 540, 915, 280].includes(w)) await shot(p, label + w + 'x' + h)
+    if ([320, 390, 568, 844, 540, 915, 280, 960, 1024, 1440].includes(w)) await shot(p, label + w + 'x' + h)
   }
 }
 try {
@@ -185,6 +192,18 @@ try {
   await p.locator('.controls .gold').tap()
   await p.locator('.choices button').first().waitFor({ state: 'hidden' })
   await p.close()
+  // One human uses the same side controls as an online player, unlike a shared table.
+  const single = await open()
+  for (const [i, player] of state.players.entries()) if (player && i !== 3) player.bot = 1
+  await single.addInitScript(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), {
+    key: localKey,
+    state,
+  })
+  await single.goto(url + '/#play')
+  await single.locator('.choices button').nth(1).tap()
+  await single.locator('.controls .gold').waitFor()
+  await inspect(single, 'single')
+  await single.close()
   const a = await open()
   await a.goto(url)
   await a.getByRole('button', { name: 'Create Room' }).waitFor()

@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 export default defineConfig({
   server: {
     proxy: { '/api': 'http://localhost:3000', '/socket.io': { target: 'http://localhost:3000', ws: true } },
@@ -11,6 +13,23 @@ export default defineConfig({
       name: 'orbit-offline',
       apply: 'build',
       enforce: 'post',
+      // Encode the final bytes on the build host. Only canonical paths belong in
+      // the offline shell, so each browser caches just its negotiated version.
+      writeBundle({ dir }, bundle) {
+        if (!dir) return
+        for (const name of Object.keys(bundle)) {
+          if (!/^assets\/[\w-]+\.(js|css)$/.test(name)) continue
+          const file = resolve(dir, name)
+          const bytes = readFileSync(file)
+          writeFileSync(file + '.gz', gzipSync(bytes, { level: 9 }))
+          writeFileSync(
+            file + '.br',
+            brotliCompressSync(bytes, {
+              params: { [constants.BROTLI_PARAM_QUALITY]: 9 },
+            }),
+          )
+        }
+      },
       generateBundle(_, bundle) {
         const paths = [
           '/',

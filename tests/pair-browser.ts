@@ -103,8 +103,8 @@ try {
     const box = (await board.boundingBox())!
     await p.screenshot({ path: 'docs/screenshots/' + (second ? 'pair-attack' : 'pair-approach') + '.png' })
     await p.touchscreen.tap(
-      box.x + box.width * (0.5 - 1 / 16.4),
-      box.y + box.height * (0.5 + (6 * 0.966 - 0.24) / 16.4),
+      box.x + box.width * (0.5 - 1 / 16.2),
+      box.y + box.height * (0.5 + (6 * 0.966 - 0.24) / 16.2),
     )
     await p.waitForSelector('.choices button', { state: 'hidden' })
     await p.waitForTimeout(second ? 2300 : 950)

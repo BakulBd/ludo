@@ -4,6 +4,31 @@ import { randomUUID } from 'node:crypto'
 const base = 'http://127.0.0.1:' + (process.env.APP_PORT || 5050),
   origin = 'https://' + (process.env.DOMAIN || 'ludo.cloudclone.io')
 assert.equal((await (await fetch(base + '/health')).json()).ok, true)
+const root = 'https://ludo.cloudclone.io/'
+const home = await fetch(base)
+assert.equal(home.headers.get('x-robots-tag'), null)
+const html = await home.text()
+assert(html.includes('rel="canonical" href="' + root + '"'))
+for (const attr of ['og:image', 'twitter:image']) {
+  assert(html.includes('"' + attr + '" content="' + root + 'preview.jpg"'))
+}
+assert.match(html, /no signup game/i)
+assert.match(html, /no ads/i)
+const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1])['@graph']
+const game = graph.find((item) => item['@type'] === 'VideoGame')
+assert.equal(game.isAccessibleForFree, true)
+assert.equal(game.url, root)
+assert.equal((await fetch(base + '/preview.jpg')).headers.get('content-type'), 'image/jpeg')
+assert((await (await fetch(base + '/robots.txt')).text()).includes('Sitemap: ' + root + 'sitemap.xml'))
+const sitemap = await (await fetch(base + '/sitemap.xml')).text()
+assert.deepEqual(
+  [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]),
+  [root],
+)
+for (const route of ['/admin', '/r/ABCDEF', '/api/resume', '/health']) {
+  assert.equal((await fetch(base + route)).headers.get('x-robots-tag'), 'noindex, nofollow', route)
+}
+console.log('Public metadata, social card, sitemap and private routes verified')
 const worker = await (await fetch(base + '/sw.js')).text()
 const shell = JSON.parse(worker.match(/^const shell=(\[.*?\]),version=/)[1])
 assert(shell.includes('/') && shell.some((path) => path.startsWith('/assets/scene-')))
@@ -11,7 +36,22 @@ for (const path of shell) {
   assert(path === '/' || path === '/orbit.svg' || path.startsWith('/assets/'))
   const asset = await fetch(base + path, { method: 'HEAD' })
   assert.equal(asset.status, 200, path)
+  assert.equal(asset.headers.get('cache-control')?.includes('immutable'), path.startsWith('/assets/'))
 }
+const bundle = shell.find((path) => path.startsWith('/assets/models-'))
+assert(bundle)
+const plain = await fetch(base + bundle, { headers: { 'Accept-Encoding': 'identity' } })
+const original = await plain.text()
+assert.equal(plain.headers.get('content-encoding'), null)
+for (const codec of ['br', 'gzip']) {
+  const response = await fetch(base + bundle, { headers: { 'Accept-Encoding': codec } })
+  assert.equal(response.headers.get('content-encoding'), codec)
+  assert.match(response.headers.get('vary'), /Accept-Encoding/i)
+  assert.match(response.headers.get('content-type'), /javascript/)
+  assert(Number(response.headers.get('content-length')) < Buffer.byteLength(original) / 2)
+  assert.equal((await response.text()) === original, true)
+}
+console.log('Compressed 3D bundles verified against original')
 console.log('Offline shell verified', shell.length, 'public files')
 assert.equal((await fetch(base + '/admin')).status, 200)
 assert.equal((await fetch(base + '/api/admin/report')).status, 401)

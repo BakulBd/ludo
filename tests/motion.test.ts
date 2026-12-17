@@ -11,7 +11,7 @@ import {
   blockedMs,
   finishMs,
 } from '../shared/timing.ts'
-import { flight, movement, pose } from '../web/src/motion.ts'
+import { flight, movement, pose, homeScale, homeSlot } from '../web/src/motion.ts'
 import { contacts, tumble } from '../web/src/tumble.ts'
 import { buzz, score } from '../web/src/soundtrack.ts'
 
@@ -110,19 +110,34 @@ test('dice landing, available moves and no-move notice share one clock', () => {
     assert(hits.every(([, at]) => at >= 0 && at < blockedMs))
   }
 })
-test('a finisher completes the last hop before shrinking into the center', () => {
-  const g = start('home', 'classic', defaults, [0, 2], 0, 0)
-  g.pawns[0][0] = 53
-  roll(g, 0, 3, 0)
-  move(g, 0, 0, g.ready)
-  const m = movement(g.last)!
-  const p = { c: 0, t: 0, x: m.x, y: m.y, size: 1 }
-  assert.equal(m.end, m.hit + finishMs)
-  assert(pose(p, m, m.hit - 40).z > 0)
-  assert.equal(pose(p, m, m.hit).size, 1)
-  assert(pose(p, m, m.hit + 94).size < 1)
-  assert.equal(pose(p, m, m.end).size, 0)
-  assert(score(g.last!).some(([, ms]) => ms === m.hit))
+test('all sixteen home slots are distinct and clear of the centre star and adjacent squares', () => {
+  const slots = seats.flatMap((color) => seats.map((t) => homeSlot(color, t)))
+  for (const [i, [x, y]] of slots.entries()) {
+    assert(Math.max(Math.abs(x - 7), Math.abs(y - 7)) + homeScale / 2 < 1.5)
+    assert(Math.hypot(x - 7, y - 7) > 0.34 + homeScale / 2)
+    for (const [u, v] of slots.slice(i + 1)) assert(Math.hypot(x - u, y - v) > homeScale)
+  }
+})
+test('every exact finish settles in its own slot and stays visible after the final frame', () => {
+  for (const c of seats)
+    for (const t of seats)
+      for (let die = 1; die <= 6; die++) {
+        const g = start('home', 'classic', defaults, [c, (c + 2) % 4], c, 0)
+        g.pawns[c][t] = 56 - die
+        roll(g, c, die, 0)
+        move(g, c, t, g.ready)
+        const m = movement(g.last)!
+        const [x, y] = homeSlot(c, t)
+        const p = { c, t, x, y, size: homeScale }
+        assert.equal(m.end, m.hit + finishMs)
+        assert(pose(p, m, m.hit - 40).z > 0)
+        assert(pose(p, m, m.hit + 94).z > 0)
+        for (const ms of [m.hit, m.end, Infinity]) {
+          const settled = pose(p, m, ms)
+          assert.deepEqual([settled.x, settled.y, settled.size], [x, y, homeScale])
+        }
+        assert(score(g.last!).some(([, ms]) => ms === m.hit))
+      }
 })
 test('every vibration starts on the beat of a sound and follows the piece it describes', () => {
   // Die landing, a six, a plain step, a capture and a finish: each buzz shares a note's start time.

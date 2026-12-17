@@ -1,9 +1,10 @@
 import { choose } from './bot.ts'
 import express from 'express'
 import { createServer } from 'node:http'
+import type { Socket } from 'node:net'
 import { DatabaseSync } from 'node:sqlite'
 import { randomInt, randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, existsSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { parseCookie, stringifySetCookie } from 'cookie'
 import { Server } from 'socket.io'
@@ -307,6 +308,12 @@ export function service(
   const getGuest = db.prepare('SELECT 1 FROM guests WHERE uid=? AND expires>?')
   const app = express(),
     http = createServer(app)
+  // HTTP closeAllConnections does not cover sockets upgraded to WebSocket.
+  const connections = new Set<Socket>()
+  http.on('connection', (socket) => {
+    connections.add(socket)
+    socket.once('close', () => connections.delete(socket))
+  })
   if (proxy) app.set('trust proxy', 1)
   const rooms = new Map<string, RecordRoom>(),
     timers = new Map<string, NodeJS.Timeout>()
@@ -332,6 +339,10 @@ export function service(
       'Referrer-Policy': 'same-origin',
       'X-Frame-Options': 'DENY',
     })
+    next()
+  })
+  app.use(['/api', '/admin', '/r', '/health'], (_req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow')
     next()
   })
   app.get('/health', (_req, res) => res.json({ ok: !!db.prepare('SELECT 1').get() }))
@@ -398,10 +409,25 @@ export function service(
     if (!r) return res.sendStatus(404)
     res.json({ mode: r.mode, size: r.players.filter(Boolean).length, started: !!r.game })
   })
+  // Vite fingerprints these files. HTML and the service worker must still revalidate.
+  const assets = resolve('web/dist/assets')
+  const files = new Set(existsSync(assets) ? readdirSync(assets) : [])
+  const cache = { immutable: true, maxAge: '1y' }
+  app.get('/assets/*file', (req, res, next) => {
+    const name = req.path.slice('/assets/'.length)
+    if (!/^[\w-]+\.(js|css)$/.test(name) || !files.has(name)) return next()
+    res.vary('Accept-Encoding')
+    const encoding = req.acceptsEncodings('br', 'gzip', 'identity')
+    if (!encoding) return res.sendStatus(406)
+    if (encoding === 'identity' || req.headers.range) return next()
+    const encoded = name + (encoding === 'br' ? '.br' : '.gz')
+    if (!files.has(encoded)) return next()
+    res.type(name.endsWith('.js') ? 'js' : 'css').set('Content-Encoding', encoding)
+    res.sendFile(resolve(assets, encoded), cache)
+  })
+  app.use('/assets', express.static(assets, cache))
   app.use(express.static(resolve('web/dist')))
-  app.get('/r/:code', (_req, res) =>
-    res.set('X-Robots-Tag', 'noindex, nofollow').sendFile(resolve('web/dist/index.html')),
-  )
+  app.get('/r/:code', (_req, res) => res.sendFile(resolve('web/dist/index.html')))
   const io = new Server(http, {
     maxHttpBufferSize: 4096,
     transports: ['websocket'],
@@ -462,9 +488,7 @@ export function service(
   }
   const [salt, digest] = (process.env.ADMIN_HASH || '').split(':'),
     admins = new Map<string, number>()
-  app.get('/admin', (_req, res) =>
-    res.set('X-Robots-Tag', 'noindex, nofollow').sendFile(resolve('web/dist/index.html')),
-  )
+  app.get('/admin', (_req, res) => res.sendFile(resolve('web/dist/index.html')))
   app.use('/api/admin', express.json({ limit: '2kb' }), (req, res, next) => {
     if (!salt || !digest || !/^[a-f0-9]{64}$/.test(digest)) return res.sendStatus(503)
     if (req.method === 'POST' && req.headers.origin !== origin) return res.sendStatus(403)
@@ -1025,13 +1049,21 @@ export function service(
       }
     })
   })
-  return {
-    http,
-    close: async () => {
+  let closing: Promise<void> | undefined
+  async function shutdown() {
+    // Socket.IO persists the disconnects before starting the closing handshake.
+    // A suspended phone may never reply. Drain before Docker's stop deadline.
+    const drain = setTimeout(() => {
+      for (const socket of connections) socket.destroy()
+    }, 1800).unref()
+    clearInterval(sweep)
+    try {
       await io.close()
-      clearInterval(sweep)
+    } finally {
+      clearTimeout(drain)
       timers.forEach(clearTimeout)
       db.close()
-    },
+    }
   }
+  return { http, close: () => (closing ??= shutdown()) }
 }
