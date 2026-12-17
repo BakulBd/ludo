@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { service, type RecordRoom } from '../server/service.ts'
 import { boot, group } from './client.ts'
 import { roll } from '../shared/game.ts'
@@ -13,10 +13,23 @@ const dir = mkdtempSync(tmpdir() + '/orbit-live-')
 const file = dir + '/test.sqlite'
 const seed = await boot(file)
 const cases = []
-for (const flat of [false, true]) {
+const engine = process.env.ENGINE || 'chrome'
+for (const { flat, reduce } of [
+  { flat: false, reduce: false },
+  { flat: false, reduce: true },
+  { flat: true, reduce: false },
+  { flat: true, reduce: true },
+]) {
+  if (!flat && engine !== 'chrome') continue
   const [blue, yellow] = await group(seed.url, 2)
   await blue.cmd('start')
-  cases.push({ flat, code: blue.v.code, watch: blue.cookie.split('=')[1], play: yellow.cookie.split('=')[1] })
+  cases.push({
+    flat,
+    reduce,
+    code: blue.v.code,
+    watch: blue.cookie.split('=')[1],
+    play: yellow.cookie.split('=')[1],
+  })
 }
 await seed.close()
 const db = new DatabaseSync(file)
@@ -39,27 +52,49 @@ for (const { code, flat } of cases) {
   db.prepare('UPDATE rooms SET body=? WHERE code=?').run(JSON.stringify(r), code)
 }
 db.close()
-const url = 'http://127.0.0.1:17991',
+const port = 17991 + ['chrome', 'firefox', 'webkit'].indexOf(engine)
+const url = 'http://127.0.0.1:' + port,
   app = service(file, url)
-app.http.listen(17991, '127.0.0.1')
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/google-chrome',
-  args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
-})
+app.http.listen(port, '127.0.0.1')
+const browser = await (engine === 'webkit'
+  ? webkit.launch({ executablePath: process.env.WEBKIT })
+  : engine === 'firefox'
+    ? firefox.launch()
+    : chromium.launch({
+        executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+        args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
+      }))
 const errors: string[] = []
 try {
-  for (const { flat, code, watch, play } of cases) {
+  for (const { flat, reduce, code, watch, play } of cases) {
     let held = false,
       flushed = false
     const [blue, yellow] = await Promise.all(
       [watch, play].map(async (value, i) => {
-        const p = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true })
-        p.setDefaultTimeout(16000)
+        const p = await browser.newPage({
+          viewport: { width: 360, height: 760 },
+          hasTouch: true,
+          isMobile: engine !== 'firefox',
+          deviceScaleFactor: i === 0 ? 2.75 : 1,
+          reducedMotion: i === 0 && reduce ? 'reduce' : 'no-preference',
+        })
+        p.setDefaultTimeout(25000)
         p.on('pageerror', (e) => errors.push(e.message))
         await p.context().addCookies([{ url, name: 'orbit', value, httpOnly: true }])
         await p.addInitScript(
-          ({ flat }) => {
-            localStorage.settings = JSON.stringify({ flat, auto: false, reduce: false, low: true, top: true })
+          ({ flat, low }) => {
+            // Use the OS default, including on the first visit with no saved motion preference.
+            localStorage.settings = JSON.stringify({ flat, auto: false, low, top: true })
+            if (!flat) {
+              const check = () => {
+                const board = document.querySelector('.playing .board')
+                const canvas = board?.querySelector('canvas[data-painted]')
+                if (canvas && getComputedStyle(canvas).visibility === 'visible') return
+                if (board && !board.querySelector('.flat')) Reflect.set(window, 'blankBoard', true)
+                requestAnimationFrame(check)
+              }
+              requestAnimationFrame(check)
+            }
             const original = HTMLCanvasElement.prototype.getContext
             Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
               value: function (type: string, params: object) {
@@ -70,7 +105,7 @@ try {
               },
             })
           },
-          { flat: flat || i === 1 },
+          { flat: flat || i === 1, low: reduce },
         )
         // Simulate congestion on the return path. Deliver Blue's roll and move
         // together, with a duplicate state between them.
@@ -104,7 +139,15 @@ try {
     )
     await yellow.waitForSelector('.choices button')
     await blue.waitForSelector('.turn.c1')
-    await blue.waitForTimeout(flat ? 150 : 1400)
+    if (!flat) {
+      await blue.waitForSelector('.board canvas[data-painted]')
+      assert(
+        !(await blue.evaluate(() => Reflect.get(window, 'blankBoard'))),
+        'blank board during GPU startup',
+      )
+    }
+    await blue.waitForTimeout(flat ? 150 : 2400)
+    assert.equal(await blue.locator('.playing.reduce').count(), Number(reduce))
     await blue.evaluate((flat) => {
       const ys: number[] = []
       Reflect.set(window, 'ys', ys)
@@ -154,9 +197,12 @@ try {
       assert.match(path.at(-1)!, /^translate\(1.25 12.75\)/)
       console.log('Capture return', path.length, 'poses')
     }
-    const mids = new Set(ys.filter((y) => y > 2.3 && y < 4.7).map((y) => Math.round(y * 10)))
+    const mids = new Set(
+      ys.filter((y) => y > ys[0] + 0.15 && y < ys.at(-1)! - 0.15).map((y) => Math.round(y * 10)),
+    )
     console.log(
       flat ? 'SVG' : 'WebGL',
+      reduce ? 'reduced' : 'full',
       'observer',
       ys.length,
       'samples',
@@ -164,7 +210,8 @@ try {
         .slice(0, 40)
         .join(','),
     )
-    if (mids.size < 3 || ys.at(-1)! - ys[0] < 1.7) errors.push('pawn skipped intermediate positions ' + flat)
+    if (mids.size < 3 || ys.at(-1)! - ys[0] < 1.7)
+      errors.push(`pawn skipped intermediate positions flat=${flat} reduced=${reduce}`)
     await yellow.evaluate(() => {
       const frames = { roll: 0, slide: 0, firstMove: 0, firstRoll: 0 }
       Reflect.set(window, 'motionSamples', frames)
@@ -179,6 +226,12 @@ try {
       observe(die, 'roll')
       observe(token, 'slide')
     })
+    await blue.evaluate(() => {
+      const turn = document.querySelector('.turn')!
+      new MutationObserver(() => {
+        if (turn.classList.contains('c1')) Reflect.set(window, 'wrongTurn', true)
+      }).observe(turn, { attributes: true, attributeFilter: ['class'] })
+    })
     await blue.locator('.rollNow').tap()
     await blue.waitForSelector('.choices button')
     await blue.locator('.choices button').first().tap()
@@ -191,6 +244,10 @@ try {
     console.log('Remote roll and release under congestion', frames)
     assert(frames.roll > 5 && frames.slide > 5)
     assert(frames.firstMove - frames.firstRoll > tumbleMs - 180)
+    assert(
+      !(await blue.evaluate(() => Reflect.get(window, 'wrongTurn'))),
+      'the previous actor reappeared during a bonus turn',
+    )
 
     await blue.close()
     await yellow.close()

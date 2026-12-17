@@ -11,7 +11,7 @@ import {
   blockedMs,
   finishMs,
 } from '../shared/timing.ts'
-import { flight, movement, pose, homeScale, homeSlot } from '../web/src/motion.ts'
+import { contact, flight, movement, pose, homeScale, homeSlot } from '../web/src/motion.ts'
 import { contacts, tumble } from '../web/src/tumble.ts'
 import { buzz, score } from '../web/src/soundtrack.ts'
 
@@ -94,7 +94,7 @@ test('release uses a longer hop and isolated timing, ordinary moves have no kick
   move(g, 0, 0, g.ready)
   assert.deepEqual(
     score(g.last!).map((t) => t[1]),
-    [1, 2, 3, 4].map((n) => n * stepMs),
+    [1, 2, 3, 4].flatMap((n) => Array(3).fill(n * stepMs)),
   )
   assert.equal(g.ready, g.last!.at + 4 * stepMs + 130)
 })
@@ -185,4 +185,73 @@ test('each diminishing die bounce hits the sound timeline and settles without dr
   }
   assert.equal(tumble(1).spin, 1)
   assert.equal(tumble(1).scale, 1)
+})
+
+test('reduced motion follows every cell and keeps captures on the board until impact', () => {
+  for (const c of seats)
+    for (let die = 1; die <= 6; die++) {
+      const d = (c + 2) % 4
+      const g = start('gentle', 'classic', defaults, [c, d], c, 0)
+      g.pawns[c][1] = 7 - die
+      g.pawns[d][2] = 33
+      roll(g, c, die, 0)
+      move(g, c, 1, g.ready)
+      const m = movement(g.last)!
+      const piece = { c, t: 1, x: m.x, y: m.y, size: 1 }
+      const [x, y] = yard(d, 2)
+      const victim = { c: d, t: 2, x, y, size: 1.35, prior: { x: m.x, y: m.y, size: 1 } }
+      for (let i = 0; i < die; i++) {
+        const p = pose(piece, m, i * stepMs, true)
+        assert.deepEqual([p.x, p.y], point(c, m.from + i))
+        const next = pose(piece, m, i * stepMs + 100, true)
+        assert.notDeepEqual([next.x, next.y], [p.x, p.y])
+        assert.deepEqual([next.z, next.squash, next.tilt], [0, 0, 0])
+      }
+      const contact = pose(piece, m, m.hit, true)
+      assert.deepEqual([contact.x, contact.y], [m.x, m.y])
+      const waiting = pose(victim, m, m.hit - 1, true)
+      assert.deepEqual([waiting.x, waiting.y], [m.x, m.y])
+      const mid = pose(victim, m, m.hit + flightMs / 2, true)
+      assert.deepEqual([mid.x, mid.y, mid.z, mid.tilt], [(x + m.x) / 2, (y + m.y) / 2, 0, 0])
+      const end = pose(victim, m, m.hit + flightMs, true)
+      assert.deepEqual([end.x, end.y], [x, y])
+    }
+})
+test('all six steps stay continuous at a simulated 240 Hz display cadence', () => {
+  const g = start('cadence', 'classic', defaults, [0, 2], 0, 0)
+  g.pawns[0][0] = 0
+  roll(g, 0, 6, 0)
+  move(g, 0, 0, g.ready)
+  const m = movement(g.last)!
+  const piece = { c: 0, t: 0, x: m.x, y: m.y, size: 1 }
+  for (const reduce of [false, true]) {
+    let prev = pose(piece, m, 0, reduce)
+    for (let frame = 1; (frame * 1000) / 240 < m.hit; frame++) {
+      const p = pose(piece, m, (frame * 1000) / 240, reduce)
+      const dist = Math.hypot(p.x - prev.x, p.y - prev.y)
+      assert(dist > 0 && dist < 0.05)
+      prev = p
+    }
+  }
+})
+
+test('the brass glint only marks actual footfalls and shares their audio clock', () => {
+  const g = start('touch', 'classic', defaults, [0, 2], 0, 0)
+  roll(g, 0, 6, 0)
+  move(g, 0, 0, g.ready)
+  const release = movement(g.last)!
+  assert.equal(contact(release, releaseMs - 1), undefined)
+  assert(contact(release, releaseMs))
+  roll(g, 0, 6, g.ready)
+  move(g, 0, 0, g.ready)
+  const m = movement(g.last)!
+  const sounds = score(g.last!)
+  for (let step = 1; step <= 6; step++) {
+    const t = step * stepMs
+    assert.equal(contact(m, t - 1), undefined)
+    const glint = contact(m, t)!
+    assert.deepEqual([glint.x, glint.y], point(0, step))
+    assert(sounds.some(([, at]) => at === t))
+    assert.equal(contact(m, t + 128), undefined)
+  }
 })

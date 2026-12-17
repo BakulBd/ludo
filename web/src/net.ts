@@ -26,6 +26,7 @@ export async function send(q: Omit<Request, 'action'>, action = crypto.randomUUI
 let audio: AudioContext | undefined
 let master: GainNode | undefined
 let muted = false
+let sequence = 0
 const playing = new Set<AudioScheduledSourceNode>()
 const clips = new Map<number, AudioBuffer>()
 const voices = new Map<number, Set<AudioScheduledSourceNode>>()
@@ -45,6 +46,7 @@ function loadVoices(ctx: AudioContext) {
   }
 }
 export function silence() {
+  sequence++
   for (const o of playing) o.stop()
   playing.clear()
   voices.clear()
@@ -61,7 +63,7 @@ export function unlock() {
   if (!window.AudioContext) return
   try {
     if (!audio || audio.state === 'closed') {
-      audio = new AudioContext()
+      audio = new AudioContext({ latencyHint: 'interactive' })
       master = audio.createGain()
       master.gain.value = muted ? 0 : 1
       const limiter = audio.createDynamicsCompressor()
@@ -113,7 +115,22 @@ function note(
   o.stop(at + len)
 }
 export function sound(action: Action, win: boolean, elapsed: number) {
-  if (!audio || muted || document.hidden) return
+  const id = ++sequence
+  const ctx = audio
+  if (!ctx || muted || document.hidden) return
+  if (ctx.state === 'running') return schedule(ctx, action, win, elapsed)
+  // An interrupted mobile audio session can take several frames to resume.
+  // Join the moving piece at its current beat, never replay a previous turn.
+  const started = performance.now()
+  void ctx
+    .resume()
+    .then(() => {
+      if (id === sequence && audio === ctx && !muted && !document.hidden)
+        schedule(ctx, action, win, elapsed + performance.now() - started)
+    })
+    .catch(() => {})
+}
+function schedule(audio: AudioContext, action: Action, win: boolean, elapsed: number) {
   // Compensate for output buffering and stale snapshots. Don't bunch old
   // taps together when a packet reaches us after the first few hops.
   const lag = Math.min(0.08, (audio.outputLatency || 0) + (audio.baseLatency || 0))

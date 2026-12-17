@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
 import { yard, rotate } from '../../shared/game.ts'
 import { flightMs, finishMs } from '../../shared/timing.ts'
-import { homeSlot, clamp, movement, pose, flight, type Movement } from './motion.ts'
+import { homeSlot, clamp, contact, movement, pose, flight, type Movement } from './motion.ts'
 import { layout, type BoardProps } from './board.tsx'
 import { table, turnRim, pawn, shade, star, stamp, die, light, dispose, numberCap } from './models.ts'
 type Props = BoardProps & { lost: () => void }
@@ -110,7 +110,88 @@ function TurnRim({ seat }: { seat: number }) {
     </mesh>
   )
 }
-function World(props: Props & { resolution: (dpr: number) => void }) {
+// Only the pawns, shadows, rim and effects change during play. Keep the lit
+// table at exact drawing-buffer resolution on the GPU between camera changes.
+// Copy already encoded pixels once, including the antialiased transparent edge.
+function TableSurface({
+  base,
+  angle,
+  occupied,
+  top,
+  hero,
+  actors,
+}: {
+  base: T.Group
+  angle: number
+  occupied: boolean
+  top?: boolean
+  hero?: boolean
+  actors: React.RefObject<T.Group | null>
+}) {
+  const { size, invalidate } = useThree()
+  const cache = useRef<T.FramebufferTexture | null>(null)
+  const quad = useMemo(() => {
+    const plane = new T.Mesh(
+      new T.PlaneGeometry(2, 2),
+      new T.ShaderMaterial({
+        uniforms: { surface: { value: null } },
+        vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader:
+          'uniform sampler2D surface; void main() { gl_FragColor = texelFetch(surface, ivec2(gl_FragCoord.xy), 0); }',
+        depthTest: false,
+        depthWrite: false,
+      }),
+    )
+    plane.renderOrder = -1000
+    plane.frustumCulled = false
+    return plane
+  }, [])
+  const dirty = useRef(true)
+  useLayoutEffect(() => {
+    dirty.current = true
+    invalidate()
+  }, [base, angle, occupied, top, size.width, size.height, hero, invalidate])
+  useEffect(
+    () => () => {
+      cache.current?.dispose()
+      quad.geometry.dispose()
+      quad.material.dispose()
+    },
+    [quad],
+  )
+  useFrame(({ gl, scene, camera }) => {
+    const { drawingBufferWidth: w, drawingBufferHeight: h } = gl.getContext()
+    // Skip the extra texture for the still cover and very large displays.
+    const enabled = !hero && w * h <= 4194304 && w > 0 && h > 0
+    const old = cache.current
+    if (old && (!enabled || old.image.width !== w || old.image.height !== h)) {
+      old.dispose()
+      cache.current = quad.material.uniforms.surface.value = null
+    }
+    if (enabled && (!cache.current || dirty.current)) {
+      const texture = (cache.current ??= new T.FramebufferTexture(w, h))
+      actors.current!.visible = quad.visible = false
+      base.visible = true
+      gl.render(scene, camera)
+      gl.copyFramebufferToTexture(texture)
+      quad.material.uniforms.surface.value = texture
+      actors.current!.visible = true
+      dirty.current = false
+    }
+    quad.visible = enabled
+    base.visible = !enabled
+    gl.render(scene, camera)
+  }, 1)
+  return (
+    <>
+      <group rotation-z={angle}>
+        <primitive object={base} />
+      </group>
+      <primitive object={quad} />
+    </>
+  )
+}
+function World(props: Props & { resolution: (dpr: number) => void; painted: () => void }) {
   const { game: g, select, pick, confirm, top, hero, reduce, offset = 0 } = props
   const low = !!props.low
   const { camera, scene, gl, size, invalidate } = useThree()
@@ -176,6 +257,7 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
   }, [copies])
   useEffect(() => () => dispose(badges[0]), [badges])
   const burst = useRef<T.Group>(null)
+  const glint = useRef<T.Mesh<T.RingGeometry, T.MeshBasicMaterial>>(null)
   const shadows = useMemo(() => {
     const contact = shade(true),
       cast = shade(false)
@@ -200,7 +282,7 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
     }
   }, [copies])
   useEffect(() => () => shadows.clear(), [shadows])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const lost = (e: Event) => {
       e.preventDefault()
       props.lost()
@@ -233,6 +315,7 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
     selectedAt.current = select === undefined ? 0 : performance.now()
     invalidate()
   }, [select, invalidate])
+  const actors = useRef<T.Group>(null)
   const angle = hero ? -0.225 : (-rot * pi) / 2
   useLayoutEffect(() => {
     const tilt = hero ? 0.59 : top ? 0 : 0.26
@@ -250,8 +333,11 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
   const sx = 0.78 * Math.cos(angle) - 0.625 * Math.sin(angle),
     sy = -0.78 * Math.sin(angle) - 0.625 * Math.cos(angle)
   useFrame(() => {
-    const time =
-      !reduce && motion && last && !document.hidden ? Math.max(0, Date.now() + offset - last.at) : Infinity
+    if (!gl.domElement.dataset.painted && gl.domElement.width > 1 && gl.domElement.height > 1) {
+      gl.domElement.dataset.painted = 'yes'
+      requestAnimationFrame(props.painted)
+    }
+    const time = motion && last && !document.hidden ? Math.max(0, Date.now() + offset - last.at) : Infinity
     const duration = motion?.hit || 0
     const pulse =
       !reduce && selectedAt.current && select !== undefined
@@ -260,7 +346,7 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
     if ((motion && time < motion.end) || pulse < 1) invalidate()
     pieces.forEach((piece) => {
       const id = piece.c * 4 + piece.t
-      const { x, y, z: hop, size, tilt, axis: roll, squash } = pose(piece, motion, time)
+      const { x, y, z: hop, size, tilt, axis: roll, squash } = pose(piece, motion, time, reduce)
       const lift = piece.enabled && select === piece.t && pulse < 1 ? Math.sin(pi * pulse) : 0
       const z = hop + 0.26 * lift
       const m = copies[id],
@@ -288,6 +374,15 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
       soft.scale.setScalar((piece.n < 0 ? 1.35 : 1.62) * scale + 0.49 * z)
       soft.material.opacity = 0.93 / (1 + 0.72 * z)
     })
+    if (glint.current && motion) {
+      const shine = contact(motion, time)
+      glint.current.visible = !!shine
+      if (shine) {
+        glint.current.position.set(shine.x - 7, 7 - shine.y, 0.272)
+        glint.current.scale.setScalar(shine.radius)
+        glint.current.material.opacity = shine.opacity
+      }
+    }
     if (burst.current) {
       const u = clamp((time - duration) / finishMs)
       burst.current.visible = u > 0 && u < 1
@@ -301,9 +396,22 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
   })
   return (
     <>
-      <group rotation-z={angle}>
-        <primitive object={base.root} />
+      <TableSurface
+        base={base.root}
+        angle={angle}
+        occupied={occupied}
+        top={top}
+        hero={hero}
+        actors={actors}
+      />
+      <group ref={actors} rotation-z={angle}>
         {g && g.phase !== 'finished' && <TurnRim seat={props.active ?? g.turn} />}
+        {!reduce && motion && !props.ready && (
+          <mesh ref={glint} renderOrder={1}>
+            <ringGeometry args={[0.86, 1, 40]} />
+            <meshBasicMaterial color="#fff2b5" transparent depthWrite={false} />
+          </mesh>
+        )}
         {!reduce && last && motion?.victims.length && !props.ready ? (
           <Kick motion={motion} at={last.at} offset={offset} low={low} />
         ) : null}
@@ -392,18 +500,25 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
     </>
   )
 }
-export default function Scene(props: Props) {
+export default function Scene({ placeholder, ...props }: Props & { placeholder: React.ReactNode }) {
   const low = props.low || navigator.hardwareConcurrency <= 4
   const [dpr, resolution] = useState(1)
+  const [shown, show] = useState(false)
+  // The JS chunk can resolve well before the GPU has compiled its shaders.
+  // Keep a playable board mounted until a real frame is ready to replace it.
   return (
-    <Canvas
-      flat
-      orthographic
-      frameloop="demand"
-      dpr={dpr}
-      gl={{ antialias: !low, alpha: true, powerPreference: 'low-power' }}
-    >
-      <World {...props} low={low} resolution={resolution} />
-    </Canvas>
+    <>
+      {!shown && placeholder}
+      <Canvas
+        style={{ visibility: shown ? 'visible' : 'hidden' }}
+        flat
+        orthographic
+        frameloop="demand"
+        dpr={dpr}
+        gl={{ antialias: !low, alpha: true, powerPreference: 'low-power' }}
+      >
+        <World {...props} low={low} resolution={resolution} painted={() => show(true)} />
+      </Canvas>
+    </>
   )
 }

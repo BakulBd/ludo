@@ -6,7 +6,7 @@ Play on a private link in English or বাংলা. A host creates a room and 
 
 [Watch three captures with sound](docs/capture-preview.mp4) · [Impact](docs/screenshots/capture-strike.png) · [Landing](docs/screenshots/capture-bounce.png)
 
-Short captures knock the other piece into a single tumble. A move of four or more squares gives it a higher double flip. Captured stacks fan out into their own sockets. By default, one attacker can share a cell with two rivals. A second friendly piece landing there takes both. Larger groups follow the same rule. The same server clock drives the motion and the next decision. Reduce motion skips the tumble, and mute stops queued sounds.
+Short captures knock the other piece into a single tumble. A move of four or more squares gives it a higher double flip. Captured stacks fan out into their own sockets. By default, one attacker can share a cell with two rivals. A second friendly piece landing there takes both. Larger groups follow the same rule. The same server clock drives the motion and the next decision. Reduce motion keeps every move visible as a gentle slide, with no jumps or flips. Mute stops queued sounds.
 
 **[বাংলা VPS গাইড](docs/VPS-BN.md)** · [Deploy with CI/CD](docs/DEPLOY.md) · [Rules](docs/RULES.md) · [Verification](docs/QA.md) · [Screenshots](docs/screenshots)
 
@@ -27,6 +27,8 @@ Quick opening, protected pairs and playing for remaining places are enabled by d
 ## Run locally
 
 Use Node 24 LTS with npm. Run from the project root.
+
+The Rust background renderer ships as `web/src/sky.wasm`. The normal client and single-container builds use that file directly. After editing `web/src/sky.rs`, rebuild it with `rustup target add wasm32-unknown-unknown` and `bash deploy/build-sky.sh` on the development machine. The release used rustc 1.100.1. Run `node --test tests/sky.test.ts` to compare the output with the JavaScript fallback.
 
 ```bash
 npm ci

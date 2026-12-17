@@ -37,6 +37,18 @@ export function movement(a?: Action) {
   }
 }
 export type Movement = NonNullable<ReturnType<typeof movement>>
+// A short reflection from the brass foot on contact. Never mark a future
+// square. A capture and a home finish already have their own final effect.
+export function contact(m: Movement, time: number) {
+  const last = time >= m.hit
+  if (last && (m.victims.length || m.to === 56)) return
+  const steps = Math.min(m.to - m.from - 1, Math.floor(time / stepMs))
+  if (!last && steps < 1) return
+  const progress = (time - (last ? m.hit : steps * stepMs)) / 128
+  if (progress < 0 || progress >= 1) return
+  const [x, y] = point(m.c, last ? m.to : m.from + steps)
+  return { x, y, radius: 0.38 + 0.22 * (1 - (1 - progress) ** 2), opacity: 0.78 * (1 - progress) ** 2 }
+}
 // Fan stacked pawns out in stable seat/token order, including just before a cut.
 export function spacing(k: number, i: number) {
   const angle = (2 * pi * i) / k,
@@ -82,7 +94,7 @@ export function flight(m: Movement, i: number, age: number, prior?: Placement) {
     ((m.style === 'flip' ? 4 : 2) * pi * (u + 0.09 * Math.sin(2 * pi * u)) + 0.51 * Math.sin(v * pi * 2))
   return { x, y, z, size, tilt, axis: Math.atan2(dx, dy), squash }
 }
-export function pose(p: Piece, m: Movement | undefined, time: number) {
+export function pose(p: Piece, m: Movement | undefined, time: number, reduce = false) {
   let { x, y, size } = p
   let z = 0,
     tilt = 0,
@@ -91,7 +103,16 @@ export function pose(p: Piece, m: Movement | undefined, time: number) {
   if (m && time < m.end) {
     const age = time - m.hit
     const i = m.victims.findIndex(([c, t]) => c === p.c && t === p.t)
-    if (i >= 0) return flight(m, i, age, p.prior)
+    if (i >= 0) {
+      if (!reduce) return flight(m, i, age, p.prior)
+      // Keep the origin and destination legible without a flip or rebound.
+      const from = p.prior ?? { x: m.x, y: m.y, size: 1 }
+      const w = 1 - smooth(clamp(age / flightMs))
+      x += (from.x - x) * w
+      y += (from.y - y) * w
+      size += (from.size - size) * w
+      return { x, y, z, size, tilt, axis, squash }
+    }
     if (p.prior && (p.c !== m.c || p.t !== m.t)) {
       const inTarget = Math.abs(p.x - m.x) < 0.5 && Math.abs(p.y - m.y) < 0.5
       const u = smooth(clamp(inTarget ? (age + 95) / 215 : time / 145))
@@ -100,7 +121,7 @@ export function pose(p: Piece, m: Movement | undefined, time: number) {
       size = p.prior.size + (p.size - p.prior.size) * u
     }
     if (p.c === m.c && p.t === m.t) {
-      if (m.victims.length && age >= -kickMs) {
+      if (!reduce && m.victims.length && age >= -kickMs) {
         const u = clamp(1 + age / kickMs),
           r = clamp(age / 184)
         const wind = Math.sin(pi * u),
@@ -114,24 +135,28 @@ export function pose(p: Piece, m: Movement | undefined, time: number) {
         tilt = 0.6 * u ** 3 * (1 - r) - 0.32 * wind - 0.17 * spring
         squash = 0.27 * wind + 0.13 * Math.sin(pi * clamp((age - 184) / 83))
       } else if (age < 0) {
-        const step = m.from < 0 ? 0 : Math.floor(time / stepMs)
-        const u = m.from < 0 ? time / m.hit : time / stepMs - step
+        // The last step can be longer than a normal hop. Never overshoot
+        // the destination while a reduced-motion capture is approaching.
+        const step = Math.min(m.to - m.from - 1, Math.floor(time / stepMs))
         const a = point(p.c, m.from + step, p.t),
           b = point(p.c, m.from + step + 1, p.t)
         const landing = m.from + step + 1 === m.to
+        const u = (time - step * stepMs) / (landing ? m.hit - step * stepMs : stepMs)
         // Ease through each cell centre, with a short compression at footfall.
         // The clock still hits every corner and audio cue at an exact step boundary.
-        const progress = m.from < 0 ? smooth(u) : 0.4 * u + 0.6 * smooth(u)
+        const progress = reduce || m.from < 0 ? smooth(u) : 0.4 * u + 0.6 * smooth(u)
         x = a[0] + ((landing ? p.x : b[0]) - a[0]) * progress
         y = a[1] + ((landing ? p.y : b[1]) - a[1]) * progress
-        const diagonal = a[0] !== b[0] && a[1] !== b[1]
-        z = arc(u) * (m.from < 0 ? 1.62 : diagonal ? 0.77 : 0.58)
-        if (step > 0) squash = 0.083 * Math.sin(pi * clamp(u / 0.26))
         const launchScale = m.from < 0 ? 1.35 : 1
         size = landing ? launchScale + (size - launchScale) * smooth(u) : launchScale
-        tilt = (m.from < 0 ? 0.17 : 0.106) * Math.sin(2 * pi * u)
-        axis = Math.atan2(b[0] - a[0], b[1] - a[1])
-      } else {
+        if (!reduce) {
+          const diagonal = a[0] !== b[0] && a[1] !== b[1]
+          z = arc(u) * (m.from < 0 ? 1.62 : diagonal ? 0.77 : 0.58)
+          if (step > 0) squash = 0.083 * Math.sin(pi * clamp(u / 0.26))
+          tilt = (m.from < 0 ? 0.17 : 0.106) * Math.sin(2 * pi * u)
+          axis = Math.atan2(b[0] - a[0], b[1] - a[1])
+        }
+      } else if (!reduce) {
         squash = 0.095 * Math.sin(pi * clamp(age / 130))
         if (m.to === 56) {
           // Settle into the gold rim, then give the newly arrived pawn one soft bounce.

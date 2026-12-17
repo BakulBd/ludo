@@ -332,11 +332,17 @@ function App() {
     host = r?.players[me]?.host,
     team = r?.mode === 'teams',
     last = g?.last
-  const [playback] = useState(() => new Playback(presentRoom))
+  const [playback] = useState(
+    () =>
+      new Playback(presentRoom, (draw) => {
+        const id = requestAnimationFrame(draw)
+        return () => cancelAnimationFrame(id)
+      }),
+  )
   useEffect(() => () => playback.reset(), [playback])
   const now = tick + offset.current,
-    ready = !!g && now >= g.ready && !playback.pending,
-    done = g?.phase === 'finished' && (ready || opt.reduce)
+    ready = !!g && now >= g.ready,
+    done = g?.phase === 'finished' && ready
   const [reviewId, setReviewId] = useState('')
   const reviewing = done && reviewId === g?.id
   const resultsButton = useRef<HTMLButtonElement>(null)
@@ -430,7 +436,7 @@ function App() {
   }
   function receive({ state, time }: Reply, sync = false) {
     if (!state || (current.current?.code === state.code && current.current.v > state.v)) return
-    playback.receive(state, time, sync || document.hidden || pref.current.reduce)
+    playback.receive(state, time, sync || document.hidden)
   }
   function presentRoom(state: View, motionClock: number, serverClock: number) {
     const old = current.current
@@ -476,7 +482,7 @@ function App() {
       if (res.error && current.current?.code === r.code) toast(res.error)
       return
     }
-    if (lock.current) return
+    if (lock.current || (playback.pending && (cmd === 'roll' || cmd === 'move'))) return
     if (local && r) {
       if (current.current !== r) return
       if (cmd === 'leave') {
@@ -748,7 +754,8 @@ function App() {
     if (elapsed > at + 60) return
     const id = window.setTimeout(
       () => {
-        if (pref.current.vibrate && !document.hidden) pulse(pattern)
+        if (pref.current.vibrate && !document.hidden && Date.now() + offset.current - last.at <= at + 100)
+          pulse(pattern)
       },
       Math.max(0, at - elapsed),
     )
@@ -968,8 +975,8 @@ function App() {
     wait = r?.players.some((p) => p && !p.online)
   // The server already knows the next player. Keep the current actor lit until
   // the die or piece settles, without changing the authoritative turn or timer.
-  const rolling = !!last && last.kind !== 'move' && !ready && !opt.reduce && now - last.at < tumbleMs
-  const animating = rolling || (last?.kind === 'move' && !ready && !opt.reduce)
+  const rolling = !!last && last.kind !== 'move' && !ready && now - last.at < tumbleMs
+  const animating = rolling || (last?.kind === 'move' && !ready)
   const fixed = local && !solo
   const displayed = (animating || (fixed && !ready)) && last ? last.by : (g?.turn ?? me)
   const corner = (i: number) => boardCorner(i, seat, fixed)
@@ -1083,7 +1090,9 @@ function App() {
         })}
       </div>
     )
-  const disabled = busy || (!local && !online)
+  // Waiting one frame for the next action locks input. It must not make the
+  // previous action look unfinished and flash the old player's turn again.
+  const disabled = busy || (!local && (!online || playback.pending))
   const confirm = () => {
     if (ready && chosen) void act('move', { token: sel })
   }

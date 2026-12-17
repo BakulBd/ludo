@@ -15,7 +15,7 @@ trap 'rm -rf "$temp"' EXIT
 tar -cf - .dockerignore .env.example .gitignore .prettierrc Dockerfile compose.yaml \
   package.json package-lock.json tsconfig.json eslint.config.js README.md PROGRESS.md \
   server/*.ts shared/*.ts tests/*.ts tests/*.mjs \
-  web/index.html web/worker.js web/vite.config.ts web/public/*.{svg,jpg,txt,xml} web/src/*.{ts,tsx,css} web/src/audio/*.mp3 \
+  web/index.html web/worker.js web/vite.config.ts web/public/*.{svg,jpg,txt,xml} web/src/*.{ts,tsx,css,rs,wasm} web/src/audio/*.mp3 \
   deploy/*.{mjs,sh} deploy/Caddyfile deploy/nginx.conf \
   deploy/vps/{compose.yaml,env.example,install.sh} deploy/vps/bin/{backup,deploy,lib.sh,password,restore,status,uninstall} \
   docs/*.md docs/screenshots/*.png docs/capture-preview.mp4 | tar -xf - -C "$temp"

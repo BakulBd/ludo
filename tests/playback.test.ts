@@ -75,3 +75,46 @@ test('resync, leaving and a newer match discard buffered moves', (t) => {
     assert(!playback.pending)
   }
 })
+
+test('a stalled phone starts on its first paint, preserves deadlines and cancels stale frames', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 40000 })
+  const { initial, first, second, third } = snapshots()
+  const shown: number[][] = []
+  const paints = new Set<() => void>()
+  const playback = new Playback(
+    (s, motion, clock) => {
+      shown.push([s.v, Date.now() + motion, Date.now() + clock])
+    },
+    (cb) => {
+      paints.add(cb)
+      return () => paints.delete(cb)
+    },
+  )
+  function paint() {
+    const callbacks = [...paints]
+    paints.clear()
+    for (const cb of callbacks) cb()
+  }
+  playback.receive(initial, 9800, true)
+  playback.receive(first, 10002)
+  playback.receive(first, 10005)
+  t.mock.timers.tick(1250)
+  playback.receive(second, second.game!.last!.at + 10)
+  assert.equal(paints.size, 1)
+  assert.equal(shown.length, 1)
+  paint()
+  assert.deepEqual(shown[1], [first.v, 10000, 11252])
+  t.mock.timers.tick(rollReadyMs)
+  t.mock.timers.tick(590)
+  const moveAt = second.game!.last!.at
+  paint()
+  assert.deepEqual(shown[2], [second.v, moveAt, moveAt + 10 + rollReadyMs + 590])
+  t.mock.timers.tick(moveMs(0, 6, false))
+  playback.receive(third, third.game!.last!.at)
+  assert.equal(paints.size, 1)
+  playback.reset()
+  assert.equal(paints.size, 0)
+  paint()
+  assert.equal(shown.length, 3)
+  assert.equal(playback.pending, false)
+})

@@ -9,7 +9,7 @@ import {
   useId,
   type ReactNode,
 } from 'react'
-import { homeScale, homeSlot, movement, pose, spacing } from './motion.ts'
+import { contact, homeScale, homeSlot, movement, pose, spacing } from './motion.ts'
 import { flightMs } from '../../shared/timing.ts'
 import {
   ring,
@@ -134,6 +134,7 @@ function Flat(props: BoardProps) {
   }
   const nodes = useRef(new Map<number, SVGGElement>())
   const impact = useRef<SVGCircleElement>(null)
+  const glint = useRef<SVGCircleElement>(null)
   const last = props.game?.last
   const id = useId()
   const fill = (key: string) => 'url(#' + id + key + ')'
@@ -141,14 +142,18 @@ function Flat(props: BoardProps) {
   useLayoutEffect(() => {
     const m = movement(last)
     if (!m || !last) return
+    const moving = pieces.filter(
+      (p) =>
+        (p.c === m.c && p.t === m.t) ||
+        (p.prior && (p.x !== p.prior.x || p.y !== p.prior.y || p.size !== p.prior.size)),
+    )
     let frame = 0
     const draw = () => {
-      const time =
-        props.reduce || document.hidden ? Infinity : Math.max(0, Date.now() + (props.offset || 0) - last.at)
-      for (const p of pieces) {
+      const time = document.hidden ? Infinity : Math.max(0, Date.now() + (props.offset || 0) - last.at)
+      for (const p of time >= m.end ? pieces : moving) {
         const node = nodes.current.get(p.c * 4 + p.t)
         if (!node) continue
-        const { x, y, z, size, tilt, squash } = pose(p, m, time)
+        const { x, y, z, size, tilt, squash } = pose(p, m, time, props.reduce)
         const [u, v] = rotate([x, y], rot)
         const shadow = node.firstElementChild!
         shadow.setAttribute(
@@ -177,6 +182,14 @@ function Flat(props: BoardProps) {
             k * (1 - squash) +
             ')',
         )
+      }
+      if (glint.current) {
+        const shine = contact(m, time)
+        if (shine) {
+          glint.current.setAttribute('transform', pos([shine.x, shine.y]))
+          glint.current.setAttribute('r', String(shine.radius))
+        }
+        glint.current.setAttribute('opacity', String(shine?.opacity ?? 0))
       }
       if (impact.current) {
         const u = (time - m.hit) / flightMs
@@ -327,6 +340,16 @@ function Flat(props: BoardProps) {
         />
         <use href={'#' + id + 'star'} fill={fill('metal')} transform="scale(1.96)" />
       </g>
+      {!props.reduce && !props.ready && last?.kind === 'move' && (
+        <circle
+          ref={glint}
+          fill="none"
+          stroke="#fff2b5"
+          strokeWidth=".068"
+          opacity="0"
+          pointerEvents="none"
+        />
+      )}
       {pieces.map(({ x, y, size, enabled, c, t, numbered, n }) => (
         <g
           key={c + '-' + t}
@@ -381,7 +404,7 @@ function Flat(props: BoardProps) {
           </g>
         </g>
       ))}
-      {!!last?.victims?.length && (
+      {!props.reduce && !!last?.victims?.length && (
         <circle
           ref={impact}
           transform={pos(point(last.color, last.to!))}
@@ -436,7 +459,7 @@ export const Board = memo(
         ) : (
           <Guard backup={backup}>
             <Suspense fallback={backup}>
-              <Scene {...props} lost={() => set(true)} />
+              <Scene {...props} placeholder={backup} lost={() => set(true)} />
             </Suspense>
           </Guard>
         )}

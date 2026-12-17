@@ -55,7 +55,14 @@ export function score(a: Action, win = false) {
   const hits = a.victims?.length || 0
   const hit = travelMs(a.from!, a.to!, !!hits)
   const steps = a.from === -1 ? 1 : a.die
-  for (let i = 1; i < steps; i++) play(415 + 24 * i, i * stepMs, 81, 164, 0.082, 'triangle')
+  // The little ceramic click and the lower resonance share one onset.
+  // Keep the attack short enough for a phone speaker to separate adjacent steps.
+  const tap = (at: number, index: number, final: boolean) => {
+    play((final ? 440 : 415) + index * 24, at, final ? 95 : 81, 164, final ? 0.09 : 0.074, 'triangle')
+    play(1810 + 70 * (index % 3), at, 32, 790, final ? 0.029 : 0.019)
+    play(242 + index * 6, at, final ? 115 : 94, 125, final ? 0.054 : 0.034)
+  }
+  for (let i = 1; i < steps; i++) tap(i * stepMs, i, false)
   if (hits) {
     const style = kickStyle(steps, hits)
     // Wind-up, ceramic knock and a pitched spring, followed by a falling whistle.
@@ -79,7 +86,7 @@ export function score(a: Action, win = false) {
     play(630, land + reboundMs, 84, 230, 0.064, 'triangle')
     play(1760, land + reboundMs, 151, 1760, 0.028)
   } else {
-    play(440 + steps * 28, hit, 90, 158, 0.09, 'triangle')
+    tap(hit, steps, true)
     const harmony = win ? [523, 659, 784, 1047, 988, 1047, 1319, 1568] : a.to === 56 ? [659, 784, 1047] : []
     harmony.forEach((n, i) => {
       play(n, hit + 90 * i, 480)

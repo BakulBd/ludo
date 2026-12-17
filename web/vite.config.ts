@@ -35,11 +35,14 @@ export default defineConfig({
           '/',
           '/orbit.svg',
           ...Object.keys(bundle)
-            // Font subsets for scripts this game never shows, and the admin panel, load on demand only.
+            // Both UI languages are available offline. Supplementary fonts for
+            // other names and the private admin panel load only when requested.
             .filter(
               (n) =>
                 n.startsWith('assets/') &&
-                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese)-|^assets\/admin-/.test(n),
+                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese|latin-ext)-|^assets\/(admin-|noto-sans-bengali-latin-)/.test(
+                  n,
+                ),
             )
             .map((n) => '/' + n),
         ]
