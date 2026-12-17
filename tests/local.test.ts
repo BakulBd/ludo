@@ -1,7 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defaults, progress, start } from '../shared/game.ts'
-import { decodeLocal, localStart, localStep, humans } from '../web/src/local.ts'
+import {
+  decodeLocal,
+  localStart,
+  localStep,
+  humans,
+  loadRoster,
+  saveRoster,
+  rosterKey,
+} from '../web/src/local.ts'
 const people = [
   { name: 'Bakul', avatar: 0 },
   { name: 'CPU Nova', avatar: 1, bot: 2 as const },
@@ -77,4 +85,45 @@ test('progress orders unfinished players by pieces home, then distance travelled
     [0, 1, 2, 3].sort((a, b) => progress(g, b) - progress(g, a)),
     [2, 0, 1, 3],
   )
+})
+test('players on this device keep their names between games, and computers never overwrite them', () => {
+  const store = new Map<string, string>()
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+    },
+  })
+  try {
+    assert.deepEqual(loadRoster(), [])
+    saveRoster([
+      { name: ' Bakul ', avatar: 0 },
+      { name: 'Rina', avatar: 3 },
+      { name: 'Sumi', avatar: 5 },
+    ])
+    // A later game against two computers keeps Sumi's name for the next table of people.
+    saveRoster([
+      { name: 'Bakul', avatar: 1 },
+      { name: 'CPU Nova', avatar: 2, bot: 1 },
+      { name: 'CPU Blaze', avatar: 4, bot: 2 },
+    ])
+    assert.deepEqual(loadRoster(), [
+      { name: 'Bakul', avatar: 1 },
+      { name: 'Rina', avatar: 3 },
+      { name: 'Sumi', avatar: 5 },
+      undefined,
+    ])
+    store.set(
+      rosterKey,
+      JSON.stringify([{ name: 'x'.repeat(40), avatar: 1 }, { name: 'Ok', avatar: 9 }, 'junk']),
+    )
+    assert.deepEqual(loadRoster(), [undefined, undefined, undefined])
+    store.set(rosterKey, '{broken')
+    assert.deepEqual(loadRoster(), [])
+  } finally {
+    if (old) Object.defineProperty(globalThis, 'localStorage', old)
+    else delete (globalThis as { localStorage?: unknown }).localStorage
+  }
 })

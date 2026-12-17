@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Shuffle, Play, ChevronDown, Plus, Bot, User } from 'lucide-react'
 import { defaults, marks, colors, type Rules } from '../../shared/game.ts'
 import { Avatar } from './avatar.tsx'
-import { localStart, randomBelow, type Profile } from './local.ts'
+import { localStart, randomBelow, loadRoster, saveRoster, type Profile } from './local.ts'
 import type { View } from '../../shared/protocol.ts'
 const cpuNames: [string, string][] = [
   ['Nova', 'নোভা'],
@@ -18,6 +18,7 @@ export function LocalSetup({
   advanced,
   offlineReady,
   cpu = false,
+  rename,
 }: {
   bn: boolean
   first: Profile
@@ -26,17 +27,26 @@ export function LocalSetup({
   advanced: [keyof Rules, string][]
   offlineReady: boolean
   cpu?: boolean
+  // Seat 1 is this device's own player. A new name there becomes the device nickname.
+  rename?: (name: string, avatar: number) => void
 }) {
   const l = (en: string, bnText: string) => (bn ? bnText : en)
   const robot = (i: number) => l('CPU ' + cpuNames[i][0], cpuNames[i][1])
   const human = (i: number) => l('Player ', 'খেলোয়াড় ') + (i + 1)
+  // People who played here before, so names need typing only once per device.
+  const [roster] = useState(loadRoster)
+  const person = (i: number): Profile => {
+    if (i === 0) return first
+    const known = roster[i]
+    if (known) return known
+    const old = saved?.players[[3, 1, 0, 2][i]]
+    if (old && old.bot === undefined) return { name: old.name, avatar: old.avatar }
+    return { name: human(i), avatar: (first.avatar + i) % 8 }
+  }
   const [party, setParty] = useState<Profile[]>(() =>
-    [3, 1, 0, 2].map((seat, i) => {
-      const old = saved?.players[seat]
-      if (cpu) return i === 0 ? first : { name: robot(i), avatar: (first.avatar + i * 2) % 8, bot: 1 }
-      if (old && old.bot === undefined) return { name: old.name, avatar: old.avatar }
-      return i === 0 ? first : { name: human(i), avatar: (first.avatar + i) % 8 }
-    }),
+    [0, 1, 2, 3].map((i) =>
+      cpu && i > 0 ? { name: robot(i), avatar: (first.avatar + i * 2) % 8, bot: 1 } : person(i),
+    ),
   )
   const [level, setLevel] = useState<0 | 1 | 2>(
     () => saved?.players.find((p) => p?.bot !== undefined)?.bot ?? 1,
@@ -60,8 +70,8 @@ export function LocalSetup({
     patch(
       i,
       p.bot === undefined
-        ? { bot: level, name: p.name === human(i) || !p.name.trim() ? robot(i) : p.name }
-        : { bot: undefined, name: p.name === robot(i) ? human(i) : p.name },
+        ? { bot: level, name: p.name === person(i).name || !p.name.trim() ? robot(i) : p.name }
+        : { bot: undefined, ...(p.name === robot(i) ? person(i) : { name: p.name }) },
     )
   }
   const replace = saved?.game && saved.game.phase !== 'finished'
@@ -223,6 +233,8 @@ export function LocalSetup({
             )
           )
             return
+          saveRoster(active)
+          if (active[0].bot === undefined) rename?.(active[0].name.trim(), active[0].avatar)
           begin(localStart(active, team ? 'teams' : 'classic', rules))
         }}
       >

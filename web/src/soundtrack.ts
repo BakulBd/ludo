@@ -1,5 +1,16 @@
 import type { Action } from '../../shared/game.ts'
 import { tumbleMs, flightMs, kickStyle, reboundMs, stepMs, travelMs } from '../../shared/timing.ts'
+// Vibration for an action, on the same beat as its loudest sound: [ms after the action, pattern].
+export function buzz(a: Action, win = false): [number, number[]] {
+  // The die lands at the end of its tumble. A six gets a second tap.
+  if (a.kind !== 'move') return [tumbleMs, a.kind === 'roll' && a.die === 6 ? [16, 70, 16] : [14]]
+  const hits = a.victims?.length || 0
+  const hit = travelMs(a.from!, a.to!, !!hits)
+  // The knock, then the captured piece landing back in its yard.
+  if (hits) return [hit, [28, flightMs - 28, 14]]
+  if (win) return [hit, [22, 70, 22, 70, 60]]
+  return [hit, a.to === 56 ? [14, 60, 24] : [14]]
+}
 
 // Times are relative to the move, not to receipt of a network packet.
 export type Tone = [

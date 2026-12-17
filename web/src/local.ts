@@ -127,3 +127,40 @@ function settle(r: View) {
   g.die = 0
   g.deadline = 0
 }
+// Names and avatars of the people who play on this device, by setup position. Kept apart from the
+// saved game, so they survive a game against the computer, a smaller table and a finished match.
+export const rosterKey = 'orbit.players.v1'
+export type Seat = { name: string; avatar: number }
+export function loadRoster(): (Seat | undefined)[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(rosterKey) || '[]')
+    if (!Array.isArray(list)) return []
+    return list
+      .slice(0, 4)
+      .map((p) =>
+        p &&
+        typeof p.name === 'string' &&
+        p.name.trim() &&
+        p.name.length <= 24 &&
+        Number.isInteger(p.avatar) &&
+        p.avatar >= 0 &&
+        p.avatar < 8
+          ? { name: p.name.trim(), avatar: p.avatar }
+          : undefined,
+      )
+  } catch {
+    return []
+  }
+}
+// Positions that are not people in this game keep their earlier names.
+export function saveRoster(players: Profile[]) {
+  const list = loadRoster()
+  players.forEach((p, i) => {
+    if (p.bot === undefined && p.name.trim()) list[i] = { name: p.name.trim(), avatar: p.avatar }
+  })
+  try {
+    localStorage.setItem(rosterKey, JSON.stringify(Array.from({ length: 4 }, (_, i) => list[i] ?? null)))
+  } catch {
+    /* Storage can be blocked. The game still starts. */
+  }
+}

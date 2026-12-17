@@ -12,7 +12,7 @@ import {
   finishMs,
 } from '../shared/timing.ts'
 import { flight, movement, pose } from '../web/src/motion.ts'
-import { score } from '../web/src/soundtrack.ts'
+import { buzz, score } from '../web/src/soundtrack.ts'
 
 test('all colors and all six distances use the same collision, sound and deadline clock', () => {
   for (const c of seats)
@@ -122,4 +122,33 @@ test('a finisher completes the last hop before shrinking into the center', () =>
   assert(pose(p, m, m.hit + 94).size < 1)
   assert.equal(pose(p, m, m.end).size, 0)
   assert(score(g.last!).some(([, ms]) => ms === m.hit))
+})
+test('every vibration starts on the beat of a sound and follows the piece it describes', () => {
+  // Die landing, a six, a plain step, a capture and a finish: each buzz shares a note's start time.
+  for (let die = 1; die <= 6; die++) {
+    const g = start('buzz', 'classic', defaults, [0, 2], 0, 0)
+    roll(g, 0, die, 0)
+    const [at, pattern] = buzz(g.last!)
+    assert.equal(at, tumbleMs)
+    assert.equal(pattern.length, die === 6 ? 3 : 1)
+    assert(score(g.last!).some(([, ms]) => ms === at))
+  }
+  const g = start('buzz', 'classic', defaults, [0, 2], 0, 0)
+  g.pawns[0][1] = 4
+  g.pawns[2][2] = 33
+  roll(g, 0, 3, 0)
+  move(g, 0, 1, g.ready)
+  const m = movement(g.last)!
+  const [at, pattern] = buzz(g.last!)
+  assert.equal(at, m.hit)
+  assert(score(g.last!).some(([, ms]) => ms === at))
+  assert.deepEqual(g.last!.victims, [[2, 2]])
+  // The second pulse lands with the captured piece back in its yard.
+  assert.equal(at + pattern[0] + pattern[1], m.hit + flightMs)
+  assert(score(g.last!).some(([, ms]) => ms === m.hit + flightMs))
+  const h = start('buzz', 'classic', defaults, [0, 2], 0, 0)
+  h.pawns[0][0] = 53
+  roll(h, 0, 3, 0)
+  move(h, 0, 0, h.ready)
+  assert.deepEqual(buzz(h.last!), [movement(h.last)!.hit, [14, 60, 24]])
 })

@@ -972,6 +972,7 @@ export function service(
                     name,
                     avatar,
                     body,
+                    seat: i,
                     mine: peer.data.uid === uid,
                   },
                 })

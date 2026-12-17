@@ -61,8 +61,10 @@ import {
   type Reply,
   type View,
   type Policy,
+  type Message,
 } from '../../shared/protocol.ts'
-import { travelMs, flightMs, tumbleMs, forcedMoveMs } from '../../shared/timing.ts'
+import { tumbleMs, forcedMoveMs } from '../../shared/timing.ts'
+import { buzz } from './soundtrack.ts'
 import { socket, send, silence, sound, cue, voice, unlock, muteAudio, fetchMatches } from './net.ts'
 import { choose } from '../../shared/ai.ts'
 import { Fx } from './fx.tsx'
@@ -110,6 +112,8 @@ const guest =
   random(['Sunny', 'Cosmic', 'Misty', 'Swift', 'Lucky', 'Starry']) +
     ' ' +
     random(['Fox', 'Panda', 'Tiger', 'Cat', 'Bear'])
+// Keep the generated name, so this device shows up under the same name every visit.
+remember('nick', guest)
 const initial = location.pathname.startsWith('/r/')
   ? normalize(location.pathname.slice(3).replace(/%20/gi, ' '))
   : ''
@@ -202,7 +206,9 @@ function App() {
   })
   const draft = useRef<{ value: string; action?: ReturnType<typeof crypto.randomUUID> }>({ value: '' })
   const [unread, mark] = useState(0),
-    [fx, playFx] = useState<{ at: number; i: number; emoji: number }[]>([])
+    [fx, playFx] = useState<{ at: number; i: number; emoji: number }[]>([]),
+    [peeks, setPeeks] = useState<{ at: number; i: number; text: string }[]>([]),
+    [cooling, setCooling] = useState(false)
   const pref = useRef(opt),
     opened = useRef('')
   const [side, setSide] = useState<number>()
@@ -247,11 +253,44 @@ function App() {
     offset = useRef(0),
     lock = useRef(false),
     timeout = useRef(0),
-    bubbles = useRef(new Map<number, number>())
+    bubbles = useRef(new Map<number, number>()),
+    peekTimers = useRef(new Map<number, number>()),
+    sentReactions = useRef<number[]>([])
   function resetReactions() {
-    for (const timer of bubbles.current.values()) clearTimeout(timer)
+    for (const timer of [...bubbles.current.values(), ...peekTimers.current.values()]) clearTimeout(timer)
     bubbles.current.clear()
+    peekTimers.current.clear()
     playFx([])
+    setPeeks([])
+  }
+  // A chat message also shows for a moment at the sender's corner of the board, as a speech bubble.
+  function peek(i: number, text: string) {
+    const g = current.current?.game
+    if (!g || g.phase === 'finished' || !g.order.includes(i)) return
+    clearTimeout(peekTimers.current.get(i))
+    const at = Date.now()
+    setPeeks((old) => [...old.filter((b) => b.i !== i), { i, at, text }])
+    peekTimers.current.set(
+      i,
+      window.setTimeout(() => {
+        peekTimers.current.delete(i)
+        setPeeks((old) => old.filter((b) => b.i !== i))
+      }, 3600),
+    )
+  }
+  // The server takes 3 reactions in 4 seconds. Pausing the tray here avoids an error toast.
+  function sendReaction(emoji: number) {
+    const now = Date.now()
+    const recent = sentReactions.current.filter((t) => now - t < 4000)
+    if (recent.length >= 3) return
+    recent.push(now)
+    sentReactions.current = recent
+    setTray(false)
+    if (recent.length >= 3) {
+      setCooling(true)
+      window.setTimeout(() => setCooling(false), 4000 - (now - recent[0]) + 50)
+    }
+    void act('react', { emoji })
   }
   function react(i: number, emoji: number, delay = 0) {
     const id = current.current?.game?.id
@@ -579,9 +618,13 @@ function App() {
       .on('gone', (c) => {
         if (c === current.current?.code) home()
       })
-      .on('message', (e) => {
-        if (e.code === current.current?.code && !e.message.mine && opened.current !== 'chat')
-          mark((n) => n + 1)
+      .on('message', (e: { code: string; message: Message }) => {
+        if (e.code !== current.current?.code || e.message.mine || opened.current === 'chat') return
+        mark((n) => n + 1)
+        if (document.hidden) return
+        if (!pref.current.mute) cue('chat')
+        if (pref.current.vibrate) navigator.vibrate?.(10)
+        if (e.message.seat !== undefined && !opened.current) peek(e.message.seat, e.message.body)
       })
       .on('clearChat', (code) => {
         if (code === current.current?.code) mark(0)
@@ -686,17 +729,20 @@ function App() {
   useEffect(() => {
     if (!g || !last || document.hidden) return
     const elapsed = Math.max(0, Date.now() + offset.current - last.at)
-    if (elapsed > 450) return
-    if (!opt.mute) sound(last, g.phase === 'finished', elapsed)
+    const win = g.phase === 'finished'
+    // A late packet joins the sound where the board animation is. Notes that already passed are skipped,
+    // and an old snapshot after a reconnect plays nothing.
+    if (!opt.mute) sound(last, win, elapsed)
     if (!opt.vibrate || !navigator.vibrate) return
-    const cut = !!last.victims?.length
-    const hit = last.kind === 'move' ? travelMs(last.from!, last.to!, cut) : 0
-    if (elapsed > hit + 60) return
+    // Only rolls made on this screen buzz. Other players' rolls would make the phone buzz all game.
+    if (last.kind !== 'move' && (local ? r?.players[last.by]?.bot !== undefined : last.by !== me)) return
+    const [at, pattern] = buzz(last, win)
+    if (elapsed > at + 60) return
     const id = window.setTimeout(
       () => {
-        if (pref.current.vibrate && !document.hidden) navigator.vibrate(cut ? [28, flightMs - 28, 14] : 14)
+        if (pref.current.vibrate && !document.hidden) navigator.vibrate(pattern)
       },
-      Math.max(0, hit - elapsed),
+      Math.max(0, at - elapsed),
     )
     return () => clearTimeout(id)
   }, [last?.at, g?.id])
@@ -879,7 +925,11 @@ function App() {
           value={nick}
           maxLength={24}
           onFocus={(e) => e.target.select()}
-          onChange={(e) => setNick(e.target.value)}
+          onChange={(e) => {
+            setNick(e.target.value)
+            // Saved as typed, so the next game on this device starts with it.
+            if (e.target.value.trim()) remember('nick', e.target.value.trim())
+          }}
         />
       </label>
       <Pencil onClick={() => document.getElementById('nick')?.focus()} size={18} />
@@ -890,7 +940,8 @@ function App() {
     ['auto', l('Auto-move a single choice', 'একটিই চাল থাকলে স্বয়ংক্রিয় চাল')],
     ['top', l('Top view', 'ওপর থেকে দেখুন')],
     ['reduce', l('Reduce motion', 'অ্যানিমেশন কমান')],
-    ['vibrate', l('Haptics', 'কম্পন')],
+    // Browsers without the Vibration API (Safari on iPhone) would show a switch that does nothing.
+    ...(('vibrate' in navigator ? [['vibrate', l('Haptics', 'কম্পন')]] : []) as [Pref, string][]),
     ['low', l('Low graphics', 'কম গ্রাফিক্স')],
     ['flat', l('2D board', '২ডি বোর্ড')],
   ]
@@ -1490,8 +1541,18 @@ function App() {
             <div className="boardDock">
               <Board
                 overlay={
-                  fx.length && !modal && !done ? (
+                  (fx.length || peeks.length) && !modal && !done ? (
                     <div className="reactionLayer" aria-live="polite">
+                      {peeks.map(({ i, at, text }) => (
+                        <div
+                          key={'m' + i + '-' + at}
+                          data-corner={corner(i)}
+                          className={'chatPeek c' + i + (opt.reduce ? ' still' : '')}
+                        >
+                          <b>{name(i)}</b>
+                          <span dir="auto">{text}</span>
+                        </div>
+                      ))}
                       {fx.map(({ i, at, emoji }) => (
                         <div
                           key={i + '-' + at}
@@ -1668,13 +1729,7 @@ function App() {
                     <div className="trayBackdrop" onClick={() => setTray(false)} />
                     <div className="reactions" role="group" aria-label={l('Reactions', 'প্রতিক্রিয়া')}>
                       {reactions.map((emoji, i) => (
-                        <button
-                          key={i}
-                          onClick={() => {
-                            setTray(false)
-                            void act('react', { emoji: i })
-                          }}
-                        >
+                        <button key={i} disabled={cooling} onClick={() => sendReaction(i)}>
                           {emoji}
                         </button>
                       ))}
@@ -1860,6 +1915,12 @@ function App() {
               bn={opt.bn}
               first={{ name: nick.trim() || guest, avatar }}
               saved={saved}
+              rename={(name, face) => {
+                setNick(name)
+                setAvatar(face)
+                remember('nick', name)
+                remember('avatar', face)
+              }}
               begin={useLocalGame}
               advanced={advanced}
               offlineReady={offlineReady}

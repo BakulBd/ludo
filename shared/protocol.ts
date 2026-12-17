@@ -29,7 +29,16 @@ export type ResumeMatch = {
   expires: number
 }
 export type View = Room & { me: number }
-export type Message = { mine: boolean; id: number; stamp: number; avatar: number; name: string; body: string }
+export type Message = {
+  mine: boolean
+  id: number
+  stamp: number
+  avatar: number
+  name: string
+  body: string
+  // Live messages only: the sender's seat, so the board can show the message at that corner.
+  seat?: number
+}
 export type Cmd =
   | 'profile'
   | 'chat'

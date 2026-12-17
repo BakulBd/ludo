@@ -112,8 +112,14 @@ export function sound(action: Action, win: boolean, elapsed: number) {
     if (at + 48 >= elapsed) note(hz, at / 1000, duration / 1000, end, volume, type, zero)
   }
 }
-export function cue(kind: 'turn' | 'tick') {
-  if (kind === 'turn')
+export function cue(kind: 'turn' | 'tick' | 'chat') {
+  // A soft rising pair for a message that arrives while the chat is closed.
+  if (kind === 'chat')
+    [880, 1319].forEach((n, i) => {
+      note(n, i * 0.075, 0.16, n, 0.032)
+      note(n * 2, i * 0.075, 0.07, n * 2, 0.006)
+    })
+  else if (kind === 'turn')
     [659, 988].forEach((n, i) => {
       note(n, i * 0.12, 0.3, n, 0.07)
       note(n * 2, i * 0.12, 0.14, n * 2, 0.012)
