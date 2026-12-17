@@ -28,7 +28,7 @@ let master: GainNode | undefined
 let muted = false
 const playing = new Set<AudioScheduledSourceNode>()
 const clips = new Map<number, AudioBuffer>()
-const voices = new Map<number, AudioBufferSourceNode>()
+const voices = new Map<number, Set<AudioScheduledSourceNode>>()
 function loadVoices(ctx: AudioContext) {
   const assets = [
     [0, new URL('./audio/laugh.mp3', import.meta.url)],
@@ -47,6 +47,7 @@ function loadVoices(ctx: AudioContext) {
 export function silence() {
   for (const o of playing) o.stop()
   playing.clear()
+  voices.clear()
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) silence()
@@ -63,7 +64,13 @@ export function unlock() {
       audio = new AudioContext()
       master = audio.createGain()
       master.gain.value = muted ? 0 : 1
-      master.connect(audio.destination)
+      const limiter = audio.createDynamicsCompressor()
+      limiter.threshold.value = -9
+      limiter.knee.value = 6
+      limiter.ratio.value = 10
+      limiter.attack.value = 0.002
+      limiter.release.value = 0.12
+      master.connect(limiter).connect(audio.destination)
       loadVoices(audio)
     }
     if (audio.state !== 'running') void audio.resume().catch(() => {})
@@ -80,6 +87,7 @@ function note(
   volume = 0.056,
   type: OscillatorType = 'sine',
   start = audio?.currentTime ?? 0,
+  group?: Set<AudioScheduledSourceNode>,
 ) {
   if (!audio || !master || muted || document.hidden || audio.state !== 'running') return
   const ctx = audio,
@@ -90,11 +98,13 @@ function note(
   o.frequency.setValueAtTime(freq, at)
   o.frequency.exponentialRampToValueAtTime(end, at + len)
   gain.gain.setValueAtTime(0.0001, at)
-  gain.gain.exponentialRampToValueAtTime(volume, at + 0.006)
+  gain.gain.exponentialRampToValueAtTime(volume, at + (len < 0.12 ? 0.002 : 0.006))
   gain.gain.exponentialRampToValueAtTime(0.0001, at + len)
   o.connect(gain).connect(master)
+  group?.add(o)
   playing.add(o)
   o.onended = () => {
+    group?.delete(o)
     playing.delete(o)
     o.disconnect()
     gain.disconnect()
@@ -129,17 +139,28 @@ export function cue(kind: 'turn' | 'tick' | 'chat') {
 export function voice(i: number, seat: number) {
   if (!audio || !master || muted || document.hidden || audio.state !== 'running') return
   const clip = clips.get(i)
-  voices.get(seat)?.stop()
+  for (const source of voices.get(seat) || []) source.stop()
+  const group = new Set<AudioScheduledSourceNode>()
+  voices.set(seat, group)
+  const now = audio.currentTime
+  const sing = (
+    freq: number,
+    time: number,
+    len: number,
+    end?: number,
+    volume?: number,
+    wave?: OscillatorType,
+  ) => note(freq, time, len, end, volume, wave, now, group)
   if (clip) {
     const source = audio.createBufferSource()
     const gain = audio.createGain()
     gain.gain.value = i === 2 ? 0.245 : 0.31
     source.buffer = clip
     source.connect(gain).connect(master)
-    voices.set(seat, source)
+    group.add(source)
     playing.add(source)
     source.onended = () => {
-      if (voices.get(seat) === source) voices.delete(seat)
+      group.delete(source)
       playing.delete(source)
       source.disconnect()
       gain.disconnect()
@@ -149,21 +170,21 @@ export function voice(i: number, seat: number) {
   }
   if (i === 9) {
     for (const t of [0, 0.46]) {
-      note(169, t, 0.21, 65, 0.13)
-      note(198, t + 0.14, 0.18, 88, 0.095)
+      sing(169, t, 0.21, 65, 0.13)
+      sing(198, t + 0.14, 0.18, 88, 0.095)
     }
     return
   }
   if (i === 1 || i === 7) {
-    note(100, 0, 0.56, 43, 0.125)
-    note(i === 1 ? 218 : 856, 0, 0.45, i === 1 ? 870 : 59, 0.07, 'triangle')
-    for (let j = 0; j < 11; j++) note(860 + ((j * 751) % 2400), 0.028 * j, 0.057, 220, 0.021, 'triangle')
+    sing(100, 0, 0.56, 43, 0.125)
+    sing(i === 1 ? 218 : 856, 0, 0.45, i === 1 ? 870 : 59, 0.07, 'triangle')
+    for (let j = 0; j < 11; j++) sing(860 + ((j * 751) % 2400), 0.028 * j, 0.057, 220, 0.021, 'triangle')
     return
   }
   if (i === 11) {
     for (const [j, hz] of [392, 494, 587, 784].entries()) {
-      note(hz, j * 0.099, 0.56, hz, 0.074, 'triangle')
-      note(hz * 2, j * 0.099, 0.42, hz * 2, 0.024)
+      sing(hz, j * 0.099, 0.56, hz, 0.074, 'triangle')
+      sing(hz * 2, j * 0.099, 0.42, hz * 2, 0.024)
     }
     return
   }
@@ -184,9 +205,9 @@ export function voice(i: number, seat: number) {
   phrases[i].forEach((n, j) => {
     const t = j * 0.126
     if (i === 0) {
-      for (const k of [1, 2, 3]) note(n * k, t, 0.15, n * k * 0.59, 0.085 / k, 'triangle')
+      for (const k of [1, 2, 3]) sing(n * k, t, 0.15, n * k * 0.59, 0.085 / k, 'triangle')
     } else if (i === 2) {
-      for (let k = 0; k < 8; k++) note(n + k * 181, t, 0.052, 226, 0.016, 'triangle')
-    } else note(n, t, 0.32, [1, 3, 7].includes(i) ? n * 1.75 : i === 8 ? n * 0.66 : n)
+      for (let k = 0; k < 8; k++) sing(n + k * 181, t, 0.052, 226, 0.016, 'triangle')
+    } else sing(n, t, 0.32, [1, 3, 7].includes(i) ? n * 1.75 : i === 8 ? n * 0.66 : n)
   })
 }

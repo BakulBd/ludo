@@ -12,6 +12,7 @@ import {
   finishMs,
 } from '../shared/timing.ts'
 import { flight, movement, pose } from '../web/src/motion.ts'
+import { contacts, tumble } from '../web/src/tumble.ts'
 import { buzz, score } from '../web/src/soundtrack.ts'
 
 test('all colors and all six distances use the same collision, sound and deadline clock', () => {
@@ -151,4 +152,22 @@ test('every vibration starts on the beat of a sound and follows the piece it des
   roll(h, 0, 3, 0)
   move(h, 0, 0, h.ready)
   assert.deepEqual(buzz(h.last!), [movement(h.last)!.hit, [14, 60, 24]])
+})
+
+test('each diminishing die bounce hits the sound timeline and settles without drift', () => {
+  const g = start('die', 'classic', defaults, [0, 2], 0, 0)
+  roll(g, 0, 6, 0)
+  const notes = score(g.last!)
+  let peak = Infinity
+  for (const [i, u] of contacts.entries()) {
+    assert.equal(tumble(u).lift, 0)
+    assert(notes.some(([, at]) => at === Math.round(u * tumbleMs)))
+    if (i) {
+      const { lift } = tumble((contacts[i - 1] + u) / 2)
+      assert(lift > 0 && lift < peak)
+      peak = lift
+    }
+  }
+  assert.equal(tumble(1).spin, 1)
+  assert.equal(tumble(1).scale, 1)
 })

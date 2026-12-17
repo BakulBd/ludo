@@ -1,6 +1,7 @@
 import { tumbleMs } from '../../shared/timing.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId } from 'react'
-import { skins } from './skins.ts'
+import { tumble } from './tumble.ts'
+import { skins, pips } from './skins.ts'
 import { available } from './board.tsx'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
@@ -22,7 +23,7 @@ function Tumble({
   const spin = useMemo(() => new T.Quaternion(), [])
   const euler = useMemo(() => new T.Euler(), [])
   useLayoutEffect(() => {
-    camera.position.set(0, -3, 9)
+    camera.position.set(0, -4.25, 9)
     camera.lookAt(0, 0, 0)
     camera.zoom = Math.min(size.width, size.height) / 1.72
     camera.updateProjectionMatrix()
@@ -43,12 +44,13 @@ function Tumble({
   }, [at, face, reduce, skin])
   useFrame(() => {
     const u = reduce || document.hidden ? 1 : THREEClamp((Date.now() + offset - at) / tumbleMs)
-    const v = 1 - (1 - u) ** 1.52
+    const { spin: v, lean, lift, scale } = tumble(u)
+    const turn = v * 2 * Math.PI
     cube.quaternion
       .slerpQuaternions(start.current, target, v)
-      .multiply(spin.setFromEuler(euler.set(v * 2 * Math.PI, v * 2 * Math.PI, 0)))
-    cube.position.y = Math.abs(Math.sin(u * 2 * Math.PI)) * 0.15 * (1 - u)
-    cube.scale.setScalar(1 - 0.16 * Math.sin(u * Math.PI))
+      .multiply(spin.setFromEuler(euler.set(turn + lean, turn, 0.46 * Math.sin(turn) + 0.4 * lean)))
+    cube.position.set(-0.23 * lift, 0.12 * lift, 0.7 * lift)
+    cube.scale.setScalar(scale)
     if (!gl.domElement.dataset.painted) {
       gl.domElement.dataset.painted = 'yes'
       requestAnimationFrame(show)
@@ -75,18 +77,17 @@ function Pips({ skin, face, at, offset, reduce }: Props) {
     animate()
     return () => cancelAnimationFrame(frame)
   }, [at, offset, reduce])
-  const spin = 1 - (1 - phase) ** 1.6
+  const { spin, lift, lean, scale } = tumble(phase)
   const side = phase < 0.86 ? [1, 5, 3, 2, 4, 6, 2, 3][Math.floor(spin * 8)] : face
 
-  const marks = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]][side - 1]
+  const marks = pips[side]
   return (
     <svg
       viewBox="0 0 60 60"
       style={{
         width: '68%',
         height: '68%',
-        transform:
-          'rotate(' + (8 + 360 * spin) + 'deg) scale(' + (1 - 0.15 * Math.sin(phase * Math.PI)) + ')',
+        transform: `translateY(${-35 * lift}%) rotate(${8 + 360 * spin + 28 * lean}deg) scale(${scale})`,
       }}
     >
       <defs>
@@ -96,6 +97,12 @@ function Pips({ skin, face, at, offset, reduce }: Props) {
           <stop offset=".55" stopColor="white" stopOpacity="0" />
           <stop offset=".92" stopColor="#211631" stopOpacity=".16" />
           <stop offset="1" stopColor="#211631" stopOpacity=".39" />
+        </linearGradient>
+        <linearGradient id={id + 'pip'} x1="0" x2="0" y1="0" y2="1">
+          <stop stopColor="#150d23" />
+          <stop offset=".32" stopColor={skins[skin][3]} />
+          <stop offset=".8" stopColor={skins[skin][3]} />
+          <stop offset="1" stopColor="#927978" />
         </linearGradient>
       </defs>
       <rect width="60" height="60" rx="10" fill={skins[skin][2]} />
@@ -108,7 +115,7 @@ function Pips({ skin, face, at, offset, reduce }: Props) {
           r="5"
           stroke="#fff7"
           strokeWidth=".7"
-          fill={skins[skin][3]}
+          fill={'url(#' + id + 'pip)'}
         />
       ))}
     </svg>
@@ -121,7 +128,7 @@ export default function Dice(props: Props) {
   return (
     <>
       {!shown && <Pips {...props} />}
-      <Canvas orthographic frameloop="demand" gl={{ antialias: true }} dpr={2}>
+      <Canvas flat orthographic frameloop="demand" gl={{ antialias: true }} dpr={2}>
         <Tumble {...props} lost={() => set(true)} show={() => show(true)} />
       </Canvas>
     </>

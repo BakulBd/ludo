@@ -1486,6 +1486,86 @@ body:has(.playing) .sky {
   --dy: 3cqw;
   animation-delay: 0.32s;
 }
+/* Keep motion inside the sender's yard. Match the beat of the short voice clips. */
+.emojiFx[data-reaction='0'] span {
+  animation: chuckle 210ms ease-in-out 4;
+}
+.emojiFx[data-reaction='2'] span {
+  animation: clap 225ms ease-out 4;
+}
+.emojiFx[data-reaction='9'] span {
+  animation: heartbeat 460ms ease-out 2;
+}
+.emojiFx:is([data-reaction='4'], [data-reaction='8']) span {
+  animation: sigh 750ms ease-in-out both;
+}
+.emojiFx:is([data-reaction='3'], [data-reaction='7']) span {
+  animation: gasp 580ms ease-out both;
+}
+.emojiFx:is([data-reaction='1'], [data-reaction='5'], [data-reaction='11']) span {
+  animation: victory 810ms ease-in-out both;
+}
+.emojiFx:is([data-reaction='4'], [data-reaction='9']) i {
+  color: #ffabbc;
+}
+.emojiFx:is([data-reaction='0'], [data-reaction='8']) i {
+  color: #abedff;
+}
+@keyframes chuckle {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  44% {
+    transform: translateY(-8%) rotate(5deg) scale(1.04);
+  }
+  75% {
+    transform: translateY(2%) scale(1.06, 0.92);
+  }
+}
+@keyframes clap {
+  18% {
+    transform: rotate(6deg) scale(0.89);
+  }
+  45% {
+    transform: rotate(-5deg) scale(1.1);
+  }
+}
+@keyframes heartbeat {
+  9% {
+    transform: scale(1.16);
+  }
+  25% {
+    transform: scale(0.98);
+  }
+  39% {
+    transform: scale(1.11);
+  }
+}
+@keyframes sigh {
+  30% {
+    transform: translateY(-7%) rotate(-9deg);
+  }
+  100% {
+    transform: translateY(4%) rotate(8deg);
+  }
+}
+@keyframes gasp {
+  32% {
+    transform: scale(1.19) translateY(-6%);
+  }
+  66% {
+    transform: scale(0.94);
+  }
+}
+@keyframes victory {
+  24% {
+    transform: translateY(-10%) rotate(-13deg);
+  }
+  58% {
+    transform: translateY(-5%) rotate(10deg) scale(1.09);
+  }
+}
 @keyframes cheerSpark {
   from {
     opacity: 0;

@@ -159,6 +159,7 @@ try {
   for (const i of [6, 7, 0, 1, 2, 3, 4, 5]) {
     const p = await page(),
       { code, cookie } = ids[i]
+    if (i < 6) await p.addInitScript((k) => localStorage.setItem('skin', String(k)), i)
     await p.context().addCookies([{ url, name: 'orbit', value: cookie, httpOnly: true }])
     await p.goto(url + '/r/' + code)
     await p.waitForSelector('.match .board canvas')
@@ -176,6 +177,8 @@ try {
       assert((await p.locator('.turnColor').innerText()).includes(label))
       assert((await current.locator('small').innerText()).includes(label))
       if (i < 6) {
+        await p.locator('.die canvas[data-painted]').waitFor()
+        await p.locator('.die svg').waitFor({ state: 'detached' })
         const die = (await p.locator('.die[aria-label="Die ' + (i + 1) + '"]').boundingBox())!
         await p.screenshot({
           path: 'docs/screenshots/die-' + (i + 1) + '.png',

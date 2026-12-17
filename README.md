@@ -79,6 +79,8 @@ npm run test:chat
 npm run test:pairs
 npm run test:table
 npm run test:dice
+npm run test:skins
+npm run test:feedback
 UHD=1 npm run e2e
 npm run load
 ```

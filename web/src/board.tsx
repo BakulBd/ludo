@@ -50,20 +50,26 @@ export type BoardProps = {
 }
 export const boardRotation = (me = 3, fixed = false) => (fixed ? 0 : 3 - me)
 export const boardCorner = (i: number, me: number, fixed: boolean) => (i + boardRotation(me, fixed)) % 4
+// A stack offers one route. Both the board and the buttons use its representative token.
+export function moveOptions(g: Game | undefined | null, choices: number[], select?: number) {
+  const options = new Map<number, number>()
+  if (g)
+    for (const token of choices) {
+      const position = g.pawns[moving(g)][token]
+      if (!options.has(position) || token === select) options.set(position, token)
+    }
+  return options
+}
 export function layout({ game: g, me = 3, select, fixed, ready }: BoardProps) {
   const choices = g && g.turn === me && ready !== false ? legal(g) : []
+  const options = moveOptions(g, choices, select)
   const path = g && select !== undefined && choices.includes(select) ? preview(g, select).path : []
-  // What each legal move would do, so capturing and finishing moves stand out before the tap.
-  const outcome = new Map(choices.map((t) => [t, preview(g!, t)]))
-  const targets = new Set<string>()
-  outcome.forEach(({ victims }) => victims.forEach(([d, i]) => targets.add(d + '-' + i)))
   const pieces = (g?.pawns || demo).flatMap((vals, c) =>
     vals.flatMap((n, t) => {
       // A finished token is absent in the snapshot. Keep it on screen through its final hop.
       const finishing = g?.last?.kind === 'move' && g.last.color === c && g.last.token === t && !ready
       if ((n === 56 && !finishing) || (g && !g.order.includes(c))) return []
       const enabled = !!g && moving(g) === c && choices.includes(t)
-      const move = enabled ? outcome.get(t) : undefined
       return [
         {
           c,
@@ -71,9 +77,7 @@ export function layout({ game: g, me = 3, select, fixed, ready }: BoardProps) {
           n,
           p: point(c, n, t),
           enabled,
-          kill: !!move?.victims.length,
-          home: move?.to === 56,
-          target: targets.has(c + '-' + t),
+          numbered: enabled && options.size > 1 && n >= 0 && options.get(n) === t,
         },
       ]
     }),
@@ -308,7 +312,7 @@ function Flat(props: BoardProps) {
         />
         <use href={'#' + id + 'star'} fill={fill('metal')} transform="scale(1.96)" />
       </g>
-      {pieces.map(({ x, y, size, enabled, c, t, kill, home, target }) => (
+      {pieces.map(({ x, y, size, enabled, c, t, numbered }) => (
         <g
           key={c + '-' + t}
           onClick={() => enabled && props.pick?.(t)}
@@ -327,13 +331,10 @@ function Flat(props: BoardProps) {
             opacity=".55"
           />
           <g transform={pos([x, y]) + ' scale(' + size + ')'}>
-            {target && (
-              <circle r=".6" fill="none" stroke="#ff2e48" strokeWidth=".09" strokeDasharray=".18 .1" />
-            )}
             <circle
               r=".43"
               fill={hues[c]}
-              stroke={enabled ? (kill ? '#ff2e48' : home ? '#ffd34a' : '#ffef64') : fill('metal')}
+              stroke={enabled ? (props.select === t ? '#ffaf17' : '#ffef64') : fill('metal')}
               strokeWidth={enabled ? 0.17 : 0.055}
             />
             <circle r=".41" fill={fill('tray')} />
@@ -347,9 +348,18 @@ function Flat(props: BoardProps) {
               transform="rotate(-23 -.15 -.294)"
               fill="#fff9"
             />
-            <text textAnchor="middle" y=".058" fontSize=".39" fill={c === 1 ? '#633004' : '#fff'}>
-              {marks[c]}
-            </text>
+            {numbered ? (
+              <>
+                <circle cy="-.068" r=".26" fill="#fff6cd" stroke="#54310c" strokeWidth=".025" />
+                <text textAnchor="middle" y=".08" fontWeight="900" fontSize=".42" fill="#20142c">
+                  {t + 1}
+                </text>
+              </>
+            ) : (
+              <text textAnchor="middle" y=".058" fontSize=".39" fill={c === 1 ? '#633004' : '#fff'}>
+                {marks[c]}
+              </text>
+            )}
           </g>
         </g>
       ))}
@@ -369,9 +379,9 @@ function Flat(props: BoardProps) {
           key={i}
           transform={pos(p)}
           r={i === path.length - 1 ? 0.48 : 0.15}
-          stroke="#5f3b18"
-          strokeWidth=".06"
-          fill="#ffda49"
+          stroke={i === path.length - 1 ? '#ffbc19' : '#5f3b18'}
+          strokeWidth={i === path.length - 1 ? '.095' : '.06'}
+          fill={i === path.length - 1 ? 'transparent' : '#ffda49'}
           onClick={i === path.length - 1 ? props.confirm : undefined}
         />
       ))}

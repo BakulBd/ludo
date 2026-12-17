@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { seats, marks, rotate, yard } from '../../shared/game.ts'
-import { skins } from './skins.ts'
+import { skins, pips } from './skins.ts'
 import { cells, hues } from './board.tsx'
 
 const pi = Math.PI
@@ -182,6 +182,29 @@ export function turnRim() {
     g.strokeStyle = '#ffcf62'
     g.stroke()
   }, 512)
+}
+export function numberCap(t: number) {
+  return new T.MeshBasicMaterial({
+    map: texture((g) => {
+      const gold = g.createLinearGradient(0, 0, 84, 124)
+      gold.addColorStop(0, '#fff')
+      gold.addColorStop(0.55, '#fff5cd')
+      gold.addColorStop(1, '#ffc24e')
+      g.beginPath()
+      g.arc(64, 64, 59, 0, 2 * pi)
+      g.fillStyle = gold
+      g.fill()
+      g.strokeStyle = '#58380e'
+      g.lineWidth = 5
+      g.stroke()
+      g.font = '900 102px sans-serif'
+      g.textAlign = 'center'
+      g.fillStyle = '#1a1228'
+      g.fillText(String(t + 1), 64, 101)
+    }),
+    transparent: true,
+    depthWrite: false,
+  })
 }
 function label(c: number) {
   return new T.MeshBasicMaterial({
@@ -448,82 +471,65 @@ export function pawn(c: number, low: boolean) {
   mesh(root, new T.TorusGeometry(0.196, 0.038, 8, 32), band, 0, 0, 0.643)
   mesh(root, new T.SphereGeometry(0.324, low ? 20 : 40, low ? 14 : 26), paint, 0, 0, 0.946)
   const mark = mesh(root, new T.PlaneGeometry(0.32, 0.32), label(c), 0, -0.113, 1.257)
+  mark.name = 'cap'
   mark.rotation.x = 0.35
   return root
 }
-const dots = [
-  [],
-  [[0, 0]],
-  [
-    [-1, 1],
-    [1, -1],
-  ],
-  [
-    [-1, 1],
-    [0, 0],
-    [1, -1],
-  ],
-  [
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
-    [1, 1],
-  ],
-  [
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
-    [1, 1],
-    [0, 0],
-  ],
-  [
-    [-1, 1],
-    [1, -1],
-    [-1, -1],
-    [1, 1],
-    [-1, 0],
-    [1, 0],
-  ],
-]
 export const faceOrder = [2, 5, 3, 4, 1, 6]
 export function die(skin = 0) {
   const [, , base, pip] = skins[skin]
   const mats = faceOrder.map((face) => {
-    const mat = material('#ffffff', 0.25)
-    mat.envMapIntensity = 0.22
+    const gold = skin === 1
+    const mat = material('#ffffff', gold ? 0.31 : 0.26, gold ? 0.21 : 0.025)
+    mat.clearcoat = 0.38
+    mat.clearcoatRoughness = 0.2
+    const marks = pips[face].map((j) => [32 + 32 * (j % 3), 32 + 32 * Math.floor(j / 3)])
     mat.map = texture((c) => {
       c.fillStyle = base
       c.fillRect(0, 0, 128, 128)
-      const edge = c.createRadialGradient(40, 28, 4, 64, 64, 85)
-      edge.addColorStop(0, '#ffffff24')
-      edge.addColorStop(0.72, '#250f3607')
-      edge.addColorStop(1, '#230a3144')
+      const edge = c.createRadialGradient(32, 20, 0, 64, 64, 78)
+      edge.addColorStop(0, gold ? '#fff4ab91' : '#ffffff38')
+      edge.addColorStop(0.55, '#250f3604')
+      edge.addColorStop(0.86, '#230a312e')
+      edge.addColorStop(1, '#21073155')
       c.fillStyle = edge
       c.fillRect(0, 0, 128, 128)
-      for (const [u, v] of dots[face]) {
-        const x = 64 + u * 31,
-          y = 64 + v * 31
+      for (const [x, y] of marks) {
         c.beginPath()
-        c.arc(x, y, 10.8, 0, 2 * pi)
-        const g = c.createLinearGradient(x, y - 10, x, y + 10)
-        g.addColorStop(0, '#100a26')
-        g.addColorStop(0.35, pip)
-        g.addColorStop(1, pip)
+        c.arc(x, y, 11.2, 0, 2 * pi)
+        const g = c.createLinearGradient(x, y - 11, x, y + 11)
+        g.addColorStop(0, '#140824')
+        g.addColorStop(0.29, pip)
+        g.addColorStop(0.78, pip)
+        g.addColorStop(1, '#927978')
         c.fillStyle = g
         c.fill()
-        c.lineWidth = 1.6
-        const rim = c.createLinearGradient(x, y - 10, x, y + 10)
-        rim.addColorStop(0, '#261634ab')
-        rim.addColorStop(1, '#fff5cfc4')
+        c.lineWidth = 1.9
+        const rim = c.createLinearGradient(x, y - 11, x, y + 11)
+        rim.addColorStop(0, '#221332ac')
+        rim.addColorStop(1, '#fff5cfd9')
         c.strokeStyle = rim
         c.stroke()
       }
     }, 256)
-    mat.bumpMap = mat.map
-    mat.bumpScale = 0.025
+    // Pip depth is independent of ink. Light pips on a dark shell are recessed too.
+    mat.bumpMap = texture((c) => {
+      c.fillStyle = '#fff'
+      c.fillRect(0, 0, 128, 128)
+      for (const [x, y] of marks) {
+        const hollow = c.createRadialGradient(x, y, 0, x, y, 12)
+        hollow.addColorStop(0, '#000')
+        hollow.addColorStop(0.65, '#333')
+        hollow.addColorStop(1, '#fff')
+        c.fillStyle = hollow
+        c.fillRect(x - 12, y - 12, 24, 24)
+      }
+    })
+    mat.bumpMap.colorSpace = T.NoColorSpace
+    mat.bumpScale = 0.019
     return mat
   })
-  return new T.Mesh(new RoundedBoxGeometry(1, 1, 1, 5, 0.146), mats)
+  return new T.Mesh(new RoundedBoxGeometry(1, 1, 1, 5, 0.135), mats)
 }
 export function faceUp(n: number) {
   const normal = new T.Vector3().fromArray(

@@ -8,7 +8,7 @@ These are the house rules for this game. The host selects the mode, seats and sw
 - Tap the die. In a standard match the server draws with Node crypto.randomInt(1,7). Quick opening is on by default. If a player's first two rolls both miss six, their own third is a guaranteed six. This is the only assisted result in standard play. A natural six ends that assistance. Turn it off for independent fair rolls throughout.
 - A six deploys one piece from the yard, consuming the roll, or advances one legal piece by six. The entry switch also permits deployment with one. Do not split, reverse or overshoot a roll.
 - A six, capture or finish grants at most one extra roll. The latter two bonuses are independent switches. A non-six resets the six streak. A third consecutive six normally loses that roll alone and ends the turn. Earlier moves stand. The penalty can be disabled. An unusable six otherwise earns the extra roll. Other unusable rolls pass.
-- Tap a legal piece to move it. A red ring marks a move that captures, a red ring around a rival marks the piece it would hit, and a gold ring marks a move that finishes. Turn on Preview before moving in Settings to see the path first, then confirm or tap its destination. Equal moves from the same position count as one choice for optional automatic play. Selecting a piece cancels automatic play.
+- Tap a legal piece to move it. All legal pieces share the same highlight. Players spot their own opportunities, with capture feedback only after a move. Turn on Preview before moving in Settings to see the path first, then confirm or tap its destination. Equal moves from the same position count as one choice for optional automatic play. Selecting a piece cancels automatic play.
 
 ## Route and capture
 
@@ -36,7 +36,7 @@ When everyone goes offline the game suspends, including a pending die. The defau
 
 Dice settle after 880 ms. A legal roll allows a move after 960 ms. A blocked roll or third-six penalty allows the next roll after 1,490 ms. The authoritative deadline starts after that wait. The optional automatic move waits 680 ms once a sole distinct choice is ready. A normal step takes 164 ms and a yard release takes 440 ms. The final step of a capture takes 245 ms. The victim flies for 1,040 ms, bounces for 228 ms and settles for 128 ms.
 
-The board highlights every legal token. The alternative row offers one choice per starting position, including a single choice to bring out a piece. Tap a particular token on the board if several share that position. Turning off auto-move keeps the alternative button available for a forced move.
+The board highlights every legal token. When there are multiple choices, match the number on a piece to its shortcut below the board. Stacked pieces on the same route share a single shortcut. Use + to bring out a piece. Tap a particular token on the board if several share that position. Turning off auto-move keeps the alternative button available for a forced move.
 
 ## Custom online matches
 

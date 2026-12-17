@@ -1,3 +1,4 @@
+import { contacts } from './tumble.ts'
 import type { Action } from '../../shared/game.ts'
 import { tumbleMs, flightMs, kickStyle, reboundMs, stepMs, travelMs } from '../../shared/timing.ts'
 // Vibration for an action, on the same beat as its loudest sound: [ms after the action, pattern].
@@ -7,7 +8,10 @@ export function buzz(a: Action, win = false): [number, number[]] {
   const hits = a.victims?.length || 0
   const hit = travelMs(a.from!, a.to!, !!hits)
   // The knock, then the captured piece landing back in its yard.
-  if (hits) return [hit, [28, flightMs - 28, 14]]
+  if (hits) {
+    const strike = hits > 1 ? 36 : 28
+    return [hit, [strike, flightMs - strike, 14, reboundMs - 14, 8]]
+  }
   if (win) return [hit, [22, 70, 22, 70, 60]]
   return [hit, a.to === 56 ? [14, 60, 24] : [14]]
 }
@@ -34,13 +38,15 @@ export function score(a: Action, win = false) {
     notes.push([hz, at, length, end, volume, wave])
   }
   if (a.kind !== 'move') {
-    // Dry rolling clicks, followed by a lower double impact on the table.
-    ;[0, 0.092, 0.216, 0.357, 0.505, 0.651, 0.79, 0.91, 1].forEach((fraction, i) => {
+    // A corner hitting wood excites a short bright click and a lower resonance.
+    // After launch, each audible contact corresponds to the next smaller bounce.
+    contacts.forEach((fraction, i) => {
       const at = Math.round(fraction * tumbleMs)
-      const landing = fraction === 1
-      const gain = landing ? 1.24 : 0.95 - fraction * 0.39
-      play(landing ? 1090 : 1460 + ((i * 193) % 590), at, 34, 365, 0.044 * gain, 'triangle')
-      play(landing ? 216 : 282 + ((i * 29) % 85), at, landing ? 95 : 59, 88, 0.085 * gain)
+      const strength = [0.62, 1.12, 0.87, 0.64, 0.8][i]
+      play(1770 - 125 * i, at, 37, 390, 0.055 * strength, 'triangle')
+      play(246 + 13 * i, at, 102, 89, 0.112 * strength)
+      play(824 + 42 * i, at + 3, 64, 672, 0.027 * strength)
+      play(2860 - 116 * i, at + 1, 26, 1160, 0.017 * strength)
     })
     if (a.kind === 'roll' && a.die === 6)
       [784, 988, 1319].forEach((hz, i) => play(hz, tumbleMs + 62 * i, 220, hz, 0.05, 'triangle'))

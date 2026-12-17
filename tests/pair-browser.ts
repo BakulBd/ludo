@@ -82,15 +82,22 @@ try {
     })
     p.setDefaultTimeout(18000)
     await p.context().addCookies([{ url, name: 'orbit', value: cookie, httpOnly: true }])
-    await p.addInitScript(() => {
-      localStorage.settings = JSON.stringify({ flat: false, auto: false, preview: false })
-    })
+    await p.addInitScript((second) => {
+      localStorage.settings = JSON.stringify({ flat: false, auto: false, preview: false, bn: second })
+    }, second)
     await p.goto(url + '/r/' + code)
     await p.waitForSelector('.board canvas')
+    await p.waitForSelector('.die canvas[data-painted]')
+    await p.locator('.die svg').waitFor({ state: 'detached' })
     const btn = p.locator('.choices button')
     await btn.first().waitFor()
-    const target = second ? 'Capture' : 'Share square'
-    await p.locator('.choices').getByText(target, { exact: false }).first().waitFor()
+    const labels = await btn.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label')))
+    assert.equal(labels.length, second ? 2 : 1)
+    assert.doesNotMatch(
+      [await p.locator('.choices').innerText(), await p.locator('.hint').innerText(), ...labels].join(' '),
+      /capture|share square|safe landing|finish|কাট|নিরাপদ|একই ঘর|✦|★/i,
+    )
+    if (second) assert.equal(labels[0]!.replace('1', '2'), labels[1])
     await p.waitForTimeout(1300)
     const board = p.locator('.board')
     const box = (await board.boundingBox())!

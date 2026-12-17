@@ -40,18 +40,7 @@ import {
   Bot,
   WifiOff,
 } from 'lucide-react'
-import {
-  colors,
-  marks,
-  seats,
-  legal,
-  preview,
-  count,
-  progress,
-  moving,
-  ally,
-  type Rules,
-} from '../../shared/game.ts'
+import { colors, marks, seats, legal, count, progress, moving, ally, type Rules } from '../../shared/game.ts'
 import {
   normalize,
   alphabet,
@@ -64,17 +53,18 @@ import {
   type Message,
 } from '../../shared/protocol.ts'
 import { tumbleMs, forcedMoveMs } from '../../shared/timing.ts'
+import { pulse, stopPulse } from './haptics.ts'
 import { buzz } from './soundtrack.ts'
 import { socket, send, silence, sound, cue, voice, unlock, muteAudio, fetchMatches } from './net.ts'
 import { choose } from '../../shared/ai.ts'
 import { Fx } from './fx.tsx'
-import { Board, Dice, boardCorner } from './board.tsx'
+import { Board, Dice, boardCorner, moveOptions } from './board.tsx'
 import { useFullscreen } from './fullscreen.ts'
 import { LocalSetup } from './local-setup.tsx'
 import { loadLocal, localKey, localCode, localStep, humans } from './local.ts'
 import { Avatar } from './avatar.tsx'
 import { Chat } from './chat.tsx'
-import { skins } from './skins.ts'
+import { skins, pips } from './skins.ts'
 import { Sky } from './sky.tsx'
 import '@fontsource-variable/nunito'
 import '@fontsource-variable/baloo-2'
@@ -197,6 +187,11 @@ function App() {
   }, [opt.mute])
   const toggle = (key: Pref) => {
     const next = { ...opt, [key]: !opt[key] }
+    if (key === 'preview') select(undefined)
+    if (key === 'vibrate') {
+      if (next.vibrate) pulse([12, 60, 14])
+      else stopPulse()
+    }
     setOpt(next)
     remember('settings', JSON.stringify(next))
   }
@@ -283,6 +278,7 @@ function App() {
     const now = Date.now()
     const recent = sentReactions.current.filter((t) => now - t < 4000)
     if (recent.length >= 3) return
+    if (pref.current.vibrate) pulse([9], true)
     recent.push(now)
     sentReactions.current = recent
     setTray(false)
@@ -344,15 +340,8 @@ function App() {
     seat = local ? (solo ? people[0] : botTurn ? -1 : me) : me,
     mine = g?.turn === me && !botTurn
   const choices = g && mine ? legal(g) : [],
-    chosen = g && sel !== undefined && choices.includes(sel) ? preview(g, sel) : null
-  // All tokens at the same progress have the same route and outcome. The board
-  // still accepts any of them, while the large controls show one per decision.
-  const optionsByPosition = new Map<number, number>()
-  if (g)
-    for (const token of choices) {
-      const position = g.pawns[moving(g)][token]
-      if (!optionsByPosition.has(position) || token === sel) optionsByPosition.set(position, token)
-    }
+    chosen = sel !== undefined && choices.includes(sel)
+  const optionsByPosition = moveOptions(g, choices, sel)
   const forced = optionsByPosition.size === 1
   const name = (i: number) => r?.players[i]?.name || '',
     color = (i: number) => l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i])
@@ -408,6 +397,7 @@ function App() {
     roomAddress('/#play')
   }
   function home() {
+    stopPulse()
     silence()
     mark(0)
     draft.current = { value: '' }
@@ -623,7 +613,7 @@ function App() {
         mark((n) => n + 1)
         if (document.hidden) return
         if (!pref.current.mute) cue('chat')
-        if (pref.current.vibrate) navigator.vibrate?.(10)
+        if (pref.current.vibrate) pulse([10], true)
         if (e.message.seat !== undefined && !opened.current) peek(e.message.seat, e.message.body)
       })
       .on('clearChat', (code) => {
@@ -734,13 +724,14 @@ function App() {
     // and an old snapshot after a reconnect plays nothing.
     if (!opt.mute) sound(last, win, elapsed)
     if (!opt.vibrate || !navigator.vibrate) return
-    // Only rolls made on this screen buzz. Other players' rolls would make the phone buzz all game.
-    if (last.kind !== 'move' && (local ? r?.players[last.by]?.bot !== undefined : last.by !== me)) return
+    // Feel your own actions and hits on your own pieces. Ignore routine opponent moves.
+    const own = local ? r?.players[last.by]?.bot === undefined : last.by === me
+    if (!own && !last.victims?.some(([seat]) => seat === you)) return
     const [at, pattern] = buzz(last, win)
     if (elapsed > at + 60) return
     const id = window.setTimeout(
       () => {
-        if (pref.current.vibrate && !document.hidden) navigator.vibrate(pattern)
+        if (pref.current.vibrate && !document.hidden) pulse(pattern)
       },
       Math.max(0, at - elapsed),
     )
@@ -788,7 +779,7 @@ function App() {
       () => {
         if (document.hidden) return
         if (!pref.current.mute) cue('turn')
-        if (pref.current.vibrate) navigator.vibrate?.([30, 60, 30])
+        if (pref.current.vibrate) pulse([19, 58, 19])
       },
       Math.max(0, g.ready - offset.current - Date.now()),
     )
@@ -1166,19 +1157,9 @@ function App() {
           : mine && moving(g) !== me
             ? l('Moving your partner’s pieces', 'সঙ্গীর গুটি চালছেন') + ' · ' + color(moving(g))
             : chosen
-              ? chosen.to === 56
-                ? l('Finish!', 'ঘরে যাবে!')
-                : chosen.victims.length
-                  ? l('Capture ×', 'কাটবেন ×') + chosen.victims.length
-                  : chosen.defended
-                    ? l('Share square · Capture with ', 'একই ঘর · কাটতে লাগবে ') + chosen.defended
-                    : chosen.star
-                      ? l('★ Safe landing', '★ নিরাপদ ঘর')
-                      : l('Move ', 'এগোবে ') + g.die
+              ? l('Piece #', 'গুটি #') + (sel! + 1) + ' · ' + l('Move ', 'চাল ') + g.die
               : mine && ready && choices.length && !(last?.die === 6 && g.sixes === 2 && g.rules.penalty)
-                ? !forced && choices.some((t) => preview(g, t).victims.length)
-                  ? l('Capture available', 'গুটি কাটার সুযোগ')
-                  : ''
+                ? ''
                 : last && hint
                   ? name(last.by) +
                     ' · ' +
@@ -1557,6 +1538,7 @@ function App() {
                         <div
                           key={i + '-' + at}
                           data-corner={corner(i)}
+                          data-reaction={emoji}
                           className={'emojiFx c' + i + (opt.reduce ? ' still' : '')}
                         >
                           <span>{reactions[emoji]}</span>
@@ -1649,19 +1631,12 @@ function App() {
                   {ready &&
                     !(forced && opt.auto && !chosen) &&
                     [...optionsByPosition].map(([position, t]) => {
-                      const outcome = preview(g, t)
                       const label =
                         position < 0
                           ? l('Bring out', 'গুটি বের করুন')
-                          : outcome.to === 56
-                            ? l('Finish', 'ঘরে নিন')
-                            : outcome.victims.length
-                              ? l('Capture', 'কাটুন')
-                              : outcome.defended
-                                ? l('Share square', 'একই ঘরে উঠুন')
-                                : forced
-                                  ? l('Move', 'চাল দিন') + ' ' + g.die
-                                  : ''
+                          : forced
+                            ? l('Move', 'চাল দিন') + ' ' + g.die
+                            : ''
                       const compact = optionsByPosition.size > 2
                       return (
                         <button
@@ -1679,17 +1654,7 @@ function App() {
                           }
                           onClick={() => tap(t)}
                         >
-                          <span>
-                            {position < 0 ? (
-                              <Plus size={18} />
-                            ) : outcome.victims.length ? (
-                              '✦'
-                            ) : outcome.star ? (
-                              '★'
-                            ) : (
-                              marks[moving(g)]
-                            )}
-                          </span>
+                          <span>{position < 0 ? <Plus size={18} /> : marks[moving(g)]}</span>
                           {label && !compact ? label : t + 1}
                         </button>
                       )
@@ -2026,8 +1991,8 @@ function App() {
                 </p>
                 <p>
                   {l(
-                    'Tap a glowing piece to move it. A red ring means that move captures, and red marks the rival you would hit. Turn on Preview before moving in Settings to see the path first.',
-                    'উজ্জ্বল গুটিতে চাপ দিলেই চাল হবে। লাল বৃত্ত মানে ওই চালে কাটা যাবে, আর লাল দাগ দেখায় কোন প্রতিপক্ষ কাটা পড়বে। আগে পথ দেখতে সেটিংসে "চালের আগে পথ দেখুন" চালু করুন।',
+                    'Tap a glowing piece to move it. Turn on Preview before moving in Settings to see the path first.',
+                    'উজ্জ্বল গুটিতে চাপ দিলেই চাল হবে। আগে পথ দেখতে সেটিংসে "চালের আগে পথ দেখুন" চালু করুন।',
                   )}
                 </p>
                 <h3>
@@ -2098,7 +2063,7 @@ function App() {
                     }}
                   >
                     <span aria-hidden="true" style={{ backgroundColor: fill, color: pip }}>
-                      {[0, 2, 4, 6, 8].map((n) => (
+                      {pips[5].map((n) => (
                         <i key={n} style={{ gridArea: Math.floor(n / 3) + 1 + ' / ' + ((n % 3) + 1) }} />
                       ))}
                     </span>

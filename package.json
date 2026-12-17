@@ -22,6 +22,8 @@
     "test:recovery": "node tests/recovery-browser.ts",
     "test:mobile": "node tests/mobile-browser.ts",
     "test:dice": "node tests/dice-browser.ts",
+    "test:skins": "node tests/skins-browser.ts",
+    "test:feedback": "node tests/feedback-browser.ts",
     "test:pairs": "node tests/pair-browser.ts",
     "test:chat": "node tests/chat-browser.ts",
     "test:screens": "node tests/screens-browser.ts",

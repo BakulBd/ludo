@@ -5,7 +5,7 @@ import { yard, rotate } from '../../shared/game.ts'
 import { flightMs, finishMs } from '../../shared/timing.ts'
 import { clamp, movement, pose, flight, type Movement } from './motion.ts'
 import { layout, type BoardProps } from './board.tsx'
-import { table, turnRim, pawn, shade, star, stamp, die, light, dispose } from './models.ts'
+import { table, turnRim, pawn, shade, star, stamp, die, light, dispose, numberCap } from './models.ts'
 type Props = BoardProps & { lost: () => void }
 const pi = Math.PI
 // A short collision spark and three little stars circling the returned piece.
@@ -127,6 +127,31 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
   const cube = useMemo(() => (hero ? die() : null), [hero])
   const models = useMemo(() => [0, 1, 2, 3].map((c) => pawn(c, low)), [low])
   const copies = useMemo(() => Array.from({ length: 16 }, (_, i) => models[i >> 2].clone()), [models])
+  // Swap the existing decal only while there is a decision. No extra draw calls.
+  const numbers = useMemo(() => Array.from({ length: 4 }, (_, i) => numberCap(i)), [])
+  useEffect(
+    () => () =>
+      numbers.forEach((mat) => {
+        mat.map?.dispose()
+        mat.dispose()
+      }),
+    [numbers],
+  )
+  const caps = useMemo(
+    () =>
+      copies.map((m) => {
+        const mesh = m.getObjectByName('cap') as T.Mesh
+        return { mesh, original: mesh.material }
+      }),
+    [copies],
+  )
+  useLayoutEffect(() => {
+    for (const { c, t, numbered, size } of pieces) {
+      const { mesh, original } = caps[c * 4 + t]
+      mesh.material = numbered ? numbers[t] : original
+      mesh.scale.setScalar(numbered ? Math.min(2.12, 1.71 / size) : 1)
+    }
+  }, [pieces, caps, numbers])
   const badges = useMemo(() => {
     const source = stamp()
     return copies.map((pawn) => {
@@ -257,7 +282,7 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
         {!reduce && last && motion?.victims.length && !props.ready ? (
           <Kick motion={motion} at={last.at} offset={offset} low={low} />
         ) : null}
-        {pieces.map(({ c, t, enabled, x, y, size, kill, home, target }) => (
+        {pieces.map(({ c, t, enabled, x, y, size }) => (
           <group key={c * 4 + t}>
             <primitive object={shadows.layers[c * 4 + t].soft} />
             <primitive object={shadows.layers[c * 4 + t].foot} />
@@ -272,13 +297,6 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
                   : undefined
               }
             />
-            {target && (
-              // An enemy piece one of this roll's moves can capture.
-              <mesh position={[x - 7, 7 - y, 0.3]}>
-                <torusGeometry args={[size * 0.56, 0.07, 8, 40]} />
-                <meshBasicMaterial color="#ff2e48" />
-              </mesh>
-            )}
             {enabled && (
               <group
                 position={[x - 7, 7 - y, 0.293]}
@@ -288,10 +306,8 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
                 }}
               >
                 <mesh>
-                  <torusGeometry args={[size * 0.48, select === t || kill ? 0.096 : 0.064, 8, 40]} />
-                  <meshBasicMaterial
-                    color={select === t ? '#ffaf17' : kill ? '#ff2e48' : home ? '#ffd34a' : '#ffff9d'}
-                  />
+                  <torusGeometry args={[size * 0.48, select === t ? 0.096 : 0.064, 8, 40]} />
+                  <meshBasicMaterial color={select === t ? '#ffaf17' : '#fff185'} />
                 </mesh>
                 <mesh>
                   <cylinderGeometry args={[0.53, 0.53, 1, 12]} rotation-x={pi / 2} />
@@ -316,11 +332,21 @@ function World(props: Props & { resolution: (dpr: number) => void }) {
           >
             <mesh>
               <circleGeometry args={[i === path.length - 1 ? 0.48 : 0.165, 32]} />
-              <meshBasicMaterial color="#ffcd30" depthTest={false} transparent opacity={0.91} />
+              <meshBasicMaterial
+                color="#ffcd30"
+                depthTest={false}
+                depthWrite={false}
+                transparent
+                opacity={i === path.length - 1 ? 0 : 0.91}
+              />
             </mesh>
             <mesh position-z={0.01}>
               <torusGeometry args={[i === path.length - 1 ? 0.44 : 0.15, 0.036, 8, 32]} />
-              <meshBasicMaterial color="#5f3816" transparent depthTest={false} />
+              <meshBasicMaterial
+                color={i === path.length - 1 ? '#ffbc19' : '#5f3816'}
+                transparent
+                depthTest={false}
+              />
             </mesh>
           </group>
         ))}
