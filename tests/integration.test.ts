@@ -387,3 +387,91 @@ test('legacy seven-day history keeps text but does not misattribute old messages
   )
   assert((await b.cmd('history')).messages!.every((m) => !m.mine))
 })
+
+test('rematch never waits for players who left or stayed away, and short tables return to the lobby', async (t) => {
+  const dir = mkdtempSync(tmpdir() + '/orbit-'),
+    file = dir + '/game.db'
+  let shift = 0
+  const clock = () => Date.now() + shift
+  let server = await boot(file, undefined, clock)
+  t.after(async () => {
+    await server.close()
+    rmSync(dir, { recursive: true })
+  })
+  // Finish a match directly in the persisted record (isolated checkpoint, never a production command).
+  const finish = async (players: Awaited<ReturnType<typeof group>>) => {
+    const code = players[0].v.code
+    await server.close()
+    const db = new DatabaseSync(file)
+    for (const row of db.prepare('SELECT body FROM rooms').all()) {
+      const r: RecordRoom = JSON.parse(String(row.body))
+      if (r.code !== code) continue
+      const g = r.game!
+      Object.assign(g, {
+        phase: 'finished',
+        winner: g.order[0],
+        ranks: r.mode === 'teams' ? [] : [...g.order],
+      })
+      Object.assign(g, { deadline: 0, die: 0, ended: clock() })
+      db.prepare('UPDATE rooms SET body=? WHERE code=?').run(JSON.stringify(r), code)
+    }
+    db.close()
+    server = await boot(file, undefined, clock)
+    const back = []
+    for (const p of players) {
+      const c = await client(server.url, p.cookie)
+      await c.cmd('sync', { code })
+      back.push(c)
+    }
+    return back
+  }
+
+  // Classic, three players: one leaves, the other two get a new match on opposite seats.
+  let [a, b, c] = await finish(await group(server.url, 3).then(async (p) => (await p[0].cmd('start'), p)))
+  const first = a.v.game!.id
+  assert.equal((await c.cmd('leave')).error, undefined)
+  // Votes right after each other, without waiting for broadcasts, both count.
+  assert.equal((await a.cmd('rematch')).error, undefined)
+  assert.equal(a.v.game!.id, first)
+  assert.equal((await b.cmd('rematch')).error, undefined)
+  await wait()
+  assert.notEqual(a.v.game!.id, first)
+  assert.equal(a.v.game!.phase, 'roll')
+  assert.equal(a.v.game!.order.length, 2)
+  assert.equal(Math.abs(a.v.game!.order[0] - a.v.game!.order[1]), 2)
+  assert.equal(a.v.players.filter(Boolean).length, 2)
+  for (const p of [a, b, c]) p.s.disconnect()
+
+  // A closed tab: everyone else votes, the match waits only for the reconnect window.
+  ;[a, b, c] = await finish(await group(server.url, 3).then(async (p) => (await p[0].cmd('start'), p)))
+  const second = a.v.game!.id
+  c.s.disconnect()
+  await wait(50)
+  await a.cmd('rematch')
+  await b.cmd('rematch')
+  assert.equal(a.v.game!.id, second, 'still inside the reconnect window')
+  // In production the room timer fires when the window closes. With a shifted clock, any
+  // command runs the same reconciliation.
+  shift += 61000
+  assert.equal((await a.cmd('rematch')).error, undefined)
+  await wait()
+  assert.notEqual(a.v.game!.id, second)
+  assert.deepEqual(a.v.game!.order.length, 2)
+  for (const p of [a, b]) p.s.disconnect()
+
+  // Teams cannot continue with three: the room returns to its lobby and admits a new player.
+  const four = await group(server.url, 4, true)
+  await four[0].cmd('start')
+  const [w, x, y, z] = await finish(four)
+  await z.cmd('leave')
+  for (const p of [w, x, y]) await p.cmd('rematch')
+  await wait()
+  assert.equal(w.v.game, null)
+  assert.equal(w.v.players.filter(Boolean).length, 3)
+  assert(!w.v.players.some((p) => p?.vote))
+  const fresh = await client(server.url)
+  const joined = await fresh.cmd('join', { code: w.v.code, name: 'newcomer' })
+  assert.equal(joined.error, undefined)
+  assert.equal(fresh.v.players.filter(Boolean).length, 4)
+  for (const p of [w, x, y, fresh]) p.s.disconnect()
+})

@@ -40,7 +40,7 @@ import {
   Bot,
   WifiOff,
 } from 'lucide-react'
-import { colors, marks, legal, preview, count, moving, ally, type Rules } from '../../shared/game.ts'
+import { colors, marks, seats, legal, preview, count, moving, ally, type Rules } from '../../shared/game.ts'
 import {
   normalize,
   alphabet,
@@ -121,7 +121,7 @@ const errors: Record<string, [string, string]> = {
   players: ['More players needed', 'আরও খেলোয়াড় দরকার'],
   name: ['Enter a nickname', 'একটি ডাকনাম দিন'],
   offline: ['Waiting for reconnection', 'আবার সংযোগের অপেক্ষায়'],
-  left: ['Someone left. Create a new room.', 'একজন চলে গেছেন। নতুন রুম খুলুন।'],
+  left: ['That player left the room.', 'সেই খেলোয়াড় রুম ছেড়েছেন।'],
 }
 function Modal({ close, children }: { close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -1055,6 +1055,8 @@ function App() {
               : name(g.turn) + l('’s turn', ' এর পালা'))
   const canRoll = !disabled && ready && mine && g?.phase === 'roll' && !r?.paused
   const vote = r?.players[me]?.vote
+  // Players still at the table after a match. Those who left or did not come back are not waited for.
+  const present = seats.filter((i) => r?.players[i] && !r.players[i]!.left && r.players[i]!.online)
   const dieButton = (
     <button
       data-corner={fixed ? corner(displayed) : undefined}
@@ -1702,21 +1704,17 @@ function App() {
               </p>
             )}
             {leaderboard(true)}
-            <button
-              className="gold"
-              disabled={disabled || vote || r.players.some((p) => p?.left)}
-              onClick={() => act('rematch')}
-            >
+            <button className="gold" disabled={disabled || vote} onClick={() => act('rematch')}>
               <RefreshCw />
               {local
                 ? l('Rematch', 'আবার খেলুন')
-                : r.players.some((p) => p?.left)
-                  ? l('A player left', 'একজন চলে গেছেন')
+                : (team ? present.length < 4 : present.length < 2)
+                  ? l('Back to lobby', 'লবিতে ফিরুন')
                   : l('Rematch', 'আবার খেলুন') +
                     ' · ' +
-                    r.players.filter((p) => p?.vote).length +
+                    present.filter((i) => r.players[i]!.vote).length +
                     '/' +
-                    g.order.length}
+                    present.length}
             </button>
             <div className="resultActions">
               {!local && chat}

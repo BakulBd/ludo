@@ -155,7 +155,8 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
     }
     r.expires = 0
   }
-  if (!g || g.phase === 'finished') return
+  if (!g) return
+  if (g.phase === 'finished') return rematch(r, now)
   const current = r.players[g.turn]!
   if (r.paused && (current.online || current.left || now >= r.paused)) {
     g.deadline = Math.max(g.ready, Math.min(now, r.paused)) + r.leftMs
@@ -173,6 +174,33 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
     r.autoAt = due && due >= g.ready ? due : Math.max(g.ready, now) + (g.phase === 'roll' ? 950 : 750)
   }
 }
+// After a match, only players still at the table decide. Anyone who left, or stayed away past the
+// reconnect window, gives up the seat so the others are never stuck waiting for them. With enough
+// players for the mode a new match starts; otherwise the room returns to its lobby, where the same
+// link admits new players and the host can change the mode.
+function rematch(r: RecordRoom, now: number) {
+  const present = seats.filter((i) => {
+    const p = r.players[i]
+    return p && !p.left && (p.online || p.until > now)
+  })
+  if (!present.length || present.some((i) => !r.players[i]!.online || !r.players[i]!.vote)) return
+  for (const i of seats) if (!present.includes(i)) r.players[i] = null
+  if (r.mode === 'teams' ? present.length === 4 : present.length >= 2) {
+    // Two players always sit opposite each other, as at the first start.
+    if (present.length === 2 && present[1] - present[0] !== 2) {
+      r.players[(present[0] + 2) % 4] = r.players[present[1]]
+      r.players[present[1]] = null
+    }
+    return begin(r, now)
+  }
+  r.game = null
+  r.held = ''
+  r.paused = 0
+  r.autoAt = 0
+  r.players.forEach((p) => {
+    if (p) p.vote = false
+  })
+}
 function begin(r: RecordRoom, now: number) {
   const order = active(r)
   if (order.length !== r.players.filter(Boolean).length) fail('offline')
@@ -189,7 +217,11 @@ function draw(g: Game) {
 }
 function apply(r: RecordRoom, i: number, q: Request, now: number) {
   const g = r.game
-  if (q.v !== r.v || (g && q.id !== g.id)) fail('stale')
+  // Decisions made from what the player saw (a roll, a piece, lobby settings) must match the
+  // current table. A rematch vote or leaving means the same in any version of this match, so a
+  // simultaneous vote or a reconnect by someone else never turns them into a "try again".
+  const versioned = !['rematch', 'leave'].includes(q.cmd)
+  if ((versioned && q.v !== r.v) || (g && q.cmd !== 'leave' && q.id !== g.id)) fail('stale')
   if (q.cmd === 'leave') {
     if (!g) r.players[i] = null
     else Object.assign(r.players[i]!, { left: true, online: false, host: false, until: 0, vote: false })
@@ -197,9 +229,8 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
   }
   if (g) {
     if (q.cmd === 'rematch' && g.phase === 'finished') {
-      if (r.players.some((p) => p?.left)) fail('left')
+      // reconcile() starts the match once every player still at the table has voted.
       r.players[i]!.vote = true
-      if (r.players.every((p) => !p || (p.vote && p.online))) begin(r, now)
       return
     }
     if (g.turn !== i || r.paused || now >= g.deadline) fail('turn')
@@ -719,20 +750,33 @@ export function service(
     if (!r.players.some((p) => p && !p.left) && (!r.game || r.game.phase === 'finished')) remove(r.code)
   }
   function tick(code: string) {
-    const r = structuredClone(rooms.get(code))
-    if (!r) return
-    const now = clock()
-    if (r.expires && now >= r.expires) return remove(code)
-    reconcile(r, now, retention)
-    const g = r.game
-    const bot = !!r.autoAt && now >= r.autoAt
-    if (g && g.deadline && !r.expires && !r.paused && (bot || now >= g.deadline)) {
-      r.autoAt = 0
-      if (g.phase === 'roll') roll(g, g.turn, draw(g), now, true)
-      else move(g, g.turn, choose(g), now, true)
+    try {
+      const r = structuredClone(rooms.get(code))
+      if (!r) return
+      const now = clock()
+      if (r.expires && now >= r.expires) return remove(code)
       reconcile(r, now, retention)
+      const g = r.game
+      const bot = !!r.autoAt && now >= r.autoAt
+      if (g && g.deadline && !r.expires && !r.paused && (bot || now >= g.deadline)) {
+        r.autoAt = 0
+        if (g.phase === 'roll') roll(g, g.turn, draw(g), now, true)
+        else move(g, g.turn, choose(g), now, true)
+        reconcile(r, now, retention)
+      }
+      commit(r)
+    } catch {
+      // Timers run outside any request. A failure must never stop the process or freeze the room:
+      // keep the last committed state and try again shortly.
+      console.error('Room timer failed')
+      if (rooms.has(code)) {
+        clearTimeout(timers.get(code))
+        timers.set(
+          code,
+          setTimeout(() => tick(code), 1000),
+        )
+      }
     }
-    commit(r)
   }
   for (const row of db.prepare('SELECT body FROM rooms').all()) {
     const r: RecordRoom = JSON.parse(String(row.body)),
@@ -884,8 +928,6 @@ export function service(
           p.online = true
           p.until = 0
           p.since = r.v + 1
-          if (r.game?.phase === 'finished' && r.players.every((o) => !o || (o.online && o.vote)))
-            begin(r, now)
         } else {
           if (i < 0 || !s.rooms.has(code)) return reply('seat')
           if (q.cmd === 'history') {
@@ -976,8 +1018,12 @@ export function service(
           p.online = false
           p.pauseUsed = false
           p.until = clock() + grace
-          reconcile(r, clock(), retention)
-          commit(r)
+          try {
+            reconcile(r, clock(), retention)
+            commit(r)
+          } catch {
+            console.error('Room transaction failed')
+          }
         }
       }
     })
