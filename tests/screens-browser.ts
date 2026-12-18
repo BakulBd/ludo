@@ -140,7 +140,13 @@ try {
   await admin.locator('form .gold').tap()
   await admin.locator('.topStats').waitFor()
   await inspect(admin, 'admin', '.admin')
-  for (const control of ['.healthDetails', '.extraStats', '.defaultsPanel', '.playerPing']) {
+  for (const control of [
+    '.healthDetails',
+    '.extraStats',
+    '.defaultsPanel',
+    '.playerPing',
+    '.roomPanel > details',
+  ]) {
     await admin
       .locator(control + ' summary')
       .first()

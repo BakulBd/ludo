@@ -569,3 +569,7 @@
   background: linear-gradient(#ffe4a3, #ffc665);
   color: #311e11;
 }
+/* Firefox can retain the previous viewport's boxes inside collapsed panels. */
+.admin details:not([open]) > :not(summary) {
+  display: none;
+}
