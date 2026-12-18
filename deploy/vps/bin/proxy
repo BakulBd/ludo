@@ -38,7 +38,7 @@ forward_game() {
   printf '    proxy_set_header X-Forwarded-For $remote_addr;\n'
   printf '    proxy_set_header Upgrade $http_upgrade;\n'
   printf '    proxy_set_header Connection $orbit_ludo_connection;\n'
-  printf '    proxy_read_timeout 90s;\n    proxy_buffering off;\n  }\n'
+  printf '    proxy_connect_timeout 2s;\n    proxy_read_timeout 90s;\n    proxy_buffering off;\n  }\n'
 }
 
 render() {
@@ -74,6 +74,7 @@ render() {
     proxy_pass_request_body off;
     proxy_pass_request_headers off;
     proxy_set_header Content-Length "";
+    proxy_connect_timeout 2s;
     proxy_read_timeout 10s;
   }
   location @orbit_retry {

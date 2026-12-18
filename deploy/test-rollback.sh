@@ -14,6 +14,10 @@ old=v0.0.1
 fault=v0.0.2
 box='' proxy='' hold=''
 cleanup() {
+  local result=$?
+  if (( result )) && [[ -n $proxy ]]; then
+    docker logs --tail 30 "$proxy" 2>&1 | cut -c 1-240 || true
+  fi
   [[ -z $hold ]] || docker rm -f "$hold" >/dev/null 2>&1 || true
   [[ -z $proxy ]] || docker rm -f "$proxy" >/dev/null 2>&1 || true
   if [[ -e $tmp/.env ]]; then
@@ -80,9 +84,14 @@ req.on('response', res => {throw Error('WSS did not upgrade: '+res.statusCode)})
 req.on('upgrade', (res,socket) => {socket.destroy();if(res.statusCode!==101)process.exit(1)})
 JS
 socket_pid=$!
-sleep .6
-[[ $(probe -X POST -o /dev/null -w '%{http_code}' "https://$endpoint/api/session") == 503 ]]
+# The restart must never depend on a response from the stopped game. Exercise
+# POST concurrently with the reads, including runners with a stale Docker DNS entry.
+probe -X POST -o /dev/null -w '%{http_code}' "https://$endpoint/api/session" >post.result &
+post_pid=$!
+sleep 3
 docker compose start game
+wait "$post_pid"
+[[ $(cat post.result) == 503 ]] || { echo "Unexpected POST result $(cat post.result)"; exit 1; }
 wait "$read_pid"
 wait "$frame_pid"
 wait "$socket_pid"
