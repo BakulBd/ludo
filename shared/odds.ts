@@ -18,3 +18,21 @@ export const chance = (n: number, weights: number[]) => {
   const percent = (100 * n) / totalWeight(weights)
   return (Number.isFinite(percent) ? +percent.toFixed(1) : 0) + '%'
 }
+
+// Keep every draw on an integer ticket range, including a 33% / 13.4% split.
+export function splitChance(face: number, percent: number) {
+  if (
+    !Number.isInteger(face) ||
+    face < 1 ||
+    face > 6 ||
+    !Number.isInteger(percent) ||
+    percent < 0 ||
+    percent > 100
+  )
+    throw RangeError('face or percentage')
+  return Array.from({ length: 6 }, (_, i) => (i + 1 === face ? percent : (100 - percent) / 5))
+}
+export const weightInput = (weights: number[]) =>
+  weights.some((n) => n > 100) ? weights.map((n) => n / 10) : weights
+export const weightPayload = (weights: number[] | null) =>
+  !weights || weights.every(Number.isInteger) ? weights : { tenths: weights.map((n) => Math.round(n * 10)) }

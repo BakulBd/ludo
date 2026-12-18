@@ -26,6 +26,7 @@ export async function client(url: string, prev?: string, ticket?: string) {
     transports: ['websocket'],
     reconnection: false,
   })
+  s.on('latencyProbe', (ack: () => void) => ack())
   await new Promise<void>((ok, fail) => {
     s.once('connect', ok)
     s.once('connect_error', fail)

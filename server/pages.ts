@@ -37,8 +37,8 @@ export function publicPages(app: Express) {
       [
         l('When you play online', 'অনলাইনে খেলার সময়'),
         l(
-          'The game server stores your room, seat, moves, timing, results and guest profile to run the game and restore connections. Players in the room see names, avatars, moves, reactions and room chat. Administrators can inspect rooms and moderate play. Anyone you share a browser invite with may forward it.',
-          'খেলা পরিচালনা ও সংযোগ ফেরাতে সার্ভার রুম, আসন, চাল, সময়, ফলাফল ও অতিথির প্রোফাইল রাখে। রুমের সদস্যরা নাম, ছবি, চাল, প্রতিক্রিয়া ও চ্যাট দেখতে পান। অ্যাডমিন রুম দেখে খেলা নিয়ন্ত্রণ করতে পারেন। ব্রাউজারের আমন্ত্রণ অন্যকে পাঠানো যায়।',
+          'The game server stores your room, seat, moves, timing, results and guest profile to run the game and restore connections. Players in the room see names, avatars, moves, reactions and room chat. Administrators can inspect rooms, moderate play and check connection delays. The server keeps the latest 12 latency readings per live connection in memory. Anyone you share a browser invite with may forward it.',
+          'খেলা পরিচালনা ও সংযোগ ফেরাতে সার্ভার রুম, আসন, চাল, সময়, ফলাফল ও অতিথির প্রোফাইল রাখে। রুমের সদস্যরা নাম, ছবি, চাল, প্রতিক্রিয়া ও চ্যাট দেখতে পান। অ্যাডমিন রুম দেখে খেলা নিয়ন্ত্রণ ও সংযোগের বিলম্ব পরীক্ষা করতে পারেন। সার্ভার প্রতিটি সক্রিয় সংযোগের সর্বশেষ ১২টি পিংয়ের নমুনা মেমোরিতে রাখে। ব্রাউজারের আমন্ত্রণ অন্যকে পাঠানো যায়।',
         ),
       ],
       [

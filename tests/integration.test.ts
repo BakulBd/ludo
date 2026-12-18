@@ -164,6 +164,10 @@ test('admin authentication, guest isolation, statistics and lobby moderation', a
   const login = await post('login', { username: 'Bakul', password })
   const cookie = login.headers.get('set-cookie')!.split(';')[0]
   const report = await (await fetch(api + 'report', { headers: { cookie } })).json()
+  assert.equal((await fetch(api + 'ping', { headers: { cookie: h.cookie } })).status, 401)
+  const measured = await fetch(api + 'ping', { headers: { cookie } })
+  assert.equal(measured.status, 204)
+  assert.match(measured.headers.get('cache-control')!, /no-store/)
   assert.equal(report.online, 2)
   assert.equal(report.joins, 2)
   assert(!JSON.stringify(report).includes('uid'))

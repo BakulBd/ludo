@@ -52,8 +52,12 @@ No physical handset, hardware frame rate, audio quality over phone speakers, pro
 
 [Live controls](screenshots/controls.png) · [Player view after an edit](screenshots/custom.png) · [Two simultaneous reactions](screenshots/reactions.png)
 
-The tests enumerate every ticket for several weight tables and cover invalid weights, authentication, stale edits, pending dice, rematches, winner reporting, session expiry, persistent defaults and redaction on socket broadcasts and replies. Run `node --test tests/controls.test.ts` and `npm run flow` after a production build.
+The tests enumerate every ticket for all 606 face and whole percentage combinations as well as several weight tables and cover invalid weights, authentication, stale edits, pending dice, rematches, winner reporting, session expiry, persistent defaults and redaction on socket broadcasts and replies. Run `node --test tests/controls.test.ts` and `npm run flow` after a production build.
 
 ## Capture preview
 
 After building, run `npm run test:capture` for the short tumble, double flip, and a stack with pair protection disabled. The suite also exercises the SVG fallback and reduced motion. The [7.5-second clip](capture-preview.mp4) shows the WebGL board sampled at controlled 30 fps with its synthesized cues rendered through OfflineAudioContext. The clip uses test positions and predates the latest material and lighting pass. [Current capture frame](screenshots/capture-flight.png). It does not measure live rendering performance or physical speaker latency. The 1,040 ms flight, 228 ms bounce and 128 ms settling interval finish before the next decision timer starts.
+
+## Admin diagnostics
+
+Run `node --test tests/monitor.test.ts tests/discord.test.ts tests/integration.test.ts` to verify ping access control, mixed Discord and web identities, duplicate tabs, disconnects, timeout handling, jitter and safe CSV quoting. `npm run test:screens` opens the network details, dice settings, per-seat connection and statistics at eight sizes. `npm run flow` checks live, individual and saved percentage controls, a draft surviving refresh, and exported CSV and JSON.

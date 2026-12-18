@@ -744,6 +744,9 @@ function App() {
       setOnline(socket.connected)
     }
     socket
+      .on('latencyProbe', (ack: () => void) => {
+        if (typeof ack === 'function') ack()
+      })
       .on('policy', setPolicy)
       .on('connect', () => {
         renewing = false

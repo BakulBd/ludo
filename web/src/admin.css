@@ -1,0 +1,571 @@
+/* Loaded with the private dashboard only. */
+.admin.app {
+  --mint: #78f2ce;
+  gap: 12px;
+  padding-top: max(var(--inset-top), 8px);
+  padding-bottom: max(60px, var(--inset-bottom));
+}
+.admin .dashboardActions {
+  margin: 4px 0;
+}
+.dashboardActions select,
+.seatActions select {
+  background: #1c1d40;
+  border: 1px solid var(--line);
+  padding: 5px 10px;
+  min-height: 44px;
+  max-width: 100%;
+  font-size: 14px;
+  border-radius: 14px;
+}
+.admin .dashboardActions > span {
+  margin-left: auto;
+  color: var(--mint);
+  font-size: 14px;
+}
+.admin .topStats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.admin .extraStats .stats {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.admin .stats strong {
+  line-height: 1.25;
+}
+.admin .stats small {
+  display: block;
+  font-size: 14px;
+}
+.admin .stats div {
+  padding: 14px 18px;
+  border-radius: 16px;
+}
+.admin .stats svg {
+  margin-top: 4px;
+}
+.admin > .matchStats {
+  margin: 0;
+  background: #171836c9;
+}
+.admin > .matchStats summary {
+  justify-content: space-between;
+  padding: 12px 4px;
+  min-height: 50px;
+}
+.admin > .matchStats summary:after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin-right: 6px;
+}
+.admin > .matchStats[open] summary:after {
+  transform: rotate(225deg);
+}
+.admin .defaultsPanel summary {
+  color: #ffdb84;
+}
+.serverVitals {
+  background: linear-gradient(114deg, #1d244c, #171735 80%);
+  border: 1px solid #8eaffc48;
+  border-radius: 20px;
+  padding: 16px 18px 2px;
+  font-variant-numeric: tabular-nums;
+}
+.serverTitle,
+.serverTitle h3,
+.vitalGrid small,
+.seatIdentity,
+.seatActions,
+.pingInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.serverTitle {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.serverTitle h3 {
+  font: 700 21px/1.3 var(--round);
+  margin: 0;
+}
+.serverTitle h3 svg {
+  color: var(--mint);
+}
+.serverTitle span {
+  font-size: 13px;
+  color: #bbbde0;
+}
+.vitalGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.vitalGrid > div {
+  border-radius: 14px;
+  background: #0d102c98;
+  padding: 12px 15px;
+}
+.vitalGrid small {
+  font-size: 14px;
+  color: #c2cdf4;
+}
+.vitalGrid strong {
+  display: block;
+  font-size: clamp(19px, 2.6vw, 26px);
+  margin: 3px 0;
+  color: #fcfbff;
+  overflow-wrap: anywhere;
+}
+.vitalGrid > div:first-child strong {
+  color: var(--mint);
+}
+.vitalGrid > div > div,
+.healthDetails small {
+  font-size: 13px;
+  color: #b2bbde;
+  line-height: 1.5;
+}
+.netTrace {
+  height: 20px;
+  display: flex;
+  gap: 3px;
+  align-items: end;
+  max-width: 138px;
+}
+.netTrace i {
+  flex: 1 1 0;
+  background: #75f1c9;
+  border-radius: 3px;
+  min-width: 3px;
+}
+.netTrace .empty {
+  background: #bdbbfe40;
+}
+.netTrace .miss {
+  background: #ff7c77;
+}
+.netTrace .lag {
+  background: var(--gold);
+}
+.healthDetails {
+  margin: 2px 0;
+}
+.healthDetails summary {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  color: #c7c7e8;
+  font-size: 14px;
+  gap: 6px 12px;
+  padding: 6px 0;
+}
+.healthDetails summary svg {
+  margin-left: auto;
+}
+.healthDetails small {
+  display: block;
+  margin-bottom: 8px;
+}
+.admin .lag {
+  color: #ffb685;
+}
+.admin .muted {
+  color: #b2badb;
+}
+.admin .roomPanel {
+  container-type: inline-size;
+}
+.adminSeat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(min-content, auto);
+  align-items: center;
+  padding: 10px 14px;
+  margin: 8px 0;
+  gap: 8px 14px;
+  background: #0c0e2d80;
+  border: 1px solid #ffffff14;
+  border-left: 3px solid var(--c);
+  border-radius: 16px;
+}
+.adminSeat.currentSeat {
+  border-color: var(--c);
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--c) 10%, transparent);
+}
+.seatIdentity {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.seatIdentity .avatar {
+  width: 42px;
+  height: 42px;
+  flex: none;
+}
+.seatIdentity small {
+  display: block;
+  color: var(--c);
+}
+.seatActions {
+  flex-wrap: wrap;
+  font-size: 14px;
+  justify-content: end;
+  color: #cecef3;
+}
+.seatActions button {
+  min-height: 40px;
+  border-radius: 12px;
+  padding: 5px 11px;
+  color: #f6deab;
+  background: #ffffff0a;
+  border: 1px solid #ffffff13;
+}
+.pingChip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 42px;
+  color: var(--mint);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.playerPing {
+  margin: 0;
+}
+.playerPing[open] {
+  grid-column: 1/-1;
+  order: 1;
+}
+.playerPing[open] summary {
+  justify-content: start;
+}
+.playerPing[open] summary svg:last-child,
+.healthDetails[open] summary svg {
+  transform: rotate(180deg);
+}
+.pingInfo {
+  flex-wrap: wrap;
+  gap: 6px 15px;
+  color: #c7c7e8;
+  font-size: 13px;
+}
+.pingInfo b {
+  color: white;
+}
+.pingInfo .netTrace {
+  width: 100px;
+}
+.diceEditor {
+  container-type: inline-size;
+  display: grid;
+  gap: 7px;
+}
+.faceRow,
+.quickOdds {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.faceRow button,
+.quickOdds button {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #252649;
+  color: #c9cafa;
+  font-size: 14px;
+  padding: 2px;
+}
+.faceRow button[aria-pressed='true'] {
+  background: linear-gradient(#ffebac, #ecad47);
+  border-color: #ffe5a7;
+  box-shadow:
+    inset 0 1px #fff3be,
+    0 4px 12px #ffcf6520;
+  color: #39210a;
+}
+.quickOdds {
+  grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr));
+}
+.quickOdds button {
+  min-height: 38px;
+}
+.chanceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+}
+.chanceRow label {
+  padding: 3px 10px;
+  gap: 2px;
+  background: #0a0b26;
+  border: 1px solid #ffcf6561;
+  color: #ffda85;
+  border-radius: 12px;
+  font-size: 18px;
+  min-height: 40px;
+}
+.chanceRow input {
+  appearance: textfield;
+  background: none;
+  border: none;
+  text-align: right;
+  width: 3em;
+  padding: 2px 4px;
+}
+.chanceRow input::placeholder {
+  color: #ffda85;
+  opacity: 1;
+}
+.chanceRow input::-webkit-inner-spin-button {
+  display: none;
+}
+.diceEditor input[type='range'] {
+  appearance: none;
+  margin: 0 8px;
+  width: calc(100% - 16px);
+  height: 6px;
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, #ffcd71, #ffe6ad) left center no-repeat,
+    #ffffff21;
+  padding: 16px 0;
+  box-sizing: content-box;
+  background-clip: content-box;
+  cursor: pointer;
+  accent-color: #ffce73;
+}
+.diceEditor input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 23px;
+  height: 23px;
+  border: 2px solid #fff3ce;
+  background: #f6b54d;
+  box-shadow: 0 3px 8px #040218aa;
+  border-radius: 50%;
+}
+.diceEditor input[type='range']::-moz-range-thumb {
+  width: 21px;
+  height: 21px;
+  border: 2px solid #fff3ce;
+  background: #f6b54d;
+  box-shadow: 0 3px 8px #040218aa;
+  border-radius: 50%;
+}
+.diceEditor .weightGrid {
+  margin: 0;
+}
+.diceEditor .weightGrid span {
+  font-size: 24px;
+  color: #c1c6f3;
+}
+.diceEditor .selectedFace {
+  border-color: #ffcd7177;
+  background: #ffcd710c;
+}
+.diceEditor .selectedFace span {
+  color: #ffde86;
+}
+.diceEditor .weightGrid input {
+  min-height: 39px;
+}
+.admin .liveGrid small.warn {
+  color: #ffbc87;
+}
+@container (max-width:860px) {
+  .adminSeat {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px;
+    gap: 6px;
+  }
+  .seatActions {
+    grid-column: 1/-1;
+    justify-content: start;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .seatActions button {
+    padding: 4px 8px;
+  }
+  .playerPing[open] {
+    order: 0;
+  }
+}
+@container (max-width:340px) {
+  .seatIdentity .avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .pingChip {
+    gap: 3px;
+    font-size: 13px;
+  }
+  .faceRow svg {
+    width: 22px;
+  }
+  .faceRow,
+  .quickOdds {
+    gap: 3px;
+  }
+  .quickOdds button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 900px) {
+  .admin .extraStats .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .admin .stats div {
+    padding: 10px 12px;
+  }
+  .vitalGrid > div {
+    padding: 10px;
+  }
+}
+@media (max-width: 710px) {
+  .vitalGrid,
+  .admin .topStats,
+  .admin .extraStats .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .serverVitals {
+    padding: 12px 10px 2px;
+  }
+  .serverTitle {
+    margin-bottom: 8px;
+    gap: 3px;
+  }
+  .serverTitle h3 {
+    font-size: 18px;
+  }
+  .serverTitle span {
+    font-size: 12px;
+  }
+  .vitalGrid small,
+  .healthDetails summary {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .vitalGrid small svg {
+    flex: none;
+  }
+  .vitalGrid > div > div {
+    font-size: 12px;
+  }
+  .admin .dashboardActions > span {
+    margin-left: 0;
+  }
+  .admin .dashboardActions > *:not(span) {
+    flex: 1 0 40%;
+    font-size: 14px;
+  }
+  .dashboardActions select {
+    text-align: center;
+    border-radius: 22px;
+  }
+  .admin .dashboardActions {
+    gap: 6px;
+  }
+  .admin .dashboardActions > span {
+    flex-basis: 100%;
+    text-align: center;
+  }
+  .admin .roomPanel {
+    padding: 12px;
+  }
+  .admin.app {
+    gap: 10px;
+  }
+}
+@media (max-width: 360px) {
+  .admin.app {
+    padding-inline: max(8px, var(--inset-left)) max(8px, var(--inset-right));
+  }
+  .admin .ops .back {
+    padding: 4px 7px;
+    font-size: 13px;
+  }
+  .admin .roomPanel {
+    padding: 8px;
+  }
+  .vitalGrid small svg {
+    display: none;
+  }
+  .vitalGrid > div {
+    padding: 8px;
+  }
+  .healthDetails summary svg {
+    display: none;
+  }
+}
+.dashboardActions span:before {
+  content: '';
+  display: inline-block;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+}
+.admin .dashboardActions > span.holding {
+  color: #ffbc87;
+}
+.roomsHeading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+  color: #c8cbee;
+}
+.roomsHeading .back {
+  margin: 0;
+  font-size: 14px;
+  padding: 4px 12px;
+}
+.oddsPreview {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.oddsPreview > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  justify-content: space-between;
+}
+.oddsPreview > div > span {
+  color: #bcbef2;
+  min-width: 52px;
+}
+.oddsPreview > div > span:last-child {
+  color: var(--mint);
+  text-align: right;
+}
+.oddsPreview > div > div {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  background: #ffffff0b;
+  border-radius: 3px;
+}
+.oddsPreview i {
+  height: 5px;
+  background: #989ee3;
+  border-radius: 3px;
+}
+.oddsPreview i + i {
+  background: var(--mint);
+}
+.admin .liveGrid .ops .back:first-child:not(:disabled) {
+  background: linear-gradient(#ffe4a3, #ffc665);
+  color: #311e11;
+}

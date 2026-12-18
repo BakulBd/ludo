@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, scryptSync } from 'node:crypto'
 import { boot, group, origin, client } from './client.ts'
-import { faceAt, totalWeight } from '../shared/odds.ts'
+import { faceAt, totalWeight, splitChance, weightPayload, weightInput } from '../shared/odds.ts'
 import { defaults } from '../shared/game.ts'
 import type { Report } from '../shared/protocol.ts'
 test('every ticket maps to its exact face including empty ranges', () => {
@@ -20,6 +20,31 @@ test('every ticket maps to its exact face including empty ranges', () => {
     assert.throws(() => faceAt(row, -1))
     assert.throws(() => faceAt(row, totalWeight(row)))
   }
+})
+test('every whole percentage on every face splits all remaining tickets evenly', () => {
+  for (let face = 1; face <= 6; face++)
+    for (let percent = 0; percent <= 100; percent++) {
+      const split = splitChance(face, percent)
+      const payload = weightPayload(split)!
+      const row = Array.isArray(payload) ? payload : payload.tenths
+      assert.deepEqual(weightInput(row), split)
+      const total = totalWeight(row)
+      const counts = Array(6).fill(0)
+      for (let i = 0; i < total; i++) counts[faceAt(row, i) - 1]++
+      assert.equal(counts[face - 1] * 100, percent * total)
+      counts.forEach((n, i) => {
+        if (i !== face - 1) assert.equal(n * 500, (100 - percent) * total)
+      })
+    }
+  for (const [face, value] of [
+    [0, 1],
+    [7, 99],
+    [1.5, 99],
+    [6, -1],
+    [6, 100.1],
+    [6, 0.2],
+  ])
+    assert.throws(() => splitChance(face, value))
 })
 for (const team of [false, true])
   test(
@@ -66,6 +91,10 @@ for (const team of [false, true])
         [-1, 0, 1, 2, 3, 4],
         [0, 1, 2, 3, 4, 101],
         [0, 1, 2, 3, 4, 0.5],
+        { tenths: [0, 0, 0, 0, 0, 0] },
+        { tenths: [0, 0, 0, 0, 0, 1001] },
+        { tenths: [0, 0, 0, 0, 0, 0.1] },
+        { tenths: [0, 0, 0, 0, 0, 500], extra: true },
       ])
         assert.equal(await send(0, { ...odds, weights }), 400)
       assert.equal(await send(0, { ...odds, match: randomUUID() }), 409)
@@ -134,7 +163,7 @@ for (const team of [false, true])
       for (const packet of received)
         assert.doesNotMatch(
           packet,
-          /"(subjects|diceDefaults|weights|stats|controls|revision|swaps|uid|faces|partialStats)":/,
+          /"(subjects|diceDefaults|weights|stats|controls|revision|swaps|uid|faces|partialStats|links|health|sampledAt)":/,
         )
       const rematch = (await adminReport()).rooms[0]
       assert(!rematch.game?.controls)

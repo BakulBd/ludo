@@ -1,3 +1,4 @@
+import { monitor } from './monitor.ts'
 import { diceDefaults, subject, uniform } from './dice-defaults.ts'
 import { publicPages } from './pages.ts'
 import { choose } from './bot.ts'
@@ -13,7 +14,7 @@ import { dirname, resolve } from 'node:path'
 import { parseCookie, stringifySetCookie } from 'cookie'
 import { Server } from 'socket.io'
 import { z } from 'zod'
-import { faceAt, totalWeight } from '../shared/odds.ts'
+import { chance, faceAt, totalWeight } from '../shared/odds.ts'
 import { colors, seats, start, defaults, move, roll, legal, moving } from '../shared/game.ts'
 import {
   alphabet,
@@ -27,6 +28,7 @@ import {
   type ManagedGame,
   type PlayerStats,
 } from '../shared/protocol.ts'
+const diceSummary = (row: number[]) => row.map((n) => chance(n, row)).join(' / ')
 const slot = z.int().min(0).max(3)
 const roomCode = z
   .string()
@@ -520,6 +522,7 @@ export function service(
       )
     },
   })
+  const metrics = monitor(io)
   io.use((s, next) => {
     if (s.handshake.auth?.ticket !== undefined || s.handshake.headers.origin !== origin) {
       const identity = discord.lookup(s.handshake.auth?.ticket)
@@ -588,7 +591,12 @@ export function service(
         : ctl.swaps !== (prior?.controls?.swaps ?? 0)
           ? 'Colors · ' + g.order.map((c) => colors[c] + ' ' + archivedName(r.players[c]!)).join(', ')
           : 'Dice 1–6 · ' +
-            g.order.map((c) => colors[c] + ' ' + (ctl.weights[c]?.join('/') || 'standard')).join(', ')
+            g.order
+              .map((c) => {
+                const row = ctl.weights[c]
+                return colors[c] + ' ' + (row ? diceSummary(row) : 'standard')
+              })
+              .join(', ')
       adminEvent(r.code, audit)
       if (ctl.revision === 1) add.run('custom', 1)
       if (ctl.awarded) add.run('awarded', 1)
@@ -661,6 +669,7 @@ export function service(
     io.emit('policy', policy)
     res.json({ ok: true })
   })
+  app.get('/api/admin/ping', (_req, res) => res.status(204).end())
   app.get('/api/admin/report', (_req, res) => {
     const totals = Object.fromEntries(
       db
@@ -687,6 +696,7 @@ export function service(
       faces: Array.from({ length: 6 }, (_, i) => totals['face' + (i + 1)] ?? 0),
       policy,
       uptime: Math.floor(process.uptime()),
+      health: metrics.health(),
       connections: io.sockets.sockets.size,
       archivedMessages: db
         .prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
@@ -694,6 +704,7 @@ export function service(
       guests: db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n,
       diceDefaults: profiles.list(),
       rooms: all.map((r) => ({
+        links: r.players.map((p) => (p?.online && !p.left ? metrics.seat(r.code, p.uid) : null)),
         subjects: r.players.map((p) => (p ? subject(p.uid) : null)),
         ...view(r, '', discord.photo),
         game: r.game,
@@ -713,8 +724,10 @@ export function service(
     revision: z.int().nonnegative(),
   }
   const weights = z
-    .array(z.int().min(0).max(100))
-    .length(6)
+    .union([
+      z.array(z.int().min(0).max(100)).length(6),
+      z.strictObject({ tenths: z.array(z.int().min(0).max(1000)).length(6) }).transform((w) => w.tenths),
+    ])
     .refine((row) => totalWeight(row) > 0)
   const defaultEdit = z.strictObject({
     subject: z.union([z.literal('global'), z.string().regex(/^[0-9a-f]{64}$/)]),
@@ -740,7 +753,7 @@ export function service(
         'Future dice · ' +
           (key === 'global' ? 'Everyone' : key.slice(0, 8)) +
           ' · ' +
-          (row?.join('/') ?? 'Reset'),
+          (row ? diceSummary(row) : 'Reset'),
       )
       db.exec('COMMIT')
     } catch (error) {
@@ -1034,6 +1047,7 @@ export function service(
     commit(r, undefined, undefined, true)
   }
   io.on('connection', (s) => {
+    metrics.connect(s)
     s.emit('policy', policy)
     const { uid, ip } = s.data
     const anotherTab = (code: string) =>
@@ -1373,6 +1387,7 @@ export function service(
       for (const socket of connections) socket.destroy()
     }, 1800).unref()
     clearInterval(sweep)
+    metrics.close()
     try {
       await io.close()
     } finally {

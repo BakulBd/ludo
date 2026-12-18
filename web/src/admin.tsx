@@ -20,7 +20,11 @@ import {
   Settings2,
   Network,
 } from 'lucide-react'
-import { chance, totalWeight } from '../../shared/odds.ts'
+import './admin.css'
+import { playerCsv } from './admin-export.ts'
+import { Health, isSlow, PlayerPing } from './admin-health.tsx'
+import { DiceEditor, invalidWeights } from './admin-odds.tsx'
+import { chance, totalWeight, weightInput, weightPayload } from '../../shared/odds.ts'
 import { useEffect, useState, useRef } from 'react'
 import { Sky } from './sky.tsx'
 import { Avatar } from './avatar.tsx'
@@ -49,7 +53,7 @@ function requestAdmin(path: string, body?: object) {
     '/api/admin/' + path,
     body
       ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-      : {},
+      : { cache: 'no-store', signal: AbortSignal.timeout?.(12000) },
   )
 }
 type LiveProps = {
@@ -98,6 +102,7 @@ function Distribution({
 }
 function MatchStats({ room: r, l }: Pick<LiveProps, 'room' | 'l'>) {
   const [selected, select] = useState(r.game!.order[0])
+  const weights = r.game!.controls?.weights[selected] ?? [1, 1, 1, 1, 1, 1]
   const stats = r.stats?.[selected]
   if (!stats) return null
   return (
@@ -117,6 +122,18 @@ function MatchStats({ room: r, l }: Pick<LiveProps, 'room' | 'l'>) {
         })}
       </div>
       <Distribution stats={stats} l={l} />
+      <div className="metrics">
+        <span>
+          {l('Six · set', 'ছয় · নির্ধারিত')} <b>{chance(weights[5], weights)}</b>
+        </span>
+        <span>
+          {l('Six · observed', 'ছয় · প্রাপ্ত')}{' '}
+          <b>{totalWeight(stats.faces) ? chance(stats.faces[5], stats.faces) : '–'}</b>
+        </span>
+        <span>
+          {l('Sixes', 'ছক্কা')} <b>{stats.faces[5]}</b>
+        </span>
+      </div>
       <div className="metrics">
         <span>
           {l('Captures', 'গুটি কাটা')} <b>{stats.captures}</b>
@@ -152,10 +169,9 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
   const global = data.diceDefaults.find((v) => v.subject === 'global')
   const current = profile?.weights ?? global?.weights ?? [10, 10, 10, 10, 10, 10]
   const id = profile?.id ?? null
-  const fields = draft?.fields ?? current.map(String)
+  const fields = draft?.fields ?? weightInput(current).map(String)
   const values = fields.map(Number)
-  const invalid =
-    fields.some((v) => v === '' || !Number.isInteger(+v) || +v < 0 || +v > 100) || !totalWeight(values)
+  const invalid = invalidWeights(fields)
   const stale = (draft && draft.id !== id) || !names.has(subject)
   async function save(row: number[] | null) {
     const changes = row
@@ -168,9 +184,9 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
     )
       return
     pending(true)
-    const ok = await submit({ subject, id, weights: row })
+    const ok = await submit({ subject, id, weights: weightPayload(row) })
     pending(false)
-    edit(undefined)
+    if (ok) edit(undefined)
     say(
       ok
         ? l('Saved for future matches', 'পরের ম্যাচের জন্য সেভ হয়েছে')
@@ -206,43 +222,17 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
               </option>
             ))}
           </select>
-          <div className="weightGrid futureGrid">
-            {fields.map((value, i) => (
-              <div key={i}>
-                <span aria-hidden="true">{String.fromCodePoint(0x2680 + i)}</span>
-                <input
-                  disabled={busy || !!stale}
-                  type="number"
-                  min="0"
-                  max="100"
-                  inputMode="numeric"
-                  aria-label={l('Future weight for ', 'পরের ম্যাচে মান ') + (i + 1)}
-                  value={value}
-                  onChange={(e) => {
-                    const next = [...fields]
-                    next[i] = e.target.value
-                    edit({ id, fields: next })
-                    say('')
-                  }}
-                />
-                <output>{invalid ? '–' : chance(values[i], values)}</output>
-              </div>
-            ))}
-          </div>
-          {invalid ? (
-            <small className="warn">
-              {l(
-                'Enter six whole weights from 0 to 100 with a positive total.',
-                '০ থেকে ১০০ পর্যন্ত ছয়টি পূর্ণসংখ্যা দিন। অন্তত একটি শূন্যের বেশি হতে হবে।',
-              )}
-            </small>
-          ) : (
-            values.some((v) => !v) && (
-              <small className="warn">
-                {l('Zero can prevent entry or finishing.', 'শূন্য দিলে খেলা আটকে যেতে পারে।')}
-              </small>
-            )
-          )}
+          <DiceEditor
+            key={subject}
+            future
+            fields={fields}
+            disabled={busy || !!stale}
+            l={l}
+            onEdit={(fields) => {
+              edit({ id, fields })
+              say('')
+            }}
+          />
           {stale && (
             <button
               className="back"
@@ -281,6 +271,28 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
               'অতিথির সেটিংস ব্রাউজারের সেশন পর্যন্ত থাকে। Discord-এ অ্যাকাউন্ট দিয়ে চেনা হয়। শুধু নাম মিললে এক হবে না।',
             )}
           </small>
+          <div className="oddsPreview">
+            <div>
+              <span>{l('Current', 'বর্তমান')}</span>
+              <span>{l('Preview', 'প্রস্তাবিত')}</span>
+            </div>
+            {current.map((n, i) => (
+              <div key={i}>
+                <b>{i + 1}</b>
+                <span>{chance(n, current)}</span>
+                <div>
+                  <i style={{ width: chance(n, current) }} />
+                  <i style={{ width: invalid ? '0%' : chance(values[i], values) }} />
+                </div>
+                <span>{invalid ? '–' : chance(values[i], values)}</span>
+              </div>
+            ))}
+          </div>
+          {draft && !stale && (
+            <button className="back" disabled={busy} onClick={() => edit(undefined)}>
+              {l('Discard edits', 'সম্পাদনা বাতিল')}
+            </button>
+          )}
           {profile && (
             <small>
               {l('Updated', 'আপডেট')} · {new Date(profile.updated).toLocaleString()}
@@ -312,10 +324,9 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
   const rows = g.controls?.weights
   const mixed = seat === -1 && g.order.some((i) => String(rows?.[i]) !== String(rows?.[g.order[0]]))
   const current = rows?.[seat === -1 ? g.order[0] : seat] ?? [10, 10, 10, 10, 10, 10]
-  const fields = draft ?? current.map(String)
+  const fields = draft ?? weightInput(current).map(String)
   const values = fields.map(Number)
-  const invalid =
-    fields.some((x) => x === '' || !Number.isInteger(+x) || +x > 100 || +x < 0) || totalWeight(values) === 0
+  const invalid = invalidWeights(fields)
   const title = (i: number) => l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i]) + ' · ' + r.players[i]!.name
   const all = l('All players', 'সব খেলোয়াড়')
   const target = seat === -1 ? null : seat
@@ -369,8 +380,8 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
           </select>
           <small>
             {l(
-              'Set a weight of 0–100 per face. Settings follow the player if colors change. Only admins see these values.',
-              '০ থেকে ১০০ লিখুন। রং বদলালেও খেলোয়াড়ের হার অপরিবর্তিত থাকবে। শুধু অ্যাডমিন এই মানগুলো দেখবেন।',
+              'Changes apply from the next roll and follow the player across color swaps.',
+              'পরের দান থেকে নতুন হার কার্যকর হবে। রং বদলালেও খেলোয়াড়ের হার একই থাকবে।',
             )}
           </small>
           {stale && (
@@ -389,42 +400,25 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
               )}
             </small>
           )}
-          <div className="weightGrid">
-            {fields.map((value, i) => (
-              <div key={i}>
-                <span aria-hidden="true">{String.fromCodePoint(0x2680 + i)}</span>
-                <input
-                  disabled={busy}
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="1"
-                  inputMode="numeric"
-                  aria-label={l('Weight for ', 'মান ') + (i + 1)}
-                  value={mixed && !draft ? '' : value}
-                  placeholder="–"
-                  onChange={(e) => {
-                    const next = mixed && !draft ? fields.map(() => '10') : [...fields]
-                    next[i] = e.target.value
-                    setDraft(next)
-                    say('')
-                  }}
-                />
-                <output>{invalid || (mixed && !draft) ? '–' : chance(values[i], values)}</output>
-              </div>
-            ))}
-          </div>
+          <DiceEditor
+            key={seat}
+            fields={fields}
+            mixed={mixed && !draft}
+            disabled={busy}
+            l={l}
+            onEdit={(fields) => {
+              setDraft(fields)
+              say('')
+            }}
+          />
+          {draft && (
+            <button className="back" disabled={busy} onClick={() => setDraft(undefined)}>
+              {l('Discard edits', 'সম্পাদনা বাতিল')}
+            </button>
+          )}
           {target !== null && r.stats && (
             <small>
               {l('Observed rolls · 1–6', 'প্রাপ্ত দান · ১–৬')} · {r.stats[target].faces.join(' / ')}
-            </small>
-          )}
-          {invalid && (
-            <small className="warn">
-              {l(
-                'Use six whole numbers from 0 to 100, with at least one above zero.',
-                '০ থেকে ১০০ পর্যন্ত ছয়টি পূর্ণসংখ্যা দিন। অন্তত একটি শূন্যের বেশি হতে হবে।',
-              )}
             </small>
           )}
           {g.rules.quick && (
@@ -435,21 +429,13 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
               )}
             </small>
           )}
-          {values.some((v) => !v) && (
-            <small className="warn">
-              {l(
-                'Zero can prevent entry or finishing. Reset to resume.',
-                'শূন্য দিলে গুটি আটকে যেতে পারে। প্রয়োজনে রিসেট করুন।',
-              )}
-            </small>
-          )}
           <div className="ops">
             <button
               className="back"
               disabled={busy || invalid || !draft}
               onClick={() =>
                 apply(
-                  { cmd: 'odds', target, weights: values },
+                  { cmd: 'odds', target, weights: weightPayload(values) },
                   scope + ' · ' + values.map((v) => chance(v, values)).join(' / '),
                 )
               }
@@ -552,6 +538,7 @@ export default function Admin() {
     [msg, message] = useState(''),
     [query, search] = useState(''),
     [bn, lang] = useState(document.documentElement.lang === 'bn')
+  const [refreshMs, setRefreshMs] = useState(6000)
   const [limit, show] = useState(12)
   const [activity, seeActivity] = useState(false)
   const [filter, stage] = useState('all')
@@ -570,7 +557,9 @@ export default function Admin() {
   }
   const sequence = useRef(0)
   const signedIn = useRef(false)
+  const refreshing = useRef(false)
   const update = async () => {
+    refreshing.current = true
     const request = ++sequence.current
     try {
       if (!signedIn.current) {
@@ -596,20 +585,22 @@ export default function Admin() {
       }
     } catch {
       connectionLost(true)
+    } finally {
+      if (request === sequence.current) refreshing.current = false
     }
   }
   useEffect(() => {
-    void update()
+    if (!signedIn.current) void update()
     const refresh = () => {
-      if (!document.hidden) void update()
+      if (!document.hidden && !refreshing.current) void update()
     }
-    const id = setInterval(refresh, 6000)
+    const id = refreshMs ? setInterval(refresh, refreshMs) : undefined
     document.addEventListener('visibilitychange', refresh)
     return () => {
       clearInterval(id)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [])
+  }, [refreshMs])
   async function manage(r: AdminRoom, cmd: string, a = 0, b = 0, rules?: Rules) {
     if (
       !confirm(
@@ -650,12 +641,16 @@ export default function Admin() {
     message(l('Settings saved', 'সেভ হয়েছে'))
     await update()
   }
-  const exportStats = () => {
+  const exportStats = (csv = false) => {
     if (!data) return
     const a = document.createElement('a')
-    const href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+    const href = URL.createObjectURL(
+      csv
+        ? new Blob([playerCsv(rooms)], { type: 'text/csv;charset=utf-8' })
+        : new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+    )
     a.href = href
-    a.download = 'orbit-' + new Date().toISOString().slice(0, 10) + '.json'
+    a.download = 'orbit-' + new Date().toISOString().slice(0, 10) + (csv ? '-players.csv' : '.json')
     a.click()
     setTimeout(() => URL.revokeObjectURL(href), 1000)
   }
@@ -687,6 +682,16 @@ export default function Admin() {
     [l('Uptime · min', 'চালু আছে · মিনিট'), Math.floor(data.uptime / 60)],
     [l('Home', 'ঘরে পৌঁছেছে'), data.homes],
   ]
+  function statCell([k, v]: (string | number)[], idx: number) {
+    const Icon = statIcons[idx]
+    return (
+      <div key={k}>
+        <Icon size={20} aria-hidden="true" />
+        <strong>{v.toLocaleString()}</strong>
+        <small>{k}</small>
+      </div>
+    )
+  }
   const matches = (text: string) => text.toLowerCase().includes(query.toLowerCase())
   const rooms =
     !activity && data
@@ -696,6 +701,9 @@ export default function Admin() {
           .filter(
             (r) =>
               filter === 'all' ||
+              (filter === 'slow' && r.links.some(isSlow)) ||
+              (filter === 'discord' && (r.discord || r.links.some((link) => link?.platform === 'Discord'))) ||
+              (filter === 'teams' && r.mode === 'teams') ||
               (filter === 'away'
                 ? r.players.some((p) => p && !p.online)
                 : filter === (r.game ? (r.game.phase === 'finished' ? 'finished' : 'live') : 'lobby')),
@@ -734,6 +742,7 @@ export default function Admin() {
                 }
                 ++sequence.current
                 signedIn.current = false
+                refreshing.current = false
                 set(undefined)
                 change(undefined)
                 search('')
@@ -797,12 +806,23 @@ export default function Admin() {
           </form>
         ) : (
           <>
-            <div className="ops">
+            <div className="ops dashboardActions">
               <button className="back" onClick={update}>
                 <RefreshCw size={16} />
                 {l('Refresh', 'রিফ্রেশ')}
               </button>
-              <button className="back" onClick={exportStats}>
+              <select
+                aria-label={l('Auto refresh', 'স্বয়ংক্রিয় আপডেট')}
+                value={refreshMs}
+                onChange={(e) => setRefreshMs(+e.target.value)}
+              >
+                {[3000, 6000, 15000, 0].map((rate) => (
+                  <option key={rate} value={rate}>
+                    {rate ? l('Every ', 'প্রতি ') + rate / 1000 + l('s', ' সেকেন্ড') : l('Manual', 'ম্যানুয়াল')}
+                  </option>
+                ))}
+              </select>
+              <button className="back" onClick={() => exportStats()}>
                 <Download size={16} />
                 {l('Export JSON', 'রিপোর্ট নিন')}
               </button>
@@ -810,7 +830,7 @@ export default function Admin() {
                 <SlidersHorizontal size={16} />
                 {l('Site controls', 'সাইটের সেটিংস')}
               </button>
-              <span>
+              <span className={data.policy.accepting ? 'accepting' : 'holding'}>
                 {data.policy.accepting ? l('Open', 'চালু') : l('Room creation on hold', 'নতুন রুম বন্ধ')}
               </span>
             </div>
@@ -839,18 +859,17 @@ export default function Admin() {
                 </button>
               </section>
             )}
-            <div className="stats">
-              {stat?.map(([k, v], idx) => {
-                const Icon = statIcons[idx]
-                return (
-                  <div key={k}>
-                    {Icon && <Icon size={20} aria-hidden="true" />}
-                    <strong>{v}</strong>
-                    <small>{k}</small>
-                  </div>
-                )
-              })}
+            <div className="stats topStats">
+              {stat?.slice(0, 3).map(statCell)}
+              {stat && statCell(stat[6], 6)}
             </div>
+            <Health data={data} l={l} interrupted={interrupted} />
+            <details className="matchStats extraStats">
+              <summary>
+                {l('More statistics', 'আরও পরিসংখ্যান')} · {l('Finished', 'শেষ হয়েছে')} {data.finished}
+              </summary>
+              <div className="stats">{stat?.map((item, i) => i >= 3 && i !== 6 && statCell(item, i))}</div>
+            </details>
             <FutureSettings
               data={data}
               l={l}
@@ -876,6 +895,7 @@ export default function Admin() {
             </details>
             <input
               className="code"
+              value={query}
               type="search"
               aria-label={l('Find a room or player', 'রুম বা খেলোয়াড় খুঁজুন')}
               placeholder={l('Find a room or player', 'রুম বা খেলোয়াড় খুঁজুন')}
@@ -906,14 +926,26 @@ export default function Admin() {
                     live: l('Playing', 'চলছে'),
                     finished: l('Finished', 'শেষ'),
                     away: l('Offline seats', 'অফলাইন আসন'),
+                    slow: l('Slow or timed out', 'ধীর বা টাইমআউট'),
+                    discord: 'Discord',
+                    teams: '2v2',
                   }).map(([k, v]) => (
                     <button className="back" aria-pressed={filter === k} key={k} onClick={() => stage(k)}>
                       {v}
                     </button>
                   ))}
                 </div>
+                <div className="roomsHeading">
+                  <span>
+                    {l('Matching rooms', 'মিলে যাওয়া রুম')} · {rooms.length}
+                  </span>
+                  <button className="back" disabled={!rooms.length} onClick={() => exportStats(true)}>
+                    <Download size={16} />
+                    {l('Players CSV', 'খেলোয়াড়দের CSV')}
+                  </button>
+                </div>
                 {rooms.slice(0, limit).map((r) => (
-                  <section key={r.code} className="panel">
+                  <section key={r.code} className="panel roomPanel">
                     <h3>
                       {r.code} · {r.mode === 'teams' ? l('Teams', 'দল') : l('Classic', 'ক্লাসিক')} ·{' '}
                       {r.game
@@ -942,52 +974,68 @@ export default function Admin() {
                       const p = r.players[i]
                       return (
                         p && (
-                          <div className={'score c' + i} key={i}>
-                            <Avatar i={p.avatar} photo={p.photo} />
-                            <span>
-                              {p.host ? '♛ ' : ''}
-                              {p.name}
-                              <small>
-                                {l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i])}{' '}
-                                {r.mode === 'teams' && ' · ' + (i % 2 ? 'B' : 'A')} ·{' '}
-                                {p.left
-                                  ? l('Left', 'চলে গেছেন')
-                                  : p.online
-                                    ? l('Online', 'অনলাইন')
-                                    : l('Offline', 'অফলাইন')}
-                              </small>
-                            </span>
-                            <button onClick={() => manage(r, 'mute', i)}>
-                              {p.muted
-                                ? l('Unmute', 'চ্যাট চালু')
-                                : l('Mute chat & reactions', 'চ্যাট ও ইমোজি বন্ধ')}
-                            </button>
-                            {r.game ? (
+                          <div
+                            className={
+                              'adminSeat c' +
+                              i +
+                              (r.game && r.game.phase !== 'finished' && r.game.turn === i
+                                ? ' currentSeat'
+                                : '')
+                            }
+                            key={i}
+                          >
+                            <div className="seatIdentity">
+                              <Avatar i={p.avatar} photo={p.photo} />
                               <span>
-                                {count(r.game, i)}/4 · {r.game.captures[i]} {l('captures', 'কেটেছেন')}
+                                {p.host ? '♛ ' : ''}
+                                {p.name}
+                                <small>
+                                  {l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i])}{' '}
+                                  {r.mode === 'teams' && ' · ' + (i % 2 ? 'B' : 'A')} ·{' '}
+                                  {p.left
+                                    ? l('Left', 'চলে গেছেন')
+                                    : p.online
+                                      ? l('Online', 'অনলাইন')
+                                      : l('Offline', 'অফলাইন')}
+                                </small>
                               </span>
-                            ) : (
-                              <>
-                                <select
-                                  value={i}
-                                  aria-label={l('Seat', 'আসন')}
-                                  onChange={(e) => manage(r, 'swap', i, +e.target.value)}
-                                >
-                                  {colors.map((c, j) => (
-                                    <option key={c} value={j}>
-                                      {c} · {j % 2 ? 'B' : 'A'}
-                                    </option>
-                                  ))}
-                                </select>
-                                <button disabled={p.host || !p.online} onClick={() => manage(r, 'host', i)}>
-                                  {l('Make host', 'হোস্ট করুন')}
-                                </button>
-                                <button onClick={() => manage(r, 'remove', i)}>{l('Remove', 'সরান')}</button>
-                                <button onClick={() => manage(r, 'revoke', i)}>
-                                  {l('Revoke session', 'সেশন বাতিল')}
-                                </button>
-                              </>
-                            )}
+                            </div>
+                            <PlayerPing link={r.links[i]} l={l} />
+                            <div className="seatActions">
+                              <button onClick={() => manage(r, 'mute', i)}>
+                                {p.muted
+                                  ? l('Unmute', 'চ্যাট চালু')
+                                  : l('Mute chat & reactions', 'চ্যাট ও ইমোজি বন্ধ')}
+                              </button>
+                              {r.game ? (
+                                <span>
+                                  {count(r.game, i)}/4 · {r.game.captures[i]} {l('captures', 'কেটেছেন')}
+                                </span>
+                              ) : (
+                                <>
+                                  <select
+                                    value={i}
+                                    aria-label={l('Seat', 'আসন')}
+                                    onChange={(e) => manage(r, 'swap', i, +e.target.value)}
+                                  >
+                                    {colors.map((c, j) => (
+                                      <option key={c} value={j}>
+                                        {c} · {j % 2 ? 'B' : 'A'}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button disabled={p.host || !p.online} onClick={() => manage(r, 'host', i)}>
+                                    {l('Make host', 'হোস্ট করুন')}
+                                  </button>
+                                  <button onClick={() => manage(r, 'remove', i)}>
+                                    {l('Remove', 'সরান')}
+                                  </button>
+                                  <button onClick={() => manage(r, 'revoke', i)}>
+                                    {l('Revoke session', 'সেশন বাতিল')}
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
                         )
                       )

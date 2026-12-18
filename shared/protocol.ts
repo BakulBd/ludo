@@ -97,14 +97,41 @@ export type PlayerStats = {
   homes: number
 }
 export type DiceDefault = { subject: string; id: string; weights: number[]; expires: number; updated: number }
+export const slowPingMs = 180
+export type PlayerLink = {
+  platform: 'Discord' | 'Web'
+  sessions: number
+  ms: number | null
+  average: number | null
+  jitter: number | null
+  timeouts: number
+  samples: (number | null)[]
+  sampledAt: number | null
+}
+export type ServerHealth = {
+  at: number
+  peakConnections: number
+  discordConnections: number
+  cpu: number | null
+  loop: number | null
+  rss: number
+  heap: number
+  median: number | null
+  p95: number | null
+  measured: number
+  slow: number
+  timeouts: number
+}
 export type AdminRoom = Omit<View, 'game'> & {
   game: ManagedGame | null
   stats?: PlayerStats[]
   partialStats?: boolean
   discord: boolean
   subjects: (string | null)[]
+  links: (PlayerLink | null)[]
 }
 export type Report = {
+  health: ServerHealth
   policy: Policy
   uptime: number
   archivedMessages: number

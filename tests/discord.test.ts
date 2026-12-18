@@ -1,3 +1,4 @@
+import type { Report } from '../shared/protocol.ts'
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -64,6 +65,15 @@ async function boot(t: TestContext, file = ':memory:', mode = 'signed') {
   return {
     url,
     signed,
+    async report(): Promise<Report> {
+      const login = await fetch(url + '/api/admin/login', {
+        method: 'POST',
+        headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ username: process.env.ADMIN_USERNAME || 'Bakul', password }),
+      })
+      const cookie = login.headers.get('set-cookie')!.split(';')[0]
+      return (await fetch(url + '/api/admin/report', { headers: { cookie } })).json()
+    },
     exchange,
     access,
     user,
@@ -164,6 +174,38 @@ test('Discord can use a private web invite without moving the Activity or bypass
   const other = host.v.game!.turn === host.v.me ? d : host
   assert((await other.cmd('roll')).error)
   assert.equal((await (other === d ? host : d).cmd('roll')).error, undefined)
+})
+test('admin ping tracks mixed web / Discord seats, multiple tabs and disconnects privately', async (t) => {
+  const f = await boot(t)
+  const host = await f.user()
+  const duplicate = await f.user()
+  const web = await client(f.url)
+  const { code, me } = (await host.cmd('activity')).state!
+  await duplicate.cmd('activity')
+  await web.cmd('join', { code, name: 'Web' })
+  const report = await f.report()
+  assert.equal(report.health.discordConnections, 2)
+  assert.equal(report.health.measured, 3)
+  assert.equal(report.health.peakConnections, 3)
+  assert(report.health.median! > 0 && report.health.p95! >= report.health.median!)
+  const { links } = report.rooms[0]
+  assert.equal(links[me]?.platform, 'Discord')
+  assert.equal(links[me]?.sessions, 2)
+  assert.equal(links[web.v.me]?.platform, 'Web')
+  assert.equal(links[web.v.me]?.sessions, 1)
+  assert.equal(links[web.v.me]?.samples.length, 1)
+  assert.equal(links[web.v.me]?.average, links[web.v.me]?.ms)
+  assert.doesNotMatch(JSON.stringify(await web.cmd('sync')), /"links"|"health"|"sampledAt"/)
+  assert.doesNotMatch(JSON.stringify(report), /"ip"|"uid"|"ticket"|"accessToken"/)
+  duplicate.s.disconnect()
+  await wait()
+  assert.equal((await f.report()).rooms[0].links[me]?.sessions, 1)
+  host.s.disconnect()
+  await wait()
+  const after = await f.report()
+  assert.equal(after.rooms[0].links[me], null)
+  assert.equal(after.health.peakConnections, 3)
+  assert.equal(after.health.discordConnections, 0)
 })
 test('Discord reconnect, duplicate tab, host migration and OAuth expiry', async (t) => {
   const f = await boot(t)

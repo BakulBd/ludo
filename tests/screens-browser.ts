@@ -138,8 +138,16 @@ try {
   await admin.locator('[name=username]').fill('Bakul')
   await admin.locator('[name=password]').fill(password)
   await admin.locator('form .gold').tap()
-  await admin.locator('.stats').waitFor()
+  await admin.locator('.topStats').waitFor()
   await inspect(admin, 'admin', '.admin')
+  for (const control of ['.healthDetails', '.extraStats', '.defaultsPanel', '.playerPing']) {
+    await admin
+      .locator(control + ' summary')
+      .first()
+      .tap()
+  }
+  await admin.getByLabel('Future chance for 6 (%)').fill('33')
+  await inspect(admin, 'admin-controls', '.admin')
   await admin.getByText('Site controls', { exact: true }).tap()
   await admin.locator('.editor').waitFor()
   await admin.locator('header button').first().tap()
