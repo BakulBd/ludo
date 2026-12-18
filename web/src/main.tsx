@@ -200,7 +200,11 @@ const prefs = {
 }
 type Pref = keyof typeof prefs
 function App() {
-  const [opt, setOpt] = useState<typeof prefs>(() => ({ ...prefs, ...storedSettings() }))
+  const [opt, setOpt] = useState<typeof prefs>(() => ({
+    ...prefs,
+    ...storedSettings(),
+    ...(!embedded && location.pathname === '/bn' ? { bn: true } : {}),
+  }))
   const l = (en: string, bn: string) => (opt.bn ? bn : en)
   useEffect(() => {
     muteAudio(opt.mute)
@@ -211,6 +215,14 @@ function App() {
     if (key === 'vibrate') {
       if (next.vibrate) pulse([12, 60, 14])
       else stopPulse()
+    }
+    if (
+      key === 'bn' &&
+      !embedded &&
+      !current.current &&
+      (location.pathname === '/' || location.pathname === '/bn')
+    ) {
+      history.replaceState(history.state, '', next.bn ? '/bn' : '/')
     }
     setOpt(next)
     remember('settings', JSON.stringify(next))
@@ -1437,7 +1449,7 @@ function App() {
         className={
           (full.focus ? 'focusMode ' : '') +
           (opt.reduce ? 'reduce ' : '') +
-          'app ' +
+          (embedded ? 'app activity ' : 'app ') +
           (g ? (fixed ? 'playing tabletop' : 'playing') : r ? 'waiting' : 'landing')
         }
       >

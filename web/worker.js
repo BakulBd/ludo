@@ -15,14 +15,15 @@ self.addEventListener('fetch', (event) => {
   const req = event.request,
     url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== self.location.origin || !shell.includes(url.pathname)) return
-  if (url.pathname === '/' && req.mode !== 'navigate') return
+  const entry = url.pathname === '/' || url.pathname === '/bn'
+  if (entry && req.mode !== 'navigate') return
   event.respondWith(
     (async () => {
       const cache = await caches.open(version)
       // Prefer the latest release on a fresh visit. Keep an in-progress match
       // running, and let offline players open the installed version immediately.
       const saved = await cache.match(url.pathname)
-      if (url.pathname === '/' && saved) {
+      if (entry && saved) {
         if (self.navigator.onLine === false) return saved
         try {
           const fresh = await Promise.race([

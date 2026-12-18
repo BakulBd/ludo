@@ -130,3 +130,43 @@ nav {
   letter-spacing: 0;
   line-height: 1.42;
 }
+.cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 1rem;
+  box-shadow: 0 7px 22px #08051c5e;
+  margin-bottom: clamp(1rem, 4vw, 2rem);
+}
+.launch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.8rem;
+  margin-top: 1.25rem;
+}
+.launch a {
+  flex: 1 1 13rem;
+  margin: 0;
+  text-align: center;
+  min-height: 48px;
+  align-content: center;
+  font-weight: 750;
+  text-decoration: none;
+  padding: 0.65rem 0.8rem;
+  border-radius: 1rem;
+}
+.launch .cta {
+  background: linear-gradient(#525ee9, #404bc7);
+}
+.launch .install {
+  background: #cdd5ff0f;
+  color: #edf0ff;
+  border: 1px solid #c3bfff55;
+}
+.launch a:is(:hover, :focus-visible) {
+  filter: brightness(1.1);
+  color: white;
+  outline: 2px solid #ffdb87;
+  outline-offset: 3px;
+}

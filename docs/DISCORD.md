@@ -2,6 +2,14 @@
 
 এই গাইডটি অ্যাপ `1583509243405795360` এবং `https://ludo.cloudclone.io` ডোমেইনের জন্য। কোড ও Portal-এর সেটিং আলাদা। Portal-এ মালিকের কাজ সম্পন্ন না হওয়া পর্যন্ত Activity প্রকাশ করবেন না। ব্রাউজার গেম চালাতে Discord লাগে না।
 
+## খেলতে শুরু করুন
+
+[Discord-এ Orbit Ludo খুলুন](https://discord.com/activities/1583509243405795360) অথবা [Discord-এর জন্য যোগ করুন](https://discord.com/oauth2/authorize?client_id=1583509243405795360)। ব্রাউজারে Discord App Launched দেখালে Continue to Discord বেছে নিন। Activity খুললে Invite Friends থেকে বন্ধুকে ডাকুন। ব্রাউজার থেকে বন্ধুকে আনতে Copy link দিয়ে ব্যক্তিগত রুমের লিংক শেয়ার করুন।
+
+[বাংলা নির্দেশিকা](https://ludo.cloudclone.io/discord?lang=bn) · [বাংলায় খেলুন](https://ludo.cloudclone.io/bn) · [English](https://ludo.cloudclone.io/)
+
+১৯ ডিসেম্বর ২০২৬ তারিখে Discord Web-এ অ্যাকাউন্ট দিয়ে সরাসরি লিংক থেকে আসল Activity চালু করা হয়েছে। দ্বিতীয় একটি ব্রাউজার থেকে অতিথি একই রুমে যোগ দিয়ে দুই খেলোয়াড়ের ম্যাচ খেলেছেন। দুই প্রান্তের পাশার ফল ও পালা মিলেছে। গেস্ট পেজ পুনরায় খুললে একই আসনে ও পালায় ফেরা গেছে। অন্য ব্যক্তিকে কোনো আমন্ত্রণ পাঠানো হয়নি।
+
 ## প্রোডাকশন সেটিংস
 
 ১৮ ডিসেম্বর ২০২৬ তারিখে [প্রথম Discord রিলিজ](https://github.com/BakulBd/ludo/actions/runs/50342577787) প্রকাশিত হয়েছে। Developer Portal-এ অ্যাপের Verification সম্পন্ন হয়েছে। [Discovery](https://discord.com/developers/applications/1583509243405795360/discovery/status) প্রকাশ করতে যোগ্য Community Support Server নির্বাচন ও মালিকের নীতিতে সম্মতি বাকি।

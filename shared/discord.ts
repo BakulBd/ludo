@@ -10,5 +10,6 @@ export type ActivityAccess = {
   proxyLifetime?: number
   website: string
 }
+export const launchLink = 'https://discord.com/activities/' + applicationId
 export const installLink = 'https://discord.com/oauth2/authorize?client_id=' + applicationId
 export const website = 'https://ludo.cloudclone.io'

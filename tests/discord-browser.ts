@@ -237,14 +237,12 @@ window.addEventListener('message', e=>{
   }
   const shot = async (label: string) => {
     await page.waitForTimeout(800)
-    const metrics = await frame
-      .locator('body')
-      .evaluate(() => ({
-        width: innerWidth,
-        scroll: document.documentElement.scrollWidth,
-        height: innerHeight,
-        board: document.querySelector('.boardDock')?.getBoundingClientRect().toJSON(),
-      }))
+    const metrics = await frame.locator('body').evaluate(() => ({
+      width: innerWidth,
+      scroll: document.documentElement.scrollWidth,
+      height: innerHeight,
+      board: document.querySelector('.boardDock')?.getBoundingClientRect().toJSON(),
+    }))
     assert(metrics.scroll <= metrics.width + 1, JSON.stringify(metrics))
     if (metrics.board) {
       assert(metrics.board.y >= -1 && metrics.board.bottom <= metrics.height + 1, JSON.stringify(metrics))
@@ -315,6 +313,94 @@ try {
   await late.frame.getByText(/already started/i).waitFor()
   await host.frame.locator('.boardDock canvas').first().waitFor()
   await host.shot('game')
+  for (const [width, height] of [
+    [528, 527],
+    [520, 520],
+    [460, 430],
+    [414, 395],
+    [390, 390],
+    [360, 350],
+    [340, 335],
+    [500, 402],
+    [430, 492],
+    [410, 421],
+    [375, 425],
+    [528, 445],
+    [570, 680],
+    [660, 655],
+    [410, 530],
+    [360, 640],
+    [320, 568],
+    [480, 320],
+    [820, 620],
+  ]) {
+    await host.page.setViewportSize({ width, height })
+    await host.page.waitForTimeout(230)
+    const rect = await host.frame.locator('.boardDock .board').first().boundingBox()
+    assert(
+      rect && rect.y >= -1 && rect.y + rect.height <= height + 1,
+      JSON.stringify({ width, height, rect }),
+    )
+    if (width === 528) {
+      assert(rect.width >= 335)
+      await host.frame.locator('.reactToggle').click()
+      const tray = await host.frame.locator('.reactions').boundingBox()
+      assert(tray && tray.x >= 0 && tray.x + tray.width <= width + 1)
+      await host.frame.locator('.reactToggle').click()
+    }
+    const cards = await host.frame.locator('.score').evaluateAll((els) => els.map((el) => el.clientWidth))
+    assert(cards.length === 4 && Math.min(...cards) > 86, JSON.stringify({ width, height, cards }))
+    for (const sel of [
+      '.controls .die',
+      '.controls .reactToggle',
+      'header .tools button:last-child',
+      '.turn',
+      '.score.active',
+    ]) {
+      const b = await host.frame.locator(sel).first().boundingBox()
+      assert(
+        b && b.x >= -1 && b.x + b.width <= width + 1 && b.y >= -1 && b.y + b.height <= height + 1,
+        JSON.stringify({ width, height, sel, b }),
+      )
+    }
+    if (width >= 340 && height >= 335 && height <= 740 && width / height >= 0.8 && width / height <= 1.4) {
+      // A four-way choice is rare. Measure the worst case without forcing a real roll.
+      const layout = await host.frame.locator('.choices').evaluate((el) => {
+        const extra = Array.from({ length: 4 }, (_, i) => {
+          const button = document.createElement('button')
+          button.textContent = '▲ ' + (i + 1)
+          el.append(button)
+          return button
+        })
+        const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+        const board = rect('.boardDock .board'),
+          tools = rect('header .tools'),
+          card = rect('.score'),
+          die = rect('.controls .die')
+        const bounds = extra.map((b) => b.getBoundingClientRect())
+        for (const button of extra) button.remove()
+        return {
+          top: card.top,
+          tools: tools.bottom,
+          bottom: die.bottom,
+          buttons: bounds.every(
+            (b) =>
+              b.left >= -1 &&
+              b.right <= innerWidth + 1 &&
+              b.bottom <= innerHeight + 1 &&
+              (b.left >= board.right - 1 || b.top >= board.bottom - 1),
+          ),
+        }
+      })
+      assert(
+        layout.buttons && layout.top >= layout.tools - 1 && layout.bottom <= height + 1,
+        JSON.stringify({ width, height, layout }),
+      )
+    }
+    console.log('Activity', width, height, Math.round(rect.width))
+    if (process.env.UI_OUT && [528, 414, 390, 340, 570, 660, 410, 480].includes(width))
+      await host.page.screenshot({ path: join(process.env.UI_OUT, 'activity-' + width + '.png') })
+  }
   await host.page.setViewportSize({ width: 844, height: 390 })
   await host.shot('landscape')
   await host.page.reload()
@@ -325,20 +411,18 @@ try {
   await host.frame.getByText('Return to Activity').waitFor()
   await host.page.evaluate(
     ({ applicationId, activityOrigin }) => {
-      document
-        .querySelector('iframe')!
-        .contentWindow!.postMessage(
-          [
-            1,
-            {
-              cmd: 'DISPATCH',
-              evt: 'ACTIVITY_JOIN',
-              nonce: null,
-              data: { applicationId, secret: 'untrusted' },
-            },
-          ],
-          activityOrigin,
-        )
+      document.querySelector('iframe')!.contentWindow!.postMessage(
+        [
+          1,
+          {
+            cmd: 'DISPATCH',
+            evt: 'ACTIVITY_JOIN',
+            nonce: null,
+            data: { applicationId, secret: 'untrusted' },
+          },
+        ],
+        activityOrigin,
+      )
     },
     { applicationId, activityOrigin },
   )

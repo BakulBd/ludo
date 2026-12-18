@@ -459,6 +459,8 @@ export function service(
     res.sendFile(resolve(assets, encoded), cache)
   })
   app.use('/assets', express.static(assets, cache))
+  app.get('/bn.html', (_req, res) => res.redirect(301, '/bn'))
+  app.get('/bn', (_req, res) => res.set('Content-Language', 'bn').sendFile(resolve('web/dist/bn.html')))
   app.use(express.static(resolve('web/dist')))
   app.get('/r/:code', (_req, res) => res.sendFile(resolve('web/dist/index.html')))
   const io = new Server(http, {

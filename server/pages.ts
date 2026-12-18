@@ -1,5 +1,5 @@
 import type { Express } from 'express'
-import { installLink, website } from '../shared/discord.ts'
+import { installLink, launchLink, website } from '../shared/discord.ts'
 
 const contact = 'https://www.bakul.tech/contact'
 type Section = [title: string, body: string]
@@ -111,10 +111,10 @@ export function publicPages(app: Express) {
     ]
     const guide: Section[] = [
       [
-        l('Add Orbit Ludo', 'Orbit Ludo যোগ করুন'),
+        l('Open the Activity', 'Activity চালু করুন'),
         l(
-          'Choose your Discord account or a server you manage. Start the Activity from the Apps menu in a supported channel.',
-          'নিজের Discord অ্যাকাউন্ট বা পরিচালিত সার্ভার বেছে নিন। সমর্থিত চ্যানেলের Apps মেনু থেকে Activity চালু করুন।',
+          'Choose Play on Discord. Open the app or select Continue to Discord in your browser. You can also add Orbit Ludo to your account or server and launch it from Apps in a channel.',
+          'Discord-এ খেলুন চাপুন। অ্যাপে খুলুন অথবা ব্রাউজারে Continue to Discord বেছে নিন। চাইলে অ্যাকাউন্ট বা সার্ভারে Orbit Ludo যোগ করে চ্যানেলের Apps থেকেও খেলতে পারেন।',
         ),
       ],
       [
@@ -141,23 +141,62 @@ export function publicPages(app: Express) {
         : l('Terms of Service', 'ব্যবহারের শর্ত')
     const sections = how ? guide : path === '/privacy' ? privacy : terms
     const desc = how
-      ? l('A private 3D board for you and your friends.', 'আপনার ও বন্ধুদের জন্য ব্যক্তিগত থ্রিডি বোর্ড।')
-      : l('Applies to the web game and Discord Activity.', 'ওয়েব গেম ও Discord Activity-এর জন্য প্রযোজ্য।')
+      ? l(
+          'Play 3D Ludo with 2–4 friends in a private Discord Activity. Start a Classic match or team up for 2v2. Friends can also join from the web.',
+          'Discord-এ ২–৪ জন মিলে ব্যক্তিগত রুমে থ্রিডি লুডু খেলুন। ক্লাসিক বা দুই দলের ম্যাচ বেছে নিন। ওয়েব থেকেও বন্ধুরা যোগ দিতে পারবেন।',
+        )
+      : path === '/privacy'
+        ? l(
+            'See how Orbit Ludo handles Discord profiles, guest sessions, private room chat and seven-day chat retention. Learn how to request deletion.',
+            'Orbit Ludo কীভাবে Discord প্রোফাইল, অতিথির তথ্য ও ব্যক্তিগত চ্যাট ব্যবহার করে, সাত দিন পর চ্যাট মুছে দেয় এবং তথ্য মোছার অনুরোধ নেয় তা জানুন।',
+          )
+        : l(
+            'Read the rules for playing Orbit Ludo on the web and Discord, including private invites, fair play, chat and reporting abuse.',
+            'ওয়েব ও Discord-এ Orbit Ludo খেলার নিয়ম, ব্যক্তিগত আমন্ত্রণ, চ্যাট, ন্যায্য খেলা ও অভিযোগ জানানোর পদ্ধতি পড়ুন।',
+          )
+    const socialTitle = how
+      ? l('Play 3D Ludo on Discord with Friends', 'Discord-এ বন্ধুদের সঙ্গে থ্রিডি লুডু খেলুন')
+      : title
+    const imageAlt = l(
+      'Orbit Ludo board with four colors of pieces and a die in space',
+      'মহাকাশের পটভূমিতে চার রঙের গুটি আর পাশাসহ Orbit Ludo বোর্ড',
+    )
+    const canonical = website + path + lang
     res
       .set({
         'Cache-Control': 'public, max-age=300',
+        'Content-Language': bn ? 'bn' : 'en',
         'Content-Security-Policy':
           "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       })
       .type('html').send(`<!doctype html>
 <html lang="${bn ? 'bn' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>${title} · Orbit Ludo</title><meta name="description" content="${desc}">
-<link rel="canonical" href="${website + path + lang}"><link rel="alternate" hreflang="bn" href="${website + path}?lang=bn"><link rel="alternate" hreflang="en" href="${website + path}">
-<meta property="og:title" content="${title} · Orbit Ludo"><meta property="og:description" content="${desc}"><meta property="og:image" content="${website}/preview.jpg"><meta property="og:url" content="${website + path + lang}"><meta name="theme-color" content="#0c0c29">
+<title>${socialTitle} · Orbit Ludo</title><meta name="description" content="${desc}">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="${canonical}">
+<link rel="alternate" hreflang="bn" href="${website + path}?lang=bn">
+<link rel="alternate" hreflang="en" href="${website + path}">
+<link rel="alternate" hreflang="x-default" href="${website + path}">
+<meta property="og:site_name" content="Orbit Ludo">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${socialTitle} · Orbit Ludo">
+<meta property="og:description" content="${desc}">
+<meta property="og:url" content="${canonical}">
+<meta property="og:locale" content="${bn ? 'bn_BD' : 'en_US'}">
+<meta property="og:locale:alternate" content="${bn ? 'en_US' : 'bn_BD'}">
+<meta property="og:image" content="${website}/preview.jpg">
+<meta property="og:image:secure_url" content="${website}/preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${imageAlt}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${socialTitle} · Orbit Ludo"><meta name="twitter:description" content="${desc}">
+<meta name="twitter:image" content="${website}/preview.jpg"><meta name="twitter:image:alt" content="${imageAlt}">
+<meta name="theme-color" content="#0c0c29">
 <link rel="icon" href="/orbit.svg"><link rel="stylesheet" href="/pages.css"></head>
-<body><header><a href="/"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a><a lang="${bn ? 'en' : 'bn'}" href="${path + (bn ? '' : '?lang=bn')}">${l('বাংলা', 'English')}</a></header>
-<main><h1>${title}</h1><p>${desc}</p>${how ? `<a class="cta" href="${installLink}">${l('Add to Discord', 'Discord-এ যোগ করুন')} ↗</a>` : `<small>${l('Effective 18 December 2026', 'কার্যকর ১৮ ডিসেম্বর ২০২৬')}</small>`}
+<body><header><a href="${bn ? '/bn' : '/'}"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a><a lang="${bn ? 'en' : 'bn'}" href="${path + (bn ? '' : '?lang=bn')}">${l('বাংলা', 'English')}</a></header>
+<main>${how ? `<img class="cover" width="1200" height="630" src="/preview.jpg" alt="${imageAlt}" fetchpriority="high">` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">${l('Play on Discord', 'Discord-এ খেলুন')} ↗</a><a class="install" href="${installLink}">${l('Add to Discord', 'Discord-এ যোগ করুন')}</a></div>` : `<small>${l('Effective 18 December 2026', 'কার্যকর ১৮ ডিসেম্বর ২০২৬')}</small>`}
 ${sections.map(([heading, copy], i) => `<section><h2><span aria-hidden="true">0${i + 1}</span>${heading}</h2><p>${copy}</p></section>`).join('')}
-</main><nav><a href="/">${l('Play on web', 'ওয়েবে খেলুন')}</a><a href="/discord${lang}">Discord</a><a href="/privacy${lang}">${l('Privacy', 'গোপনীয়তা')}</a><a href="/terms${lang}">${l('Terms', 'শর্ত')}</a></nav></body></html>`)
+</main><nav><a href="${bn ? '/bn' : '/'}">${l('Play on web', 'ওয়েবে খেলুন')}</a><a href="/discord${lang}">Discord</a><a href="/privacy${lang}">${l('Privacy', 'গোপনীয়তা')}</a><a href="/terms${lang}">${l('Terms', 'শর্ত')}</a></nav></body></html>`)
   })
 }
