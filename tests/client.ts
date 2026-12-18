@@ -13,7 +13,7 @@ export async function boot(file = ':memory:', retention?: number, clock?: () => 
   if (!addr || typeof addr === 'string') throw Error()
   return { url: 'http://127.0.0.1:' + addr.port, close: server.close }
 }
-export async function client(url: string, prev?: string, ticket?: string) {
+export async function client(url: string, prev?: string, ticket?: string, landing?: unknown) {
   const cookie = ticket
     ? ''
     : prev ||
@@ -22,7 +22,7 @@ export async function client(url: string, prev?: string, ticket?: string) {
         .split(';')[0]
   const s = io(url, {
     extraHeaders: ticket ? { Origin: activityOrigin } : { Cookie: cookie, Origin: origin },
-    auth: ticket ? { ticket } : undefined,
+    auth: ticket ? { ticket } : { landing },
     transports: ['websocket'],
     reconnection: false,
   })

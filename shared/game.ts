@@ -58,8 +58,6 @@ export type Action = {
   bonus?: boolean
 }
 export type Game = {
-  custom?: boolean
-  awarded?: boolean
   id: string
   mode: Mode
   rules: Rules

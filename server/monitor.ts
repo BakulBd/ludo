@@ -137,6 +137,14 @@ export function monitor(io: Server) {
       const { s, link } = best
       return {
         sessions,
+        connectedAt: s.handshake.issued,
+        discord: s.data.activity
+          ? {
+              username: s.data.activity.username,
+              channelId: s.data.activity.channelId,
+              channelName: s.data.channelName,
+            }
+          : undefined,
         platform: s.data.activity ? 'Discord' : 'Web',
         ms: current(link),
         sampledAt: link.sampledAt,

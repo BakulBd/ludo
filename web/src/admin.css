@@ -573,3 +573,810 @@
 .admin details:not([open]) > :not(summary) {
   display: none;
 }
+.adminNav,
+.overviewGrid,
+.lookup,
+.sourceBars,
+.directoryPlayer {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.adminNav {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  border: 1px solid var(--line);
+  padding: 4px;
+  border-radius: 16px;
+  background: #111330;
+}
+.adminNav button {
+  color: #d6dcff;
+  border-radius: 12px;
+  background: #24254b;
+  padding: 6px;
+  gap: 7px;
+  font-size: 14px;
+}
+.adminNav button:hover,
+.directoryPlayer:hover,
+.adminNav button:focus-visible {
+  background: #373866;
+}
+.adminNav svg {
+  color: #ffda88;
+}
+.overviewGrid {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+.sourceCard {
+  border-radius: 20px;
+  padding: 13px 16px 4px;
+  background: linear-gradient(124deg, #23244c, #161635);
+  border: 1px solid #8eaffc48;
+  min-width: 0;
+}
+.sourceCard .serverTitle {
+  margin-bottom: 8px;
+}
+.sourceCard .serverTitle svg {
+  color: #bfb4ff;
+}
+.sourceCard select,
+.lookup input[type='search'] {
+  background: #131534;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+  min-width: 0;
+  padding: 6px 10px;
+  max-width: 100%;
+}
+.sourceCard > .serverTitle select {
+  font-size: 13px;
+  min-height: 38px;
+}
+.sourceBars {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+  max-height: 206px;
+  overflow: auto;
+  padding: 4px 4px 6px 0;
+}
+.sourceBars > div > div,
+.roomTitle,
+.roomControls,
+.seatSource > div,
+.sourceLabel,
+.roomSearch,
+.directoryPlayer strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sourceBars > div > div {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.sourceBars small {
+  font-size: 12px;
+  color: #c8c8e8;
+}
+.sourceBars b {
+  color: white;
+}
+.sourceBars i {
+  display: block;
+  height: 6px;
+  border-radius: 8px;
+  flex: 1;
+  background: #bfbfff25;
+}
+.sourceBars i i {
+  background: linear-gradient(90deg, #908dff, #c5afff);
+}
+.sourceBars > div:nth-child(even) i i {
+  background: linear-gradient(90deg, #3cc8bd, #7bf4d1);
+}
+.sourceCard > small {
+  color: #bfc6e9;
+  font-size: 13px;
+  display: block;
+  margin: 9px 0;
+  line-height: 1.45;
+}
+.directory {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.directory summary {
+  justify-content: start;
+  font-size: 15px;
+}
+.directory summary:after,
+.seatSource summary:after {
+  content: '⌄';
+  margin-left: auto;
+}
+.directory[open] summary:after,
+.seatSource details[open] summary:after {
+  transform: rotate(180deg);
+}
+.overviewGrid:has(.directory[open]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lookup {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  margin: 8px 0;
+  gap: 6px;
+}
+.lookup input[type='search'] {
+  margin: 0;
+  width: 100%;
+  font-size: 16px;
+}
+.directoryPlayer {
+  width: 100%;
+  grid-template-columns: 36px minmax(0, 1fr) minmax(0, 0.65fr) 78px 90px;
+  align-items: center;
+  text-align: left;
+  padding: 10px 6px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.directoryPlayer small {
+  color: #babce3;
+  display: block;
+  line-height: 1.45;
+  font-size: 13px;
+}
+.directoryPlayer .avatar {
+  width: 35px;
+  height: 35px;
+}
+.directoryPlayer strong {
+  justify-content: end;
+  color: var(--gold);
+}
+.admin .roomPanel {
+  padding: 20px;
+  scroll-margin-top: 12px;
+}
+.roomTitle {
+  justify-content: space-between;
+}
+.admin .roomTitle h3 {
+  margin: 0;
+}
+.roomTitle small {
+  color: #babee1;
+}
+.roomControls {
+  margin: 12px 0;
+  align-items: stretch;
+}
+.roomControls .back,
+.admin .roomFilters .back,
+.admin .roomPanel .ops button {
+  margin: 0;
+  border-radius: 12px;
+  padding: 6px 12px;
+  min-height: 42px;
+  font-size: 14px;
+}
+.roomControls .primaryAction {
+  color: var(--mint);
+  border-color: #62e8be69;
+  background: #183a43;
+}
+.admin .roomFilters {
+  margin: 0;
+  gap: 6px;
+}
+.admin .roomFilters .back[aria-pressed='true'] {
+  background: #443644;
+  border-color: #e1bd64;
+  color: var(--gold);
+}
+.roomSearch input[type='search'] {
+  flex: 1;
+  min-width: min(200px, 100%);
+  margin: 0;
+  text-align: left;
+  padding-inline: 18px;
+  font-size: 16px;
+}
+.roomSearch button {
+  margin: 0;
+}
+.admin .adminSeat {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(92px, auto) minmax(0, 1.25fr);
+  gap: 6px 14px;
+}
+.admin .seatActions {
+  min-width: 0;
+}
+.admin .seatActions button {
+  min-height: 38px;
+  padding: 4px 9px;
+  font-size: 13px;
+}
+.seatIdentity small {
+  font-size: 13px;
+}
+.seatSource {
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.seatSource details {
+  margin: 2px 0 0;
+}
+.seatSource small,
+.seatSource summary,
+.sourceDetails {
+  color: #b8bcdf;
+  font-size: 12px;
+}
+.seatSource summary {
+  justify-content: start;
+  gap: 5px;
+  min-height: 30px;
+  width: fit-content;
+}
+.seatSource .sourceDetails {
+  display: grid;
+  gap: 4px;
+}
+.seatDiscord {
+  gap: 4px 10px;
+  margin-top: 3px;
+  font-size: 14px;
+}
+.seatDiscord span {
+  color: #b6cfff;
+  font-size: 13px;
+}
+.sourceLabel {
+  display: inline-flex;
+  width: fit-content;
+  color: #83efd3;
+  gap: 5px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.sourceLabel.discordSource {
+  color: #c6beff;
+}
+.adminSeat .playerPing[open] {
+  grid-column: 1/-1;
+  order: 2;
+}
+.admin .roomPanel > small[role='status'] {
+  color: var(--mint);
+}
+.admin .roomPanel[aria-busy='true'] button {
+  opacity: 0.55;
+}
+.admin .roomPanel .ops button.danger {
+  margin-left: auto;
+}
+.admin .roomPanel > .ops {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.admin .overviewGrid:not(:has(.directory[open])) .vitalGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (max-width:920px) {
+  .admin .adminSeat {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .admin .seatActions {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+  }
+}
+@container (max-width:580px) {
+  .admin .adminSeat {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .admin .seatSource {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .seatSource > div {
+    gap: 4px 10px;
+  }
+  .seatSource summary {
+    min-height: 34px;
+  }
+  .admin .playerPing[open] {
+    order: 1;
+  }
+  .admin .seatActions {
+    border-top: 1px solid #bbbfff22;
+    padding-top: 7px;
+  }
+  .admin .seatActions button,
+  .admin .seatActions select {
+    min-height: 42px;
+    flex: 1;
+  }
+  .roomControls .back {
+    flex: 1;
+  }
+}
+@media (max-width: 990px) {
+  .overviewGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin .overviewGrid:not(:has(.directory[open])) .vitalGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 710px) {
+  .admin .overviewGrid:not(:has(.directory[open])) .vitalGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin .roomPanel,
+  .sourceCard {
+    padding: 12px;
+  }
+  .lookup {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lookup input[type='search'] {
+    grid-column: 1/-1;
+  }
+  .directoryPlayer {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .directoryPlayer .avatar {
+    grid-row: 1/3;
+    width: 30px;
+    height: 30px;
+  }
+  .directoryPlayer strong {
+    grid-area: 1/3;
+  }
+  .directoryPlayer > small {
+    text-align: right;
+  }
+  .sourceLabel {
+    font-size: 13px;
+  }
+  .adminNav button {
+    flex-direction: column;
+    font-size: 13px;
+    gap: 4px;
+    padding: 5px;
+  }
+  .admin .roomFilters .back {
+    flex: 1 0 28%;
+    padding: 4px;
+    font-size: 13px;
+  }
+  .admin .roomPanel .ops button.danger {
+    margin-left: 0;
+  }
+  .admin .roomPanel > .ops .back {
+    flex: 1 1 42%;
+  }
+}
+@media (max-width: 360px) {
+  .admin .roomPanel {
+    padding: 8px;
+  }
+  .admin .sourceCard {
+    padding: 10px;
+  }
+  .sourceBars {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adminNav button {
+    font-size: 12px;
+  }
+  .admin .seatActions button {
+    padding: 4px 6px;
+  }
+  .directoryPlayer {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .directoryPlayer .avatar {
+    display: none;
+  }
+  .directoryPlayer strong {
+    grid-area: 1/2;
+  }
+  .lookup select {
+    font-size: 13px;
+    padding: 6px;
+  }
+}
+
+/* Private match viewer */
+.admin .roomControls .watchToggle,
+.watchBar .back[aria-pressed='true'] {
+  background: linear-gradient(135deg, #54458d, #393271);
+  border: 1px solid #ad9fff90;
+  color: white;
+}
+.admin .roomControls .watchToggle[aria-expanded='true'] {
+  background: #242447;
+  color: #d8d2ff;
+}
+.roomWatch {
+  border: 1px solid #827aca59;
+  border-radius: 20px;
+  color: #faf9ff;
+  background: radial-gradient(90% 80% at 6% 5%, #272753, #10112b);
+  padding: clamp(10px, 1.6cqw, 20px);
+  margin: 10px 0 18px;
+  text-align: left;
+  font-size: 15px;
+}
+.watchBar,
+.watchState,
+.watchModes,
+.watchClock,
+.watchTurn,
+.watchSeats > span,
+.watchSide h4,
+.admin .reviewList header,
+.reviewSearch,
+.watchSteps > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.watchBar {
+  flex-wrap: wrap;
+  color: #b4b5de;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+.watchState {
+  color: var(--gold);
+  border: 1px solid currentColor;
+  padding: 4px 10px;
+  border-radius: 20px;
+  gap: 6px;
+}
+.watchState[data-state='live'] {
+  color: var(--mint);
+  background: #143a435c;
+  border-color: #78f2ce55;
+}
+.watchModes {
+  margin-left: auto;
+  gap: 2px;
+  background: #0e1028;
+  border-radius: 14px;
+  padding: 3px;
+}
+.admin :is(.roomWatch, .chatArchive) .back {
+  margin: 0;
+  min-height: 42px;
+  font-size: 14px;
+  min-width: 42px;
+  padding: 6px 11px;
+  border-radius: 11px;
+}
+.watchModes .back[aria-pressed='false'] {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.watchLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(290px, 1fr);
+  gap: clamp(10px, 2cqw, 24px);
+}
+.watchPlay {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.watchTurn {
+  width: 100%;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  border-radius: 16px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--c) 17%, transparent), #ffffff04);
+}
+.watchTurn .die {
+  width: 48px;
+  height: 48px;
+  pointer-events: none;
+  border-radius: 13px;
+  border-color: var(--c);
+  font-size: 22px;
+}
+.watchTurn small {
+  display: block;
+  font-size: 14px;
+  color: var(--c);
+}
+.watchTurn strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.watchClock {
+  margin-left: auto;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.watchBoard {
+  width: min(100%, max(275px, 65dvh), 590px);
+  padding: 4px;
+}
+.watchBoard .board {
+  width: 100%;
+  touch-action: auto;
+}
+.watchBoard .board,
+.watchBoard .board * {
+  pointer-events: none !important;
+}
+.watchSeats {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.watchSeats > span {
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #ffffff05;
+  gap: 6px;
+}
+.watchSeats > span[data-active='true'] {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}
+.watchSeats b,
+.watchSteps b,
+.watchSide h4 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watchSeats i {
+  width: 9px;
+  height: 9px;
+  background: var(--c);
+  flex: none;
+  border-radius: 50%;
+}
+.watchSeats small {
+  margin-left: auto;
+  color: var(--c);
+  font-variant-numeric: tabular-nums;
+}
+.watchLobby {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: #cbcbed;
+  background: #ffffff05;
+  border: 1px dashed #9d9ae45c;
+  border-radius: 16px;
+  padding: 20px;
+}
+.watchLobby strong {
+  color: white;
+  font-size: 19px;
+}
+.watchLobby svg {
+  color: var(--gold);
+}
+.watchSide {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 10px;
+}
+.watchSide h4 {
+  font-size: 16px;
+  margin: 0;
+  min-height: 32px;
+  white-space: nowrap;
+}
+.watchSide h4 svg {
+  color: var(--mint);
+  flex: none;
+}
+.watchSide h4 span {
+  margin-left: auto;
+  color: var(--gold);
+  font-size: 14px;
+}
+.watchSteps {
+  display: grid;
+  padding: 10px 14px;
+  gap: 4px;
+  border-radius: 15px;
+  background: #ffffff07;
+}
+.watchSteps > div {
+  font-size: 14px;
+  min-height: 26px;
+}
+.watchSteps b {
+  margin-right: auto;
+  color: var(--c);
+}
+.watchSteps span {
+  color: #d3d5ff;
+}
+.watchSteps strong {
+  border-radius: 6px;
+  background: #e7e6ff;
+  color: #191b37;
+  text-align: center;
+  min-width: 22px;
+}
+.moderation {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 210px;
+}
+.reviewList {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 210px;
+  padding: 5px 12px;
+  background: #080a20a6;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4873 transparent;
+  text-align: left;
+}
+.reviewList article {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 42px;
+  gap: 9px;
+  padding: 12px 0;
+  align-items: start;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.reviewList article + article {
+  border-top: 1px solid #a7a6df22;
+}
+.reviewList .avatar {
+  width: 32px;
+  height: 32px;
+}
+.admin .reviewList header {
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0 0 4px;
+  gap: 3px 7px;
+  justify-content: flex-start;
+  border: 0;
+  height: auto;
+  font-size: 14px;
+  color: #cdc9ff;
+}
+.reviewList time {
+  font-size: 12px;
+  color: #b1b3d9;
+}
+.reviewList code {
+  color: var(--mint);
+  font-size: 13px;
+}
+.admin :is(.roomWatch, .chatArchive) .deleteEntry {
+  width: 42px;
+  padding: 0;
+  color: #c3bddf;
+  border-color: transparent;
+  box-shadow: none;
+  background: transparent;
+}
+.admin .reviewList .deleteEntry:is(:hover, :focus-visible) {
+  color: #ffaaa8;
+  background: #ff858518;
+  border-color: #ff85853d;
+}
+.reviewEmpty {
+  text-align: center;
+  color: #bbbddd;
+  padding: 25px 0;
+}
+.reviewNew {
+  position: absolute;
+  bottom: 6px;
+  right: 16px;
+}
+.reviewSearch {
+  margin: 5px 0 12px;
+  flex-wrap: wrap;
+}
+.reviewSearch input {
+  flex: 1;
+  min-width: 140px;
+  max-width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 16px;
+  color: white;
+  background: #121332;
+  border: 1px solid var(--line);
+}
+.chatArchive .reviewList {
+  height: clamp(240px, 52dvh, 560px);
+  flex: none;
+}
+@container (max-width:680px) {
+  .watchLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .watchSide .reviewList {
+    height: clamp(218px, 40dvh, 420px);
+    flex: none;
+  }
+  .watchBoard {
+    width: min(100%, max(245px, 66dvh));
+  }
+  .watchSeats {
+    font-size: 14px;
+  }
+  .watchBar {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .watchTurn {
+    gap: 8px;
+    padding: 6px;
+  }
+}
+@container (max-width:350px) {
+  .watchBar > span {
+    display: none;
+  }
+  .watchSeats > span {
+    padding: 5px;
+    gap: 4px;
+  }
+  .watchSide .reviewList {
+    padding: 4px 7px;
+  }
+  .watchSide .reviewList article {
+    grid-template-columns: minmax(0, 1fr) 42px;
+    gap: 4px;
+  }
+  .watchSide .avatar {
+    display: none;
+  }
+  .watchSteps {
+    padding: 7px;
+  }
+  .watchSteps > div {
+    font-size: 13px;
+  }
+}

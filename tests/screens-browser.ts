@@ -141,10 +141,13 @@ try {
   await admin.locator('.topStats').waitFor()
   await inspect(admin, 'admin', '.admin')
   for (const control of [
+    '.directory',
+    '.chatArchive',
     '.healthDetails',
     '.extraStats',
     '.defaultsPanel',
     '.playerPing',
+    '.seatSource details',
     '.roomPanel > details',
   ]) {
     await admin
@@ -152,6 +155,8 @@ try {
       .first()
       .tap()
   }
+  await admin.locator('.watchToggle').first().tap()
+  await admin.locator('.watchState[data-state="live"]').waitFor()
   await admin.getByLabel('Future chance for 6 (%)').fill('33')
   await inspect(admin, 'admin-controls', '.admin')
   await admin.getByText('Site controls', { exact: true }).tap()

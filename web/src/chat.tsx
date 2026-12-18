@@ -97,6 +97,9 @@ export function Chat({
         append([e.message])
       }
     }
+    const remove = (e: { code: string; id: number }) => {
+      if (e.code === code) list((items) => items.filter((m) => m.id !== e.id))
+    }
     const clear = (c: string) => {
       if (c === code) {
         generation.current++
@@ -108,7 +111,7 @@ export function Chat({
     }
     // The parent restores room membership first. A socket connection by
     // itself does not grant access to this room's chat history.
-    socket.on('clearChat', clear).on('message', arrive)
+    socket.on('clearChat', clear).on('removeChat', remove).on('message', arrive)
     if (online) void load()
     const purge = window.setInterval(() => {
       const cutoff = Date.now() + serverOffset.current - 604800000
@@ -117,7 +120,7 @@ export function Chat({
     return () => {
       generation.current++
       clearInterval(purge)
-      socket.off('clearChat', clear).off('message', arrive)
+      socket.off('clearChat', clear).off('removeChat', remove).off('message', arrive)
     }
   }, [code, online])
   return (
@@ -125,7 +128,7 @@ export function Chat({
       <h2>{l('Room chat', 'রুমের চ্যাট')}</h2>
       {turn}
       <small>
-        {l('Visible to room members · Saved for 7 days', 'রুমের সবাই দেখতে পাবেন · ৭ দিন সংরক্ষিত থাকবে')}
+        {l('Room members & moderators · Up to 7 days', 'সদস্য ও মডারেটররা দেখতে পাবেন · সর্বোচ্চ ৭ দিন')}
       </small>
       <div
         className="messages"
@@ -191,7 +194,7 @@ export function Chat({
         )
       )}
       {muted ? (
-        <small>{l('Messaging has been muted by an admin', 'অ্যাডমিন বার্তা পাঠানো বন্ধ করেছেন')}</small>
+        <small>{l('Messaging is muted for this seat', 'এই আসনের চ্যাট বন্ধ আছে')}</small>
       ) : (
         <>
           {picker && (

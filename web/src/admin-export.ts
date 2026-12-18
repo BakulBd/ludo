@@ -19,6 +19,13 @@ export function playerCsv(rooms: AdminRoom[]) {
       'Color',
       'Online',
       'Platform',
+      'Source',
+      'Attribution',
+      'Entry',
+      'Joined UTC',
+      'Discord username',
+      'Discord channel (SDK)',
+      'Discord channel ID',
       'Connections',
       'Ping ms',
       'Average ms',
@@ -45,6 +52,7 @@ export function playerCsv(rooms: AdminRoom[]) {
     room.players.forEach((player, i) => {
       if (!player) return
       const link = room.links[i]
+      const visit = room.arrivals?.[i]
       const stats = room.stats?.[i]
       const rolls = stats && totalWeight(stats.faces)
       const weights = room.game?.controls?.weights[i] ?? [1, 1, 1, 1, 1, 1]
@@ -56,6 +64,13 @@ export function playerCsv(rooms: AdminRoom[]) {
         colors[i],
         player.online,
         link?.platform,
+        visit?.source,
+        visit?.method,
+        visit?.entry,
+        visit && new Date(visit.joinedAt).toISOString(),
+        link?.discord?.username,
+        link?.discord?.channelName,
+        link?.discord?.channelId ? '#' + link.discord.channelId : '',
         link?.sessions,
         link?.ms,
         link?.average,

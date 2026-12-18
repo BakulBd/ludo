@@ -19,6 +19,8 @@ const base64 = (bytes: Uint8Array) =>
 export class Activity {
   private sdk = new DiscordSDK(applicationId, { disableConsoleLogOverride: true })
   private ticket = ''
+  private basic = false
+  private channelAllowed = false
   private until = 0
   private proxyUntil = Infinity
   private listening = false
@@ -33,18 +35,21 @@ export class Activity {
     const cmd = this.sdk.commands
     const verifier = base64(crypto.getRandomValues(new Uint8Array(32)))
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+    const includeGuild = !!this.sdk.guildId && !this.basic
     const grant = await bounded(
       cmd.authorize({
         client_id: applicationId,
         response_type: 'code',
         prompt: 'none',
         state: crypto.randomUUID(),
-        scope: [...activityScopes],
+        scope: includeGuild ? [...activityScopes, 'guilds'] : [...activityScopes],
         code_challenge_method: 'S256',
         code_challenge: base64(new Uint8Array(digest)),
       }),
       120000,
     ).catch((error) => {
+      // A user pressing Try again after declining can play with the original minimal grant.
+      if (includeGuild) this.basic = true
       throw Error(error?.message === 'discordTimeout' ? 'discordTimeout' : 'discordConsent')
     })
     let path = '/api/discord/exchange'
@@ -85,6 +90,7 @@ export class Activity {
       !activityScopes.every((s) => auth.scopes.includes(s))
     )
       throw Error('discordAccess')
+    this.channelAllowed = includeGuild && auth.scopes.includes('guilds')
     this.user = auth.user.id
     this.website = access.website
     this.ticket = access.ticket
@@ -118,6 +124,24 @@ export class Activity {
     }
     return this.ticket
   }
+  async channel() {
+    const { channelId, guildId } = this.sdk
+    if (!channelId || !guildId || !this.channelAllowed) return
+    try {
+      const channel = await bounded(this.sdk.commands.getChannel({ channel_id: channelId }), 3500)
+      if (
+        channel.id !== channelId ||
+        channel.guild_id !== guildId ||
+        !channel.name ||
+        channel.type === 1 ||
+        channel.type === 3
+      )
+        return
+      return { id: channelId, name: channel.name }
+    } catch {
+      /* Channel metadata is optional and never gates a game. */
+    }
+  }
   // Keep only the opaque seat hint in this tab, never an invite or OAuth credential.
   seat() {
     try {
@@ -127,8 +151,17 @@ export class Activity {
       /* Storage is optional in an embedded web view. */
     }
   }
-  rememberSeat(seat?: string) {
+  watching() {
     try {
+      return sessionStorage.getItem('orbit.watching') === '1' && !!this.seat()
+    } catch {
+      return false
+    }
+  }
+  rememberSeat(seat?: string, watching = false) {
+    try {
+      if (watching && seat) sessionStorage.setItem('orbit.watching', '1')
+      else sessionStorage.removeItem('orbit.watching')
       if (seat) sessionStorage.setItem('orbit.activitySeat', seat)
       else sessionStorage.removeItem('orbit.activitySeat')
     } catch {
@@ -154,11 +187,13 @@ export class Activity {
     clearTimeout(this.update)
     const g = room?.game
     const active = room?.players.filter((p) => p && !p.left).length || 0
-    const details = !g
-      ? 'Waiting for players'
-      : g.phase === 'finished'
-        ? 'Match finished'
-        : 'Match in progress'
+    const details = room?.spectating
+      ? 'Watching a match'
+      : !g
+        ? 'Waiting for players'
+        : g.phase === 'finished'
+          ? 'Match finished'
+          : 'Match in progress'
     const mode = room?.mode === 'teams' ? 'Teams · 2v2' : 'Classic'
     const activity = room
       ? {
@@ -166,7 +201,7 @@ export class Activity {
           details,
           state: mode + (room.locked ? ' · Locked' : ''),
           timestamps: { start: this.since },
-          party: { size: [active, 4] },
+          party: room.spectating ? undefined : { size: [active, 4] },
           assets: { large_image: 'orbit_ludo', large_text: 'Orbit Ludo · ' + mode },
         }
       : null

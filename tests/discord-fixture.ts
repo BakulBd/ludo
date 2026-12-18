@@ -51,7 +51,7 @@ export function fixture(clock = Date.now, portraits = new Map<string, Uint8Array
             avatar: id === '102' ? null : 'a'.repeat(32),
             discriminator: '0',
           },
-          scopes: id === '401' ? ['identify'] : activityScopes,
+          scopes: id === '401' ? ['identify'] : id === '107' ? activityScopes : [...activityScopes, 'guilds'],
           application: { id: id === '402' ? '0' : applicationId },
           expires: new Date(clock() + (id === '403' ? -1000 : id === '404' ? 24000 : 3600000)).toISOString(),
         })

@@ -37,15 +37,22 @@ export function publicPages(app: Express) {
       [
         l('When you play online', 'অনলাইনে খেলার সময়'),
         l(
-          'The game server stores your room, seat, moves, timing, results and guest profile to run the game and restore connections. Players in the room see names, avatars, moves, reactions and room chat. Administrators can inspect rooms, moderate play and check connection delays. The server keeps the latest 12 latency readings per live connection in memory. Anyone you share a browser invite with may forward it.',
-          'খেলা পরিচালনা ও সংযোগ ফেরাতে সার্ভার রুম, আসন, চাল, সময়, ফলাফল ও অতিথির প্রোফাইল রাখে। রুমের সদস্যরা নাম, ছবি, চাল, প্রতিক্রিয়া ও চ্যাট দেখতে পান। অ্যাডমিন রুম দেখে খেলা নিয়ন্ত্রণ ও সংযোগের বিলম্ব পরীক্ষা করতে পারেন। সার্ভার প্রতিটি সক্রিয় সংযোগের সর্বশেষ ১২টি পিংয়ের নমুনা মেমোরিতে রাখে। ব্রাউজারের আমন্ত্রণ অন্যকে পাঠানো যায়।',
+          'The game server stores your room, seat, moves, timing, results and guest profile to run the game and restore connections. Players in the room see names, avatars, moves, reactions and room chat. Unless viewing is disabled, anyone with the room code can spectate. Spectators see the board, names, avatars and reactions. Spectators cannot read room chat. The table shows the number of spectator connections. Administrators can watch live online games and reactions, check connection delays, and read, search or remove in-game room messages for moderation, including after a room closes. The server keeps the latest 12 latency readings per live connection in memory. Anyone you share a browser invite with may forward it.',
+          'খেলা পরিচালনা ও সংযোগ ফেরাতে সার্ভার রুম, আসন, চাল, সময়, ফলাফল ও অতিথির প্রোফাইল রাখে। রুমের খেলোয়াড়রা নাম, ছবি, চাল, প্রতিক্রিয়া ও চ্যাট দেখতে পান। দর্শক প্রবেশ চালু থাকলে কোড পাওয়া যে কেউ বোর্ড, নাম, ছবি ও ইমোজি দেখতে পারেন। দর্শক চ্যাট পড়তে পারেন না। রুমে দর্শক সংযোগের সংখ্যা দেখা যায়। অ্যাডমিন অনলাইন খেলা ও প্রতিক্রিয়া সরাসরি দেখতে এবং সংযোগের বিলম্ব পরীক্ষা করতে পারেন। চ্যাট পরিচালনার জন্য রুম বন্ধ হওয়ার পরও নির্ধারিত মেয়াদে গেমের বার্তা পড়তে, খুঁজতে ও মুছতে পারেন। সার্ভার প্রতিটি সক্রিয় সংযোগের সর্বশেষ ১২টি পিংয়ের নমুনা মেমোরিতে রাখে। ব্রাউজারের আমন্ত্রণ অন্যকে পাঠানো যায়।',
+        ),
+      ],
+      [
+        l('Room sources', 'রুমে আসার উৎস'),
+        l(
+          'For each seat the game records a broad source label, how you joined and the time of entry. The web app checks the referring site or a campaign tag and keeps the label for this tab. It sends no full referrer address or search terms for this feature. The room keeps this information while the seat exists. We retain daily source totals for 30 UTC days.',
+          'প্রতিটি আসনের জন্য রুমে আসার উৎসের নাম, পদ্ধতি ও যোগদানের সময় রাখা হয়। ওয়েব অ্যাপ রেফারার বা ক্যাম্পেইন ট্যাগ থেকে উৎসের নাম নিয়ে এই ট্যাবে রাখে। এই সুবিধার জন্য রেফারারের পুরো ঠিকানা বা সার্চের শব্দ পাঠানো হয় না। আসন থাকা পর্যন্ত রুমে তথ্য থাকে। দৈনিক মোট সংখ্যা ৩০ দিন রাখা হয়, UTC হিসাবে।',
         ),
       ],
       [
         l('Discord Activity', 'Discord Activity'),
         l(
-          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. When you join another room by code, the Activity tab temporarily remembers a seat reference so you can reload. Your Discord name and avatar path stay in server memory. Your device may cache the picture for an hour. We do not save OAuth tokens in the game database.',
-          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। কোড দিয়ে অন্য রুমে যোগ দিলে রিলোডের পর ফিরে আসার জন্য Activity ট্যাবে আসনের একটি অস্থায়ী চিহ্ন রাখা হয়। Discord-এর নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। ডেটাবেসে OAuth টোকেন রাখা হয় না।',
+          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. When you join another room by code, the Activity tab temporarily remembers an opaque seat or spectator reference so you can reload. Your Discord name and avatar path stay in server memory. Your device may cache the picture for an hour. Administrators can see the connected Discord username and channel ID. In server channels we request the guilds permission to display the current channel name when available. We do not fetch your server list or request private message access. Administrators can export reports for support and moderation. We do not save OAuth tokens, channel IDs or channel names in the game database.',
+          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। কোড দিয়ে অন্য রুমে যোগ দিলে রিলোডের পর ফিরে আসার জন্য Activity ট্যাবে আসন বা দর্শকের একটি অস্থায়ী চিহ্ন রাখা হয়। Discord-এর নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। অ্যাডমিন সক্রিয় Discord ব্যবহারকারীর নাম ও চ্যানেল আইডি দেখতে পারেন। সার্ভারের বর্তমান চ্যানেলের নাম দেখাতে guilds অনুমতি চাওয়া হয়। আপনার সার্ভারের তালিকা সংগ্রহ বা ব্যক্তিগত বার্তা পড়ার অনুমতি চাওয়া হয় না। সহায়তা ও পরিচালনার জন্য অ্যাডমিন রিপোর্ট ডাউনলোড করতে পারেন। ডেটাবেসে OAuth টোকেন, চ্যানেল আইডি বা চ্যানেলের নাম রাখা হয় না।',
         ),
       ],
       [
@@ -89,8 +96,8 @@ export function publicPages(app: Express) {
       [
         l('Rules and results', 'নিয়ম ও ফলাফল'),
         l(
-          'Review the lobby rules before starting. Quick opening can guarantee a six within three rolls. Bots can take over disconnected seats. Administrators may lock or close rooms, change colors or dice odds and award results. Changes are noted in match rules and results. Results have no cash value.',
-          'শুরুর আগে রুমের নিয়ম দেখুন। দ্রুত শুরুর নিয়মে প্রথম তিন দানে ছয় নিশ্চিত হতে পারে। সংযোগ বিচ্ছিন্ন হলে বট খেলতে পারে। অ্যাডমিন রুম বন্ধ বা লক করতে, রং বা পাশার সম্ভাবনা বদলাতে এবং ফল নির্ধারণ করতে পারেন। ম্যাচের নিয়ম ও ফলাফলে পরিবর্তনের উল্লেখ থাকবে। ফলাফলের আর্থিক মূল্য নেই।',
+          'Review the lobby rules before starting. Quick opening can guarantee a six within three rolls. Bots can take over disconnected seats. Administrators may lock or close rooms, change colors or dice odds and award results. Settings may differ by player or change during a match without an on-screen notice. Results have no cash value.',
+          'শুরুর আগে রুমের নিয়ম দেখুন। দ্রুত শুরুর নিয়মে প্রথম তিন দানে ছয় নিশ্চিত হতে পারে। সংযোগ বিচ্ছিন্ন হলে বট খেলতে পারে। অ্যাডমিন রুম বন্ধ বা লক করতে, রং বা পাশার সম্ভাবনা বদলাতে এবং ফল নির্ধারণ করতে পারেন। খেলোয়াড়ভেদে সেটিংস আলাদা হতে পারে এবং খেলা চলাকালে স্ক্রিনে বিজ্ঞপ্তি ছাড়াই বদলাতে পারে। ফলাফলের আর্থিক মূল্য নেই।',
         ),
       ],
       [

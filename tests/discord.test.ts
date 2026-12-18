@@ -183,6 +183,10 @@ test('admin ping tracks mixed web / Discord seats, multiple tabs and disconnects
   const { code, me } = (await host.cmd('activity')).state!
   await duplicate.cmd('activity')
   await web.cmd('join', { code, name: 'Web' })
+  for (const p of [host, duplicate]) {
+    p.s.emit('activityChannel', { id: '42', name: '  Ludo Club  ' })
+    await p.cmd('sync')
+  }
   const report = await f.report()
   assert.equal(report.health.discordConnections, 2)
   assert.equal(report.health.measured, 3)
@@ -191,6 +195,14 @@ test('admin ping tracks mixed web / Discord seats, multiple tabs and disconnects
   const { links } = report.rooms[0]
   assert.equal(links[me]?.platform, 'Discord')
   assert.equal(links[me]?.sessions, 2)
+  assert.deepEqual(links[me]?.discord, { username: 'Player 101', channelId: '42', channelName: 'Ludo Club' })
+  assert.equal(report.rooms[0].arrivals[me]?.source, 'Discord')
+  assert.equal(report.rooms[0].arrivals[me]?.entry, 'activity')
+  assert.equal(report.traffic.find((v) => v.source === 'Discord')?.n, 1)
+  assert.doesNotMatch(
+    JSON.stringify(await web.cmd('sync')),
+    /Player 101|Ludo Club|arrivals|channelId|channelName/,
+  )
   assert.equal(links[web.v.me]?.platform, 'Web')
   assert.equal(links[web.v.me]?.sessions, 1)
   assert.equal(links[web.v.me]?.samples.length, 1)
@@ -206,6 +218,23 @@ test('admin ping tracks mixed web / Discord seats, multiple tabs and disconnects
   assert.equal(after.rooms[0].links[me], null)
   assert.equal(after.health.peakConnections, 3)
   assert.equal(after.health.discordConnections, 0)
+})
+test('untrusted channel labels cannot override the verified channel, or appear without scope', async (t) => {
+  const f = await boot(t)
+  const a = await f.user('101'),
+    b = await f.user('107')
+  await a.cmd('activity')
+  await b.cmd('activity')
+  a.s.emit('activityChannel', { id: '99', name: 'Other server' })
+  b.s.emit('activityChannel', { id: '42', name: 'No scope' })
+  await a.cmd('sync')
+  await b.cmd('sync')
+  const report = await f.report()
+  for (const p of [a, b]) {
+    const discord = report.rooms[0].links[p.v.me]?.discord
+    assert.equal(discord?.channelId, '42')
+    assert(!discord?.channelName)
+  }
 })
 test('Discord reconnect, duplicate tab, host migration and OAuth expiry', async (t) => {
   const f = await boot(t)
@@ -355,4 +384,104 @@ test('A private seat hint only restores its owner in the same Activity and expir
   assert.equal(restored.me, me)
   await reload.cmd('leave')
   assert.equal((await reload.cmd('activity', { activitySeat })).state?.code, native.code)
+})
+
+test('web and Discord viewers follow a full match without a seat, private chat, controls or a turn change', async (t) => {
+  const f = await boot(t)
+  const h = await f.user(),
+    p = await client(f.url),
+    p2 = await client(f.url),
+    p3 = await client(f.url)
+  const { code } = (await h.cmd('activity')).state!
+  for (const [i, a] of [p, p2, p3].entries()) await a.cmd('join', { code, name: 'player' + i })
+  const web = await client(f.url)
+  const dc = await f.user('105')
+  assert.equal((await dc.cmd('activity')).error, 'full')
+  const before = (await h.cmd('sync')).state!
+  assert.equal((await web.cmd('spectate', { code })).state?.spectating, true)
+  assert.equal((await dc.cmd('spectate')).state?.viewers, 2)
+  assert.equal((await web.cmd('spectate', { code })).state?.viewers, 2)
+  assert.equal(web.v.me, -1)
+  assert.equal(web.v.players.filter(Boolean).length, 4)
+  const token = dc.v.activitySeat
+  assert(token)
+  const received: string[] = []
+  web.s.onAny((name, ...args) => received.push(name + JSON.stringify(args)))
+  await p.cmd('chat', { body: 'seated players only' })
+  await p.cmd('react', { emoji: 1 })
+  await wait()
+  assert(!received.join().includes('seated players only'))
+  assert(received.join().includes('reaction'))
+  assert.equal(h.v.v, before.v)
+  assert(!(await h.cmd('start')).error)
+  await wait()
+  const g = h.v.game!
+  assert.equal(web.v.game?.id, g.id)
+  for (const cmd of [
+    'roll',
+    'move',
+    'join',
+    'sync',
+    'chat',
+    'history',
+    'profile',
+    'react',
+    'rules',
+    'rematch',
+    'start',
+    'leave',
+    'audience',
+    'create',
+  ] as const) {
+    const r = await web.cmd(cmd, { body: 'x', token: 0, emoji: 0, open: false })
+    assert.equal(r.error, 'observer', cmd)
+    assert(!r.state && !r.messages)
+  }
+  assert.equal((await p.cmd('audience', { open: false })).error, 'host')
+  assert.equal((await h.cmd('spectate')).error, 'playing')
+  const actor = [h, p, p2, p3].find((o) => o.v.me === g.turn)!
+  f.advance(1200)
+  assert(!(await actor.cmd('roll')).error)
+  await wait()
+  assert.equal(web.v.game?.last?.die, actor.v.game?.last?.die)
+  assert.equal(dc.v.game?.deadline, actor.v.game?.deadline)
+  assert.doesNotMatch(
+    received.join(),
+    /"(uid|subjects|weights|controls|links|arrivals|sender|watch|adminPause|muted)":/,
+  )
+  assert.equal((await f.report()).online, 4)
+  dc.s.disconnect()
+  await wait()
+  const restored = await f.user('105')
+  assert.equal((await restored.cmd('spectate', { activitySeat: token })).state?.code, code)
+  assert.equal((await restored.cmd('unwatch')).error, undefined)
+  const removed = new Promise((resolve) => web.s.once('gone', resolve))
+  await h.cmd('sync')
+  assert(!(await h.cmd('audience', { open: false })).error)
+  assert.equal(await removed, code)
+  assert.equal((await web.cmd('spectate', { code })).error, 'private')
+  assert(!(await h.cmd('audience', { open: true })).error)
+  assert.equal((await web.cmd('spectate', { code })).state?.viewers, 1)
+  web.s.disconnect()
+  await wait()
+  assert.equal((await h.cmd('sync')).state?.viewers, 0)
+})
+
+test('Discord viewer switches only after validation, keeps the original lobby on failure, and cannot keep the watched table alive', async (t) => {
+  const f = await boot(t)
+  const h = await f.user()
+  const initial = (await h.cmd('activity')).state!
+  const other = await client(f.url)
+  const target = (await other.cmd('create', { name: 'Browser' })).state!
+  const q = { code: target.code, fromCode: initial.code }
+  await other.cmd('audience', { open: false })
+  assert.equal((await h.cmd('spectate', q)).error, 'private')
+  assert.equal((await h.cmd('sync')).state?.code, initial.code)
+  await other.cmd('audience', { open: true })
+  assert.equal((await h.cmd('spectate', q)).state?.me, -1)
+  assert.equal((await fetch(f.url + '/api/room/' + initial.code)).status, 404)
+  const gone = new Promise((resolve) => h.s.once('gone', resolve))
+  await other.cmd('leave')
+  assert.equal(await gone, target.code)
+  assert.equal((await fetch(f.url + '/api/room/' + target.code)).status, 404)
 })

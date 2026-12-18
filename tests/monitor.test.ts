@@ -18,6 +18,7 @@ test('a missing ack counts as a timeout and repeated reports share a single prob
   let reply: (e: Error) => void
   const s = {
     connected: true,
+    handshake: { issued: Date.now() },
     data: { uid: 'example' },
     timeout(ms: number) {
       assert.equal(ms, 4000)

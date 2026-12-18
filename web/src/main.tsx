@@ -1,3 +1,5 @@
+import { InviteLink, writeClipboard, shareLink } from './invite.tsx'
+import { webLanding } from './source.ts'
 import { Playback } from './playback.ts'
 import { activityOrigin, website } from '../../shared/discord.ts'
 import type { Activity } from './discord.ts'
@@ -5,6 +7,8 @@ import { lazy as ReactLazy, useEffect, useState, useRef, Suspense, type ReactNod
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
+  Eye,
+  EyeOff,
   Sparkles,
   Star,
   Gamepad2,
@@ -76,6 +80,7 @@ import '@fontsource-variable/noto-sans-bengali'
 import './style.css'
 import './mobile.css'
 import './finish.css'
+import './spectators.css'
 
 // Some embedded and privacy browsers block storage even on property access.
 function readSetting(key: string) {
@@ -101,6 +106,7 @@ function storedSettings() {
 }
 const baseTitle = document.title
 const embedded = location.origin === activityOrigin
+const landing = embedded || location.pathname === '/admin' ? undefined : webLanding()
 let activity: Activity | undefined
 const random = (a: string[]) => a[Math.floor(Math.random() * a.length)]
 const guest =
@@ -114,14 +120,16 @@ const initial =
   !embedded && location.pathname.startsWith('/r/')
     ? normalize(location.pathname.slice(3).replace(/%20/gi, ' '))
     : ''
+const watchInvite = (s: string) => /[?&]watch=1(?:[&#]|$)/.test(s)
+const watchingURL = !!initial && watchInvite(location.search)
 const errors: Record<string, [string, string]> = {
   discordTimeout: [
     'Discord is taking a while. Reopen this Activity or retry.',
     'Discord সাড়া দিচ্ছে না। আবার চেষ্টা করুন।',
   ],
   discordConsent: [
-    'Discord authorization was cancelled or unavailable.',
-    'Discord অনুমোদন বাতিল হয়েছে অথবা পাওয়া যায়নি।',
+    'Discord authorization was cancelled or unavailable. Try again with basic access.',
+    'Discord অনুমোদন বাতিল হয়েছে অথবা পাওয়া যায়নি। সীমিত অনুমতি দিয়ে আবার চেষ্টা করুন।',
   ],
   discordAccess: [
     'Could not verify this Discord session. Reopen the Activity.',
@@ -129,6 +137,11 @@ const errors: Record<string, [string, string]> = {
   ],
   discordSetup: ['Discord access is not configured on this server.', 'এই সার্ভারে Discord সেটআপ সম্পূর্ণ হয়নি।'],
   muted: ['Chat and reactions are muted for this seat', 'এই আসনের চ্যাট ও ইমোজি বন্ধ আছে'],
+  viewEnded: ['Viewing has ended', 'দেখা শেষ হয়েছে'],
+  observer: ['Spectators can only watch', 'দর্শকেরা শুধু খেলা দেখতে পারেন'],
+  audienceFull: ['The spectator area is full', 'দর্শকের সব জায়গা পূর্ণ'],
+  private: ['Spectators are disabled in this room', 'এই রুমে দর্শক প্রবেশ বন্ধ'],
+  playing: ['You have a seat here. Resume the match instead.', 'এখানে আপনার আসন আছে। খেলায় ফিরুন।'],
   locked: ['The lobby is locked', 'লবিতে নতুন করে যোগ দেওয়া বন্ধ'],
   maintenance: ['New rooms are temporarily paused', 'আপাতত নতুন রুম খোলা বন্ধ'],
   teamFull: ['This team is full. Choose the other team.', 'এই দলে জায়গা নেই। অন্য দল বাছুন।'],
@@ -232,10 +245,15 @@ function App() {
     return skins[n] ? n : 0
   })
   const draft = useRef<{ value: string; action?: ReturnType<typeof crypto.randomUUID> }>({ value: '' })
+  const unseen = useRef(new Set<number>())
   const [unread, mark] = useState(0),
     [fx, playFx] = useState<{ at: number; i: number; emoji: number }[]>([]),
-    [peeks, setPeeks] = useState<{ at: number; i: number; text: string }[]>([]),
+    [peeks, setPeeks] = useState<{ at: number; i: number; text: string; id: number }[]>([]),
     [cooling, setCooling] = useState(false)
+  function clearUnread() {
+    unseen.current.clear()
+    mark(0)
+  }
   const pref = useRef(opt),
     opened = useRef('')
   const [side, setSide] = useState<number>()
@@ -262,6 +280,8 @@ function App() {
     ),
     [online, setOnline] = useState(false),
     [busy, setBusy] = useState(false)
+  const [viewers, showViewers] = useState(0)
+  const watching = !!r?.spectating
   const [hot, setHot] = useState(false)
   useEffect(() => {
     if (!embedded) return
@@ -306,12 +326,12 @@ function App() {
     setPeeks([])
   }
   // A chat message also shows for a moment at the sender's corner of the board, as a speech bubble.
-  function peek(i: number, text: string) {
+  function peek(i: number, text: string, id: number) {
     const g = current.current?.game
     if (!g || g.phase === 'finished' || !g.order.includes(i)) return
     clearTimeout(peekTimers.current.get(i))
     const at = Date.now()
-    setPeeks((old) => [...old.filter((b) => b.i !== i), { i, at, text }])
+    setPeeks((old) => [...old.filter((b) => b.i !== i), { i, at, text, id }])
     peekTimers.current.set(
       i,
       window.setTimeout(() => {
@@ -397,7 +417,7 @@ function App() {
     you = local ? (solo ? people[0] : -1) : me,
     seat = local ? (solo ? people[0] : botTurn ? -1 : me) : me,
     mine = g?.turn === me && !botTurn
-  const choices = g && mine ? legal(g) : [],
+  const choices = g && mine && !r?.paused ? legal(g) : [],
     chosen = sel !== undefined && choices.includes(sel)
   const optionsByPosition = moveOptions(g, choices, sel)
   const forced = optionsByPosition.size === 1
@@ -410,10 +430,12 @@ function App() {
     timeout.current = window.setTimeout(() => setNotice(''), 3200)
   }
   // Keep one return point even when the player opened an invitation link.
+  const address = (v: View) => '/r/' + v.code + (v.spectating ? '?watch=1' : '')
   function roomAddress(path: string) {
     if (embedded) return
     if (history.state?.orbitRoom) {
-      if (location.pathname + location.hash !== path) history.replaceState({ orbitRoom: true }, '', path)
+      if (location.pathname + location.search + location.hash !== path)
+        history.replaceState({ orbitRoom: true }, '', path)
       return
     }
     history.replaceState(null, '', '/')
@@ -421,7 +443,7 @@ function App() {
   }
   useEffect(() => {
     if (!r || embedded) return
-    const path = local ? '/#play' : '/r/' + r.code
+    const path = local ? '/#play' : address(r)
     roomAddress(path)
     const back = () => {
       if (!current.current || history.state?.orbitRoom) return
@@ -463,7 +485,7 @@ function App() {
     playback.reset()
     stopPulse()
     silence()
-    mark(0)
+    clearUnread()
     draft.current = { value: '' }
     resetReactions()
     current.current = undefined
@@ -490,6 +512,7 @@ function App() {
   }
   function receive({ state, time }: Reply, sync = false) {
     if (!state || (current.current?.code === state.code && current.current.v > state.v)) return
+    if (sync) showViewers(state.viewers ?? 0)
     playback.receive(state, time, sync || document.hidden)
   }
   function presentRoom(state: View, motionClock: number, serverClock: number) {
@@ -498,7 +521,7 @@ function App() {
     if (state.game && !old?.game && ['profile', 'roomCode', 'roomRules'].includes(opened.current))
       setModal('')
     if (old && old.code !== state.code) {
-      mark(0)
+      clearUnread()
       draft.current = { value: '' }
       setSwap(undefined)
       setTray(false)
@@ -507,7 +530,7 @@ function App() {
       setModal('')
       resetReactions()
     }
-    if (state.game && old?.game?.id === state.game.id && old.me !== state.me) {
+    if (!state.spectating && state.game && old?.game?.id === state.game.id && old.me !== state.me) {
       toast(
         pref.current.bn
           ? 'আপনার নতুন রং ' + ['লাল', 'হলুদ', 'সবুজ', 'নীল'][state.me]
@@ -522,13 +545,15 @@ function App() {
     serverOffset.current = serverClock
     current.current = state
     if (embedded) {
-      if (old?.code !== state.code) activity?.rememberSeat(state.activitySeat)
+      if (old?.code !== state.code || old?.spectating !== state.spectating)
+        activity?.rememberSeat(state.activitySeat, !!state.spectating)
       setActivityStatus('')
     }
     setRoom(state)
     setTick(Date.now())
     if (old?.game?.last?.at !== state.game?.last?.at || old?.game?.id !== state.game?.id) select(undefined)
-    roomAddress('/r/' + state.code)
+    if (old?.code !== state.code) showViewers(state.viewers ?? 0)
+    roomAddress(address(state))
   }
   async function act(cmd: Request['cmd'], args: Partial<Request> = {}) {
     if (cmd === 'react' && r && !local) {
@@ -568,6 +593,26 @@ function App() {
     lock.current = false
     setBusy(false)
     if (current.current?.code !== r?.code) return
+    if (cmd === 'spectate') {
+      if (res.error) {
+        if (embedded && r) setJoinError(res.error)
+        else if (embedded) setActivityStatus(res.error)
+        else toast(res.error)
+      } else if (res.state) {
+        activityPaused.current = false
+        setModal('')
+        setJoining(false)
+        setJoinError('')
+        setNotice('')
+        receive(res, true)
+      }
+      return
+    }
+    if (cmd === 'unwatch') {
+      if (res.error) socket.disconnect()
+      home()
+      return
+    }
     if (cmd === 'activity' && res.error) {
       setJoinError(res.error)
       return
@@ -601,6 +646,7 @@ function App() {
       blocked = false,
       renewing = false,
       pending = '',
+      openWatch = watchingURL,
       retry = 0,
       retrySync = 0,
       renewActivity = false,
@@ -669,6 +715,7 @@ function App() {
           socket.connect()
           return
         }
+        socket.auth = { landing }
         const matches = await fetchMatches(bootstrap)
         setResume(matches)
         if (
@@ -715,6 +762,26 @@ function App() {
       if (!socket.connected) return
       clearTimeout(retrySync)
       const c = current.current?.code
+      if (
+        current.current?.spectating ||
+        (!c && embedded && activity?.watching() && !activityPaused.current)
+      ) {
+        const res = await send({ cmd: 'spectate', code: c, activitySeat: c ? undefined : activity?.seat() })
+        if (!socket.connected || current.current?.code !== c) return
+        if (res.state) receive(res, true)
+        else if (res.error === 'server' || res.error === 'slow') {
+          setOnline(false)
+          retrySync = window.setTimeout(sync, 5000)
+          return
+        } else {
+          activity?.rememberSeat()
+          if (current.current) home()
+          if (embedded) setActivityStatus(res.error || 'expired')
+          else toast(res.error || 'expired')
+        }
+        setOnline(true)
+        return
+      }
       if (embedded && (connected || !c)) {
         const code = nextRoom || c
         nextRoom = undefined
@@ -722,7 +789,10 @@ function App() {
         else setOnline(true)
         return
       }
-      if (!c && pending && location.pathname.startsWith('/r/')) {
+      if (!c && !pending && openWatch && watchInvite(location.search)) {
+        openWatch = false
+        await act('spectate', { code: initial })
+      } else if (!c && pending && location.pathname.startsWith('/r/')) {
         const code = pending
         pending = ''
         await act('sync', { code })
@@ -749,6 +819,12 @@ function App() {
       })
       .on('policy', setPolicy)
       .on('connect', () => {
+        if (embedded && activity) {
+          const connection = socket.id
+          void activity.channel().then((info) => {
+            if (info && socket.connected && socket.id === connection) socket.emit('activityChannel', info)
+          })
+        }
         renewing = false
         setCookieIssue(false)
         renewed = false
@@ -790,19 +866,39 @@ function App() {
       .on('state', (res) => {
         if (current.current?.code === res.state.code) receive(res)
       })
+      .on('audience', ({ code, count }) => {
+        if (current.current?.code === code) showViewers(count)
+      })
       .on('gone', (c) => {
-        if (c === current.current?.code) home()
+        if (c === current.current?.code) {
+          const watching = current.current?.spectating
+          home()
+          if (watching) {
+            if (embedded) setActivityStatus('viewEnded')
+            else toast(pref.current.bn ? 'দেখা শেষ হয়েছে' : 'Viewing ended')
+          }
+        }
       })
       .on('message', (e: { code: string; message: Message }) => {
         if (e.code !== current.current?.code || e.message.mine || opened.current === 'chat') return
-        mark((n) => n + 1)
+        unseen.current.add(e.message.id)
+        mark(unseen.current.size)
         if (document.hidden) return
         if (!pref.current.mute) cue('chat')
         if (pref.current.vibrate) pulse([10], true)
-        if (e.message.seat !== undefined && !opened.current) peek(e.message.seat, e.message.body)
+        if (e.message.seat !== undefined && !opened.current)
+          peek(e.message.seat, e.message.body, e.message.id)
       })
       .on('clearChat', (code) => {
-        if (code === current.current?.code) mark(0)
+        if (code === current.current?.code) {
+          clearUnread()
+          setPeeks([])
+        }
+      })
+      .on('removeChat', ({ code, id }) => {
+        if (code !== current.current?.code) return
+        if (unseen.current.delete(id)) mark(unseen.current.size)
+        setPeeks((all) => all.filter((p) => p.id !== id))
       })
       .on('reaction', ({ code, i, emoji, at }) => {
         if (current.current?.code !== code || document.hidden) return
@@ -990,24 +1086,18 @@ function App() {
     }
   }, [mine, local, g?.phase, opt.bn])
   const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      toast(l('Copied!', 'কপি হয়েছে'))
-    } catch {
+    if (await writeClipboard(text)) toast(l('Copied!', 'কপি হয়েছে'))
+    else {
+      setNotice('')
       setManual(text)
     }
   }
   const invite = (activity?.website || location.origin) + '/r/' + r?.code
+  const viewerLink = invite + '?watch=1'
+  const external = embedded ? async (url: string) => !!(await activity?.open(url)) : undefined
   const share = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: 'Orbit Ludo', url: invite })
-        return
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return
-      }
-    }
-    await copy(invite)
+    const url = watching ? viewerLink : invite
+    if (!(await shareLink(url))) setModal(watching ? 'audience' : 'links')
   }
   function icon(label: string, child: ReactNode, click: () => void) {
     return (
@@ -1028,10 +1118,10 @@ function App() {
     opt.mute ? <VolumeX /> : <Volume2 />,
     () => toggle('mute'),
   )
-  const chat = (
+  const chat = !watching && (
     <div className={'chatBtn ' + (unread ? 'unread' : '')}>
       {icon(l('Room chat', 'রুমের চ্যাট'), <MessageCircle />, () => {
-        mark(0)
+        clearUnread()
         setModal('chat')
       })}
       {unread > 0 && (
@@ -1053,8 +1143,10 @@ function App() {
       className="icon goHome"
       onClick={() => {
         setTray(false)
-        if (local && done) home()
-        else setModal(local ? 'pause' : 'leave')
+        if ((local || watching) && done) {
+          if (watching) void act('unwatch')
+          else home()
+        } else setModal(local ? 'pause' : 'leave')
       }}
     >
       <House size={21} />
@@ -1064,7 +1156,6 @@ function App() {
   const skill = (k: number) => [l('Easy', 'সহজ'), l('Normal', 'মাঝারি'), l('Hard', 'কঠিন')][k]
   const ruleText = (u: Rules) =>
     [
-      ...(g?.custom ? [l('Custom match', 'কাস্টম ম্যাচ')] : []),
       ...(u.quick ? [l('A 6 within your first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')] : []),
       l('Enter on ', 'গুটি বের হবে ') + (u.one ? l('1 or 6', '১ বা ৬ পেলে') : l('6', '৬ পেলে')),
       l('Exact finish', 'ঠিক দানে ঘরে ঢুকুন'),
@@ -1265,7 +1356,7 @@ function App() {
     )
   // Waiting one frame for the next action locks input. It must not make the
   // previous action look unfinished and flash the old player's turn again.
-  const disabled = busy || (!local && (!online || playback.pending))
+  const disabled = busy || (!local && (!online || playback.pending || !!r?.clockPaused))
   const confirm = () => {
     if (ready && chosen) void act('move', { token: sel })
   }
@@ -1319,13 +1410,15 @@ function App() {
       ? name(displayed) + ' · ' + hint
       : animating
         ? name(displayed) + (rolling ? l(' · Rolling…', ' · পাশা ঘুরছে…') : l(' · Moving…', ' · চাল চলছে…'))
-        : r?.paused
-          ? name(g.turn) + l(' · Reconnecting', ' · ফিরছেন')
-          : !local && !r?.players[g.turn]?.online
-            ? l('Bot · ', 'বট · ') + name(g.turn)
-            : mine && (!local || solo)
-              ? l('Your turn', 'আপনার পালা')
-              : name(g.turn) + l('’s turn', ' এর পালা'))
+        : r?.clockPaused
+          ? l('Match paused', 'খেলায় বিরতি')
+          : r?.paused
+            ? name(g.turn) + l(' · Reconnecting', ' · ফিরছেন')
+            : !local && !r?.players[g.turn]?.online
+              ? l('Bot · ', 'বট · ') + name(g.turn)
+              : mine && (!local || solo)
+                ? l('Your turn', 'আপনার পালা')
+                : name(g.turn) + l('’s turn', ' এর পালা'))
   const canRoll = !disabled && ready && mine && g?.phase === 'roll' && !r?.paused
   const vote = r?.players[me]?.vote
   // Players still at the table after a match. Those who left or did not come back are not waited for.
@@ -1385,7 +1478,9 @@ function App() {
                     ? name(g.previous.by) + ' · ' + l('moved #', 'চাল #') + (g.previous.token! + 1)
                     : fixed
                       ? l('Tap the die beside your name', 'নিজের নামের পাশের পাশা চাপুন')
-                      : mode(team)}
+                      : watching
+                        ? l('Watching live', 'সরাসরি দেখছেন') + ' · ' + mode(team)
+                        : mode(team)}
     </div>
   )
   const policies = (
@@ -1473,6 +1568,9 @@ function App() {
       )}
     </>
   )
+  const spectate = (target?: string) => void act('spectate', { code: target, fromCode: r?.code })
+  const watchLabel = l('Watch match', 'খেলা দেখুন')
+  const audienceLabel = l('Spectators', 'দর্শক')
   const joinLabel = l('Join by code', 'কোড দিয়ে যোগ দিন')
   const roomForm = embedded && (
     <form
@@ -1480,6 +1578,7 @@ function App() {
       onSubmit={(event) => {
         event.preventDefault()
         if (!valid || !online || busy || cn === r?.code) return
+        if (watchInvite(code)) return spectate(cn)
         if (!r) activityJoin.current(cn)
         else if (!r.game) void act('activity', { code: cn, fromCode: r.code })
       }}
@@ -1504,9 +1603,15 @@ function App() {
           enterKeyHint="go"
         />
         <button disabled={!valid || !online || busy || cn === r?.code}>
-          {busy ? '…' : l('Join', 'যোগ দিন')}
+          {busy ? '…' : watchInvite(code) ? l('Watch', 'দেখুন') : l('Join', 'যোগ দিন')}
         </button>
       </div>
+      {valid && cn !== r?.code && !watchInvite(code) && (
+        <button className="watchChoice" type="button" disabled={!online || busy} onClick={() => spectate(cn)}>
+          <Eye size={17} />
+          {watchLabel}
+        </button>
+      )}
       {r && (
         <small role="status">
           {joinError
@@ -1543,8 +1648,24 @@ function App() {
                   ? l('You left the table.', 'আপনি রুম ছেড়েছেন।')
                   : l(...(errors[activityStatus] || errors.server))}
             </p>
+            {online && !valid && ['full', 'started'].includes(activityStatus) && (
+              <button
+                className="glass watchChoice"
+                disabled={busy}
+                onClick={() => spectate(valid ? cn : undefined)}
+              >
+                <Eye />
+                {watchLabel}
+              </button>
+            )}
             {!loading && (
-              <button className="gold" onClick={() => activityJoin.current()}>
+              <button
+                className="gold"
+                onClick={() => {
+                  setCode('')
+                  activityJoin.current()
+                }}
+              >
                 <RefreshCw size={18} />
                 {away ? l('Return to Activity', 'Activity-তে ফিরুন') : l('Try again', 'আবার চেষ্টা করুন')}
               </button>
@@ -1581,9 +1702,22 @@ function App() {
           {r ? (
             <>
               {leave}
-              <b className="brand">
-                Orbit <em>Ludo</em>
-              </b>
+              {local ? (
+                <b className="brand">
+                  Orbit <em>Ludo</em>
+                </b>
+              ) : (
+                <button
+                  className={'icon audienceButton' + (watching ? ' observing' : '')}
+                  aria-label={audienceLabel + ' · ' + viewers}
+                  title={audienceLabel}
+                  onClick={() => setModal('audience')}
+                >
+                  {r.locked || r.noSpectators ? <EyeOff /> : <Eye />}
+                  <span>{watching ? l('Watching', 'দেখছেন') : audienceLabel}</span>
+                  {(viewers > 0 || watching) && <b>{viewers}</b>}
+                </button>
+              )}
             </>
           ) : (
             <button className="guide" onClick={() => setModal('help')}>
@@ -1648,6 +1782,7 @@ function App() {
                 onSubmit={(e) => {
                   e.preventDefault()
                   if (disabled) return
+                  if (joining && valid && watchInvite(code)) return spectate(cn)
                   if (!nick.trim()) return toast('name')
                   if (joining && !valid) return toast('invalid')
                   void act(joining ? 'join' : 'create', {
@@ -1731,9 +1866,24 @@ function App() {
                   </button>
                 )}
                 <button className="gold" disabled={disabled || (!joining && !policy.accepting)}>
-                  {joining ? <LogIn /> : <Plus />}
-                  {joining ? l('Join Room', 'রুমে যোগ দিন') : l('Create Room', 'রুম তৈরি করুন')}
+                  {joining && watchInvite(code) ? <Eye /> : joining ? <LogIn /> : <Plus />}
+                  {joining && watchInvite(code)
+                    ? watchLabel
+                    : joining
+                      ? l('Join Room', 'রুমে যোগ দিন')
+                      : l('Create Room', 'রুম তৈরি করুন')}
                 </button>
+                {joining && valid && !watchInvite(code) && (
+                  <button
+                    type="button"
+                    className="glass watchChoice"
+                    disabled={disabled}
+                    onClick={() => spectate(cn)}
+                  >
+                    <Eye />
+                    {watchLabel}
+                  </button>
+                )}
                 {!joining && (
                   <button type="button" className="glass" onClick={() => setJoining(true)}>
                     <LogIn />
@@ -1772,7 +1922,12 @@ function App() {
           <main className="lobby panel">
             <div className="lobbySeats">
               <h2>{l('Room lobby', 'খেলার রুম')}</h2>
-              {embedded ? (
+              {watching ? (
+                <div className="observerLine">
+                  <Eye size={18} />
+                  {l('Watching · Waiting for the host', 'দর্শক · হোস্টের অপেক্ষায়')}
+                </div>
+              ) : embedded ? (
                 <div className="activityActions">
                   <button
                     className="discordInvite"
@@ -1814,13 +1969,16 @@ function App() {
                   {l('Edit name & avatar', 'নাম ও অ্যাভাটার বদলান')}
                 </button>
               )}
-              {r.locked && <small>{l('Lobby locked by admin', 'অ্যাডমিন নতুন সদস্য নেওয়া বন্ধ করেছেন')}</small>}
+              {r.locked && <small>{l('Lobby locked', 'লবি লক করা আছে')}</small>}
               <div className="invite">
                 <button title={l('Copy code', 'কোড কপি')} onClick={() => copy(r.code)}>
                   {r.code}
                   <Copy />
                 </button>
-                <button aria-label={l('Copy link', 'লিংক কপি')} onClick={() => copy(invite)}>
+                <button
+                  aria-label={l('Copy link', 'লিংক কপি')}
+                  onClick={() => copy(watching ? viewerLink : invite)}
+                >
                   <Link2 />
                   {l('Copy link', 'লিংক কপি')}
                 </button>
@@ -1895,13 +2053,15 @@ function App() {
               disabled={!host || need > 0 || wait || disabled}
               onClick={() => act('start')}
             >
-              {need > 0
-                ? l('Waiting for ' + need + ' more', 'আরও ' + need + ' জনের অপেক্ষায়')
-                : wait
-                  ? l('Waiting for reconnection', 'সংযোগের অপেক্ষায়')
-                  : host
-                    ? l('Start game · ' + countOnline + ' players', 'খেলা শুরু · ' + countOnline + ' জন')
-                    : l('Waiting for host', 'হোস্টের অপেক্ষায়')}
+              {watching
+                ? l('Watching lobby', 'লবি দেখছেন')
+                : need > 0
+                  ? l('Waiting for ' + need + ' more', 'আরও ' + need + ' জনের অপেক্ষায়')
+                  : wait
+                    ? l('Waiting for reconnection', 'সংযোগের অপেক্ষায়')
+                    : host
+                      ? l('Start game · ' + countOnline + ' players', 'খেলা শুরু · ' + countOnline + ' জন')
+                      : l('Waiting for host', 'হোস্টের অপেক্ষায়')}
             </button>
           </main>
         ) : (
@@ -1985,7 +2145,11 @@ function App() {
                   aria-live="polite"
                 >
                   {!local && (
-                    <i style={{ width: (seconds / (r.paused ? 5 : g.rules.seconds)) * 100 + '%' }} />
+                    <i
+                      style={{
+                        width: (seconds / (r.clockPaused ? 60 : r.paused ? 5 : g.rules.seconds)) * 100 + '%',
+                      }}
+                    />
                   )}
                   <b className="turnColor">
                     {marks[displayed]} {color(displayed)}
@@ -2059,7 +2223,13 @@ function App() {
                       })}
                   </div>
                   <div className={'controls c' + displayed}>
-                    {local ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('options')) : chat}
+                    {watching
+                      ? icon(l('Share spectator link', 'দর্শক লিংক পাঠান'), <Share2 />, () =>
+                          setModal('audience'),
+                        )
+                      : local
+                        ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('options'))
+                        : chat}
                     {!fixed && dieButton}
                     {fixed && !(chosen && ready) && moveHint}
                     {chosen && ready && (
@@ -2073,15 +2243,19 @@ function App() {
                         <span>{l('Move', 'চাল দিন')}</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="icon reactToggle"
-                      aria-label={l('React', 'প্রতিক্রিয়া')}
-                      aria-expanded={tray}
-                      onClick={() => setTray(!tray)}
-                    >
-                      <SmilePlus />
-                    </button>
+                    {watching ? (
+                      icon(l('Stop watching', 'দেখা শেষ করুন'), <EyeOff />, () => setModal('leave'))
+                    ) : (
+                      <button
+                        type="button"
+                        className="icon reactToggle"
+                        aria-label={l('React', 'প্রতিক্রিয়া')}
+                        aria-expanded={tray}
+                        onClick={() => setTray(!tray)}
+                      >
+                        <SmilePlus />
+                      </button>
+                    )}
                   </div>
                   {tray && (
                     <>
@@ -2129,26 +2303,26 @@ function App() {
               {mode(team)} · {Math.floor((g.ended - g.started) / 60000)}m{' '}
               {Math.floor((g.ended - g.started) / 1000) % 60}s
             </p>
-            {g.custom && (
-              <p className="customResult">
-                {g.awarded
-                  ? l('Winner declared by admin', 'অ্যাডমিন বিজয়ী ঘোষণা করেছেন')
-                  : l('Custom match', 'কাস্টম ম্যাচ')}
-              </p>
-            )}
             {leaderboard(true)}
-            <button className="gold" disabled={disabled || vote} onClick={() => act('rematch')}>
-              <RefreshCw />
-              {local
-                ? l('Rematch', 'আবার খেলুন')
-                : (team ? present.length < 4 : present.length < 2)
-                  ? l('Back to lobby', 'লবিতে ফিরুন')
-                  : l('Rematch', 'আবার খেলুন') +
-                    ' · ' +
-                    present.filter((i) => r.players[i]!.vote).length +
-                    '/' +
-                    present.length}
-            </button>
+            {watching ? (
+              <div className="observerLine">
+                <Eye size={18} />
+                {l('Watching · Waiting for a rematch', 'দর্শক · পরের খেলার অপেক্ষায়')}
+              </div>
+            ) : (
+              <button className="gold" disabled={disabled || vote} onClick={() => act('rematch')}>
+                <RefreshCw />
+                {local
+                  ? l('Rematch', 'আবার খেলুন')
+                  : (team ? present.length < 4 : present.length < 2)
+                    ? l('Back to lobby', 'লবিতে ফিরুন')
+                    : l('Rematch', 'আবার খেলুন') +
+                      ' · ' +
+                      present.filter((i) => r.players[i]!.vote).length +
+                      '/' +
+                      present.length}
+              </button>
+            )}
             <div className="resultActions">
               {!local && chat}
               <button className="back viewBoard" onClick={() => setReviewId(g.id)}>
@@ -2172,8 +2346,63 @@ function App() {
           {manual ? (
             <>
               <h3>{l('Copy manually', 'কপি করুন')}</h3>
-              <input readOnly onFocus={(e) => e.target.select()} value={manual} />
+              <InviteLink
+                key={manual}
+                value={manual}
+                l={l}
+                external={external}
+                code={!manual.startsWith('https://') && !manual.startsWith('http://')}
+                manual
+              />
             </>
+          ) : (modal === 'links' || modal === 'audience') && r ? (
+            <div className="inviteSheet">
+              <h2>{modal === 'links' ? l('Share room', 'রুম শেয়ার করুন') : audienceLabel}</h2>
+              {modal === 'audience' && (
+                <>
+                  <div className="observerLine">
+                    <Eye size={18} />
+                    {viewers} {l('watching', 'জন দেখছেন')}
+                  </div>
+                  <p>
+                    {l(
+                      'Friends with the code can watch the board and reactions. Spectators cannot see room chat.',
+                      'কোড পেলে বন্ধুরা বোর্ড ও ইমোজি দেখতে পারবেন। রুমের চ্যাট দর্শকেরা দেখবেন না।',
+                    )}
+                  </p>
+                  {host && !r.locked && (
+                    <label className="observerToggle">
+                      <input
+                        type="checkbox"
+                        checked={!r.noSpectators}
+                        disabled={disabled}
+                        onChange={(e) => act('audience', { open: e.target.checked })}
+                      />
+                      {l('Allow spectators', 'দর্শক প্রবেশ চালু')}
+                    </label>
+                  )}
+                </>
+              )}
+              {modal === 'audience' && (r.noSpectators || r.locked) ? (
+                <small>{l(...errors.private)}</small>
+              ) : (
+                <>
+                  <button
+                    className="back codeChip"
+                    onClick={() => copy(r.code)}
+                    title={l('Copy code', 'কোড কপি')}
+                  >
+                    {r.code}
+                    <Copy size={17} />
+                  </button>
+                  <InviteLink
+                    l={l}
+                    value={modal === 'audience' || watching ? viewerLink : invite}
+                    external={external}
+                  />
+                </>
+              )}
+            </div>
           ) : modal === 'roomRules' ? (
             <div className="roomRules">
               {lobbyRules}
@@ -2327,19 +2556,23 @@ function App() {
             </>
           ) : modal === 'leave' ? (
             <>
-              <h2>{l('Back to home?', 'হোমে ফিরবেন?')}</h2>
+              <h2>
+                {watching ? l('Stop watching?', 'দেখা শেষ করবেন?') : l('Back to home?', 'হোমে ফিরবেন?')}
+              </h2>
               <p>
-                {g && !done
-                  ? embedded
-                    ? l(
-                        'A bot will play until you rejoin this room.',
-                        'রুমে ফিরে আসা পর্যন্ত বট আপনার চাল দেবে।',
-                      )
-                    : l(
-                        'A bot will play until you resume in this browser.',
-                        'এই ব্রাউজারে ফিরে না আসা পর্যন্ত বট আপনার চাল দেবে।',
-                      )
-                  : l('You will give up your seat.', 'আপনার আসন ছেড়ে দেবেন।')}
+                {watching
+                  ? l('The players will continue their match.', 'খেলোয়াড়দের খেলা চলবে।')
+                  : g && !done
+                    ? embedded
+                      ? l(
+                          'A bot will play until you rejoin this room.',
+                          'রুমে ফিরে আসা পর্যন্ত বট আপনার চাল দেবে।',
+                        )
+                      : l(
+                          'A bot will play until you resume in this browser.',
+                          'এই ব্রাউজারে ফিরে না আসা পর্যন্ত বট আপনার চাল দেবে।',
+                        )
+                    : l('You will give up your seat.', 'আপনার আসন ছেড়ে দেবেন।')}
               </p>
               <button
                 className="gold"
@@ -2348,7 +2581,7 @@ function App() {
                   if (!online) {
                     socket.disconnect()
                     home()
-                  } else void act('leave')
+                  } else void act(watching ? 'unwatch' : 'leave')
                 }}
               >
                 <House />

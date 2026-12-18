@@ -884,9 +884,6 @@ dialog.shallow .messages {
   color: var(--gold);
   background: #fff1;
 }
-.customResult {
-  color: var(--c, var(--gold));
-}
 .weightGrid {
   margin-top: 6px;
   display: grid;

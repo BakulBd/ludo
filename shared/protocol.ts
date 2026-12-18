@@ -20,6 +20,8 @@ export type Room = {
   players: (Player | null)[]
   game: Game | null
   paused: number
+  clockPaused?: boolean
+  noSpectators?: boolean
 }
 export type ResumeMatch = {
   code: string
@@ -29,7 +31,13 @@ export type ResumeMatch = {
   seat: number
   expires: number
 }
-export type View = Room & { me: number; activityRoom?: boolean; activitySeat?: string }
+export type View = Room & {
+  me: number
+  spectating?: boolean
+  viewers?: number
+  activityRoom?: boolean
+  activitySeat?: string
+}
 export type Message = {
   photo?: string
   mine: boolean
@@ -42,6 +50,9 @@ export type Message = {
   seat?: number
 }
 export type Cmd =
+  | 'spectate'
+  | 'unwatch'
+  | 'audience'
   | 'activity'
   | 'profile'
   | 'chat'
@@ -64,6 +75,7 @@ export type Request = {
   action: string
   code?: string
   fromCode?: string
+  open?: boolean
   activitySeat?: string
   v?: number
   id?: string
@@ -100,6 +112,8 @@ export type DiceDefault = { subject: string; id: string; weights: number[]; expi
 export const slowPingMs = 180
 export type PlayerLink = {
   platform: 'Discord' | 'Web'
+  connectedAt: number
+  discord?: { username: string; channelId: string | null; channelName?: string }
   sessions: number
   ms: number | null
   average: number | null
@@ -122,16 +136,30 @@ export type ServerHealth = {
   slow: number
   timeouts: number
 }
+export type ChatEntry = Pick<Message, 'id' | 'stamp' | 'avatar' | 'name' | 'body'> & { code: string }
+export type ChatPage = { items: ChatEntry[]; more: boolean }
+export type WatchEvent =
+  | { kind: 'state'; room: AdminRoom; time: number; initial?: ChatPage }
+  | { kind: 'reaction'; i: number; emoji: number; at: number }
+  | { kind: 'message'; message: ChatEntry }
+  | { kind: 'delete'; id: number }
+  | { kind: 'clear' | 'end' }
 export type AdminRoom = Omit<View, 'game'> & {
+  watch: string
+  adminPause?: boolean
   game: ManagedGame | null
   stats?: PlayerStats[]
   partialStats?: boolean
   discord: boolean
   subjects: (string | null)[]
   links: (PlayerLink | null)[]
+  arrivals: (import('./source.ts').Arrival | null)[]
+  expires: number
+  autoAt: number
 }
 export type Report = {
   health: ServerHealth
+  traffic: { day: number; source: import('./source.ts').Source; n: number }[]
   policy: Policy
   uptime: number
   archivedMessages: number

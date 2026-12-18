@@ -46,7 +46,7 @@ export function PlayerPing({ link, l }: { link: PlayerLink | null; l: Locale }) 
       <div className="pingInfo">
         <Trace values={link.samples} />
         <span>
-          {link.platform} · {link.sessions} {l('connections', 'সংযোগ')}
+          {link.platform} · {link.sessions} {l(link.sessions === 1 ? 'connection' : 'connections', 'সংযোগ')}
         </span>
         <span>
           {l('Average', 'গড়')} <b>{latency(link.average)}</b>

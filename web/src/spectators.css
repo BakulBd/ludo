@@ -1,0 +1,340 @@
+/* Fit the same controls inside Discord's safe area and the browser toolbar. */
+.app header .audienceButton {
+  width: auto;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 24px;
+  gap: 7px;
+  position: relative;
+  font-size: 14px;
+}
+.app header .audienceButton b {
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+.app header .audienceButton.observing,
+.observerLine {
+  color: #93f5d3;
+  background: linear-gradient(135deg, #193e49, #1a2747);
+  border: 1px solid #67edc357;
+}
+.observerLine {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1.35;
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 14px;
+}
+.observerLine svg {
+  flex: none;
+}
+.app header .audienceButton + .tools {
+  margin-left: auto;
+}
+@media (max-width: 700px), (max-height: 540px) {
+  .app header .icon.audienceButton {
+    width: 44px;
+    min-width: 0;
+    flex: none;
+    padding: 0;
+    gap: 0;
+  }
+  .app header .audienceButton > span {
+    display: none;
+  }
+  .app header .audienceButton > b {
+    position: absolute;
+    bottom: -2px;
+    right: -1px;
+    padding: 1px 3px;
+    min-width: 15px;
+    font-size: 11px;
+    line-height: 1.1;
+    background: #16152e;
+    border: 1px solid #8c83c6;
+    border-radius: 12px;
+  }
+}
+@media (max-width: 480px), (max-height: 450px) and (max-width: 680px) {
+  .app:is(.playing, .waiting) header:has(> .audienceButton) {
+    display: flex;
+    justify-content: space-between;
+    column-gap: clamp(1px, 0.8vw, 5px);
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .app:is(.playing, .waiting) header:has(> .audienceButton) .tools {
+    display: contents;
+  }
+  .app:is(.playing, .waiting) header:has(> .audienceButton) :is(.icon, .language, .chatBtn) {
+    min-width: 0;
+    flex: 1 1 0;
+    padding-inline: 0;
+    max-width: 46px;
+    width: 100%;
+  }
+  .app:is(.playing, .waiting) header:has(> .audienceButton) :is(.language svg, .goHome span) {
+    display: none;
+  }
+  .app:is(.playing, .waiting) header:has(> .audienceButton) .chatBtn .icon {
+    width: 100%;
+  }
+  .app:is(.playing, .waiting) header:has(> .audienceButton) svg {
+    max-width: 72%;
+  }
+}
+.app .watchChoice,
+dialog .roomCode .watchChoice {
+  color: #a7ffe1;
+  background: linear-gradient(140deg, #214652, #1d3155);
+  border: 1px solid #6de6ce77;
+  border-radius: 14px;
+  min-height: 42px;
+  width: 100%;
+  padding: 8px;
+  margin: 0;
+  font-weight: 800;
+  white-space: normal;
+  font-size: 16px;
+  line-height: 1.2;
+}
+dialog[open] section:has(.inviteLink) {
+  padding: clamp(14px, 4vw, 26px);
+  text-align: left;
+  width: min(94vw, 415px, calc(100vw - var(--inset-left) - var(--inset-right) - 8px));
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+dialog section:has(.inviteLink) :is(h2, h3) {
+  text-align: left;
+  margin: 0 36px 12px 0;
+  font: 800 clamp(17px, 5.2vw, 24px)/1.3 var(--round);
+}
+.inviteSheet p {
+  font-size: 15px;
+  line-height: 1.45;
+  color: #dbddf5;
+  margin: 12px 0;
+}
+.inviteSheet .codeChip {
+  width: 100%;
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  min-height: 44px;
+  font-size: 20px;
+  margin: 10px 0;
+}
+.inviteSheet .observerToggle {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-start;
+  align-items: center;
+  cursor: pointer;
+  min-height: 44px;
+  font-size: 16px;
+}
+.inviteSheet .observerToggle input {
+  flex: none;
+  accent-color: var(--gold);
+  width: 20px;
+  height: 20px;
+}
+.inviteLink label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #c5c7ec;
+}
+.inviteLink input[readonly] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 600;
+  line-height: 1.4;
+  font-size: 16px;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  background: #0d1029;
+  border: 1px solid #9792cc66;
+  padding: 10px;
+  border-radius: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+}
+.inviteLink input:focus {
+  border-color: var(--gold);
+}
+.inviteLink small {
+  display: block;
+  color: #e0dff7;
+  font-size: 14px;
+  line-height: 1.45;
+  margin-top: 10px;
+}
+.linkActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.inviteLink .back {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  min-height: 44px;
+  font-size: 15px;
+  white-space: normal;
+}
+.linkActions svg {
+  height: 18px;
+  width: 18px;
+  flex: none;
+}
+.inviteLink .copyValue {
+  color: #21152f;
+  background: linear-gradient(#ffe48a, #ffc347);
+  border-color: #ffd868;
+  box-shadow: 0 2px 0 #c17729;
+}
+@media (max-width: 270px) {
+  .app .watchChoice,
+  dialog .roomCode .watchChoice,
+  .observerLine,
+  .inviteLink .back,
+  .inviteSheet .observerToggle,
+  .inviteSheet p {
+    font-size: 12px;
+    min-height: 35px;
+    gap: 4px;
+    padding: 5px;
+  }
+  dialog[open] section:has(.inviteLink) {
+    padding: 10px 6px;
+  }
+  dialog section:has(.inviteLink) :is(h2, h3) {
+    font-size: 15px;
+    min-height: 30px;
+    margin-bottom: 6px;
+  }
+  .inviteSheet .codeChip {
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    padding: 4px;
+    gap: 4px;
+  }
+  .inviteLink input[readonly] {
+    padding-inline: 5px;
+  }
+}
+dialog[open] section:has(.inviteLink) :is(h2, h3) {
+  min-height: 34px;
+}
+@media (max-width: 190px) {
+  dialog[open] section:has(.inviteLink) :is(h2, h3) {
+    font-size: 13px;
+    letter-spacing: -0.02em;
+    margin-right: 29px;
+  }
+  .inviteSheet p {
+    margin: 8px 0;
+  }
+}
+@media (max-height: 390px) {
+  dialog[open] section:has(.inviteLink) {
+    padding-block: 10px;
+  }
+  .inviteSheet {
+    display: flex;
+    flex-direction: column;
+  }
+  .inviteSheet p {
+    order: 3;
+    font-size: 12px;
+    margin: 6px 0 0;
+  }
+  .inviteSheet .observerToggle {
+    order: 2;
+  }
+  .inviteSheet .observerLine {
+    display: none;
+  }
+  dialog[open] section:has(.inviteLink) :is(h2, h3) {
+    margin-bottom: 0;
+    font-size: 17px;
+  }
+  .inviteSheet .codeChip {
+    min-height: 34px;
+    margin: 4px 0;
+    padding-block: 4px;
+    font-size: 16px;
+  }
+  .inviteLink input[readonly] {
+    padding-block: 6px;
+  }
+  .inviteLink .back {
+    min-height: 34px;
+    font-size: 13px;
+    padding: 6px 9px;
+  }
+}
+/* Make the whole button a single pointer target, including thin SVG strokes. */
+.app button > svg:not(.avatar),
+dialog button > svg:not(.avatar) {
+  pointer-events: none;
+}
+@media (min-aspect-ratio: 1/1) {
+  .app.playing:not(.tabletop) header:has(> .audienceButton) {
+    justify-content: space-between;
+    column-gap: clamp(1px, 0.3vw, 4px);
+    min-width: 0;
+  }
+  .app.playing:not(.tabletop) header:has(> .audienceButton) .tools {
+    display: contents;
+  }
+  .app.playing:not(.tabletop) header:has(> .audienceButton) :is(.icon, .tools .language, .goHome) {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    max-width: 46px;
+    padding-inline: 0;
+  }
+  .app.playing:not(.tabletop)
+    header:has(> .audienceButton)
+    :is(.goHome span, .audienceButton span, .language svg) {
+    display: none;
+  }
+  .app.playing:not(.tabletop) header:has(> .audienceButton) .audienceButton {
+    gap: 0;
+  }
+  .app.playing:not(.tabletop) header:has(> .audienceButton) .audienceButton b {
+    position: absolute;
+    bottom: -1px;
+    right: -1px;
+    min-width: 15px;
+    padding: 1px 3px;
+    border-radius: 12px;
+    border: 1px solid #8c83c6;
+    font-size: 11px;
+    background: #16152e;
+  }
+}
+@media (max-width: 260px), (min-aspect-ratio: 1/1) and (max-width: 710px) {
+  .app.activity:is(.waiting, .playing) header:has(.audienceButton) .tools .language {
+    font-size: 0;
+    gap: 0;
+  }
+  .app.activity:is(.waiting, .playing) header:has(.audienceButton) .tools .language svg {
+    display: block;
+  }
+}

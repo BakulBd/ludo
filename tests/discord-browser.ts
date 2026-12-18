@@ -180,7 +180,8 @@ window.addEventListener('message', e=>{
     data={code:id+'.'+crypto.randomUUID()}
   }
   if(cmd==='AUTHENTICATE')data={access_token:args.access_token,user:{id,username:'user'+id,discriminator:'0',avatar:null,public_flags:0},
-    scopes:${JSON.stringify(activityScopes)},expires:new Date(Date.now()+3600000).toISOString(),application:{id:'${applicationId}',description:'',name:'Orbit Ludo',icon:null}}
+    scopes:calls.filter(c=>c.cmd==='AUTHORIZE').at(-1).args.scope,expires:new Date(Date.now()+3600000).toISOString(),application:{id:'${applicationId}',description:'',name:'Orbit Ludo',icon:null}}
+  if(cmd==='GET_CHANNEL')data={id:'42',type:2,guild_id:'10',name:'Ludo Club',voice_states:[],messages:[]}
   if(cmd==='SET_ACTIVITY')data={name:'Orbit Ludo',type:0,created_at:Date.now(),...args.activity}
   if(cmd==='SUBSCRIBE')data={evt:f.evt}
   if(cmd==='OPEN_EXTERNAL_LINK')data={opened:true}
@@ -234,7 +235,12 @@ window.addEventListener('message', e=>{
     }
     assert.equal(page.frames()[1].url(), src)
     const grant = (await calls()).findLast((c) => c.cmd === 'AUTHORIZE')!.args
-    assert.deepEqual(grant.scope, activityScopes)
+    const firstRetry = cancel && (await calls()).filter((c) => c.cmd === 'AUTHORIZE').length === 2
+    assert.deepEqual(grant.scope, guild && !firstRetry ? [...activityScopes, 'guilds'] : activityScopes)
+    assert.equal(
+      (await calls()).some((c) => c.cmd === 'GET_CHANNEL'),
+      guild && !firstRetry,
+    )
     assert.equal(grant.code_challenge_method, 'S256')
     assert.equal(grant.code_challenge, challenges.get(id))
     assert((await calls()).some((c) => c.cmd === 'AUTHENTICATE'))
@@ -291,7 +297,7 @@ try {
         c.cmd === 'OPEN_EXTERNAL_LINK' && c.args.url === 'https://ludo.cloudclone.io/privacy',
     ),
   )
-  await host.frame.getByText('Try again').click()
+  await host.frame.getByRole('button', { name: 'Try again', exact: true }).click()
   const code = await host.lobby()
   const initial = await host.waitPresence('Waiting for players', 1)
   assert(initial.timestamps.start > Math.floor(Date.now() / 1000) - 120)
@@ -377,6 +383,35 @@ try {
   await host.frame.locator('dialog .close').tap()
   await host.frame.locator('.language').tap()
   await inspect(390, 844, 'lobby')
+  await host.frame
+    .locator('body')
+    .evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => Promise.reject(Error('Denied')) },
+      }),
+    )
+  await host.frame.getByLabel('Copy link', { exact: true }).click()
+  const link = host.frame.locator('.inviteLink input')
+  assert.equal(await link.inputValue(), origin + '/r/' + code)
+  await host.frame.locator('.copyValue').click()
+  assert(
+    await link.evaluate(
+      (el: HTMLInputElement) => el.selectionEnd === el.value.length && el.selectionStart === 0,
+    ),
+  )
+  await host.frame
+    .locator('body')
+    .evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text: string) => Reflect.set(window, 'copied', text) },
+      }),
+    )
+  await host.frame.locator('.copyValue').click()
+  await host.frame.getByText('Copied!', { exact: true }).first().waitFor()
+  assert.equal(await link.evaluate(() => Reflect.get(window, 'copied')), origin + '/r/' + code)
+  await host.frame.locator('dialog .close').tap()
   const visitor = await launch('105', true)
   assert.equal(await visitor.lobby(), code)
   const guest = await client(url)
@@ -389,9 +424,9 @@ try {
   const field = await input.boundingBox()
   assert(field && field.x >= 0 && field.x + field.width <= 163)
   await visitor.page.setViewportSize({ width: 320, height: 568 })
-  assert(await visitor.frame.locator('form.roomCode button').isDisabled())
+  assert(await visitor.frame.locator('form.roomCode > div button').isDisabled())
   await input.fill('AAAAAA')
-  await visitor.frame.locator('form.roomCode button').click()
+  await visitor.frame.locator('form.roomCode > div button').click()
   await visitor.frame
     .locator('form.roomCode')
     .getByText(/expired/)
@@ -400,7 +435,7 @@ try {
   await visitor.page.waitForTimeout(300)
   if (process.env.UI_OUT) await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'room-code.png') })
   await input.fill(origin + '/r/' + target.code.toLowerCase() + '?share=yes')
-  await visitor.frame.locator('form.roomCode button').click()
+  await visitor.frame.locator('form.roomCode > div button').click()
   await visitor.frame.locator('dialog').waitFor({ state: 'hidden' })
   assert.equal(await visitor.lobby(), target.code)
   assert(!JSON.stringify(await visitor.calls()).includes(target.code))
@@ -412,8 +447,8 @@ try {
   // Discord SDK refuses renewal. The same tab must recover the same seat.
   await visitor.page.evaluate(() => Reflect.set(window, 'refuseRenewal', true))
   await visitor.frame.locator('body').evaluate(() => Reflect.get(window, 'expireTicket')())
-  await visitor.page.waitForFunction(() =>
-    Reflect.get(window, 'calls').filter((c: { cmd: string }) => c.cmd === 'AUTHENTICATE').length === 2,
+  await visitor.page.waitForFunction(
+    () => Reflect.get(window, 'calls').filter((c: { cmd: string }) => c.cmd === 'AUTHENTICATE').length === 2,
   )
   assert.equal(await visitor.lobby(), target.code)
   assert.equal((await visitor.calls()).filter((c) => c.cmd === 'AUTHORIZE').length, 3)
@@ -467,8 +502,48 @@ try {
   assert.match(presence.state, /Teams/)
   assert.equal(presence.timestamps.start, initial.timestamps.start)
   assert(!JSON.stringify(presence).includes(code))
-  await late.frame.getByText('Try again').click()
+  await late.frame.getByRole('button', { name: 'Try again', exact: true }).click()
   await late.frame.getByText(/already started/i).waitFor()
+  await late.page.setViewportSize({ width: 320, height: 568 })
+  await late.frame.getByRole('button', { name: 'Watch match', exact: true }).click()
+  await late.frame.locator('.boardDock').waitFor()
+  await late.frame.locator('.audienceButton.observing').waitFor()
+  assert.equal(await late.frame.locator('.chatBtn,.reactToggle,.rollPad:enabled').count(), 0)
+  await host.frame.locator('.audienceButton b').filter({ hasText: '1' }).waitFor()
+  await late.frame.locator('.audienceButton').click()
+  assert.equal(await late.frame.locator('.inviteLink input').inputValue(), origin + '/r/' + code + '?watch=1')
+  for (const [width, height] of [
+    [163, 473],
+    [320, 277],
+    [390, 844],
+    [844, 390],
+  ]) {
+    await late.page.setViewportSize({ width, height })
+    await late.page.waitForTimeout(120)
+    assert(
+      await late.frame.locator('dialog section').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      'spectator share overflow ' + width,
+    )
+    if (process.env.UI_OUT)
+      await late.page.screenshot({ path: join(process.env.UI_OUT, 'viewer-share-' + width + '.png') })
+  }
+  await late.frame.locator('.close').click()
+  await late.page.reload()
+  await late.frame.locator('.audienceButton.observing').waitFor()
+  await late.frame.locator('.boardDock').waitFor()
+  const guestStorage = await late.frame
+    .locator('body')
+    .evaluate(() => JSON.stringify([localStorage, sessionStorage]))
+  assert(!guestStorage.includes(code))
+  await late.frame.locator('body').evaluate(async () => {
+    await document.fonts.ready
+  })
+  await late.frame.getByLabel('Stop watching').click()
+  await late.frame.getByText('Go home', { exact: true }).click()
+  await late.frame.getByText('Return to Activity').waitFor()
+  await late.frame.locator('#externalRoom').fill('')
+  await host.frame.locator('.audienceButton b').waitFor({ state: 'detached' })
+  console.log('Discord spectator, private link, read-only board, reload and exit OK')
   await host.frame.locator('.boardDock canvas').first().waitFor()
   await host.shot('game')
   for (const [width, height] of [
@@ -618,7 +693,7 @@ try {
   const other = await client(url)
   const privateRoom = (await other.cmd('create', { name: 'Private' })).state!
   await late.frame.locator('#externalRoom').fill(origin + '/r/' + privateRoom.code)
-  await late.frame.locator('form button').click()
+  await late.frame.locator('form.roomCode > div button').click()
   assert.equal(await late.lobby(), privateRoom.code)
   await late.frame.locator('.discordInvite').click()
   assert.equal(await late.frame.locator('input[readonly]').inputValue(), origin + '/r/' + privateRoom.code)

@@ -49,7 +49,16 @@ const instanceSchema = z.object({
   users: z.array(snowflake),
   location: z.object({ channel_id: snowflake.nullish() }).nullish(),
 })
-type Identity = { uid: string; instance: string; name: string; portrait: string; expires: number }
+type Identity = {
+  username: string
+  channelId: string | null
+  guildScope: boolean
+  uid: string
+  instance: string
+  name: string
+  portrait: string
+  expires: number
+}
 export type DiscordConfig = {
   secret?: string
   key?: string
@@ -228,6 +237,11 @@ export function discordRoutes(
           : 'embed/avatars/' + index + '.png'
         const ticket = randomBytes(32).toString('base64url')
         sessions.set(hash(ticket), {
+          username: Array.from(user.username.replace(/[\p{Cc}\p{Cf}]/gu, '').trim())
+            .slice(0, 64)
+            .join(''),
+          channelId: channel,
+          guildScope: scopes.includes('guilds'),
           uid,
           instance: pseudonym(JSON.stringify([applicationId, channel, instance])),
           name,

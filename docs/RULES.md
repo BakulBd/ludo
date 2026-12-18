@@ -1,6 +1,6 @@
 # Orbit Ludo rules
 
-These are the house rules for this game. The host selects the mode, seats and switches before the match. The host settings freeze at start and carry over into rematches. An online match with admin intervention is labelled Custom.
+These are the house rules for this game. The host selects the mode, seats and switches before the match. The host settings freeze at start and carry over into rematches. Online settings can vary by player and change during a match as described in the Terms.
 
 ## Turn sequence
 
@@ -42,7 +42,7 @@ The board highlights every legal token. When there are multiple choices, match t
 
 ## Custom online matches
 
-The admin can change a live room from the console. The rules and results identify a modified match. Socket updates, sync and acknowledgements omit all weights, administrative revisions and private statistics. Interventions appear in the activity log. A result awarded by an admin is labelled on the results screen and counted separately in the report.
+The admin can change a live room from the console. Socket updates, sync and acknowledgements omit all weights, administrative revisions and private statistics. Interventions appear in the activity log. An awarded result is counted separately in the report. A dice edit preserves the public version and current decision clock. The player receives the next roll through normal gameplay.
 
 Without a saved setting each player starts with equal odds. Pick a face and enter a whole percentage from 0 to 100. The other five faces share the remainder equally. For example, a 33% chance of six leaves 13.4% each for one through five. Alternatively, enter six relative weights from 0 to 100 with at most one decimal place. The server uses integer tickets to represent fractional weights exactly. The chance of a face is its weight divided by the total. A row of zeroes is invalid. Zeroing a face can prevent entry or exact finishes. Reset the odds if play stalls. The server draws a cryptographically random ticket for the rolling color, including automatic rolls. Quick opening still has priority on the third attempt. A pending roll stays unchanged.
 

@@ -1,0 +1,322 @@
+import test, { type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { scryptSync, randomUUID } from 'node:crypto'
+import { boot, client, origin, wait } from './client.ts'
+import { detectSource, webSource, direct } from '../shared/source.ts'
+import type { Report } from '../shared/protocol.ts'
+import { playerCsv } from '../web/src/admin-export.ts'
+
+test('sources use exact domains, known campaign tags and a private fallback', () => {
+  const href = 'https://ludo.cloudclone.io/r/ABCDEF'
+  for (const [host, source] of [
+    ['www.google.com.bd', 'Google'],
+    ['l.facebook.com', 'Facebook'],
+    ['m.instagram.com', 'Instagram'],
+    ['discord.com', 'Discord link'],
+    ['t.co', 'X'],
+    ['t.me', 'Telegram'],
+    ['www.youtube.com', 'YouTube'],
+    ['google.com.fake.tld', 'Referral'],
+    ['notfacebook.com', 'Referral'],
+  ]) {
+    assert.deepEqual(detectSource('https://' + host + '/private?search=secret', href), {
+      source,
+      method: 'referrer',
+    })
+  }
+  assert.deepEqual(detectSource('', href + '?utm_source=FB'), { source: 'Facebook', method: 'tag' })
+  assert.deepEqual(detectSource('', href + '?utm_source=discord'), { source: 'Discord link', method: 'tag' })
+  assert.deepEqual(detectSource('https://www.google.com', href + '?utm_source=fb'), {
+    source: 'Google',
+    method: 'referrer',
+  })
+  for (const from of ['', 'broken', 'javascript:void(0)', href])
+    assert.deepEqual(detectSource(from, href), direct)
+  assert.deepEqual(webSource({ source: 'Discord', method: 'referrer' }), direct)
+  assert.deepEqual(webSource({ source: 'Facebook', method: 'activity' }), direct)
+})
+
+async function setup(t: TestContext) {
+  const password = randomUUID()
+  let now = Date.now()
+  process.env.ADMIN_HASH = 'salt:' + scryptSync(password, 'salt', 32).toString('hex')
+  const { url, close } = await boot(':memory:', 900000, () => now)
+  delete process.env.ADMIN_HASH
+  t.after(close)
+  let cookie = ''
+  const post = (action: string, body: object) =>
+    fetch(url + '/api/admin/' + action, {
+      method: 'POST',
+      headers: { cookie, origin, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const renew = async () => {
+    const login = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
+    cookie = login.headers.get('set-cookie')!.split(';')[0]
+  }
+  await renew()
+  const report = async (): Promise<Report> =>
+    (await fetch(url + '/api/admin/report', { headers: { cookie } })).json()
+  const manage = async (cmd: string, overrides: object = {}) => {
+    const room = (await report()).rooms[0]
+    return (
+      await post('manage', {
+        code: room.code,
+        cmd,
+        v: room.v,
+        match: room.game?.id,
+        a: 0,
+        b: 0,
+        ...overrides,
+      })
+    ).status
+  }
+  const get = (path: string) => fetch(url + '/api/admin/' + path, { headers: { cookie } })
+  return { url, report, manage, renew, post, get, add: (ms: number) => (now += ms), now: () => now }
+}
+test('room joins count once, follow seats across swaps, expire from reports and stay out of public replies', async (t) => {
+  const f = await setup(t)
+  const a = await client(f.url, undefined, undefined, {
+    source: 'Google',
+    method: 'referrer',
+    tracking: 'private',
+  })
+  const b = await client(f.url, undefined, undefined, { source: 'Facebook', method: 'tag', invite: true })
+  const { code } = (await a.cmd('create', { name: 'Creator' })).state!
+  const join = await b.cmd('join', { name: 'Other', code })
+  assert.doesNotMatch(JSON.stringify(join), /Google|Facebook|joinedAt|arrival|tracking/)
+  const c = await client(f.url, a.cookie)
+  await c.cmd('sync', { code })
+  await b.cmd('sync')
+  const first = await f.report()
+  assert.equal(first.traffic.length, 2)
+  assert.equal(
+    first.traffic.reduce((n, row) => n + row.n, 0),
+    2,
+  )
+  assert.equal(first.rooms[0].arrivals[b.v.me]?.entry, 'invite')
+  assert(!JSON.stringify(first).includes('private'))
+  assert(playerCsv(first.rooms).includes('"Google"'))
+  const firstSeat = a.v.me,
+    secondSeat = b.v.me
+  assert.equal(await f.manage('swap', { a: firstSeat, b: secondSeat }), 200)
+  const current = (await f.report()).rooms[0]
+  assert.equal(current.arrivals[secondSeat]?.source, 'Google')
+  assert.equal(current.arrivals[firstSeat]?.source, 'Facebook')
+  f.add(30 * 86400000)
+  await f.renew()
+  assert.deepEqual((await f.report()).traffic, [])
+})
+test('live controls start, pause, preserve the remaining deadline, resume and mute occupied seats', async (t) => {
+  const f = await setup(t)
+  const a = await client(f.url),
+    b = await client(f.url)
+  const { code } = (await a.cmd('create', { name: 'Host' })).state!
+  assert.equal(await f.manage('start'), 409)
+  await b.cmd('join', { code, name: 'Guest' })
+  assert.equal(await f.manage('mode'), 200)
+  assert.equal(await f.manage('start'), 409)
+  assert.equal(await f.manage('mode'), 200)
+  assert.equal(await f.manage('start'), 200)
+  assert.equal(await f.manage('start'), 409)
+  const live = (await f.report()).rooms[0],
+    g = live.game!
+  const actor = g.turn === a.v.me ? a : b
+  f.add(3200)
+  assert.equal(await f.manage('pause', { match: randomUUID() }), 409)
+  assert.equal(await f.manage('pause'), 200)
+  assert.equal(await f.manage('pause'), 409)
+  assert.equal(await f.manage('resetClock'), 409)
+  assert.equal(await f.manage('resume', { v: live.v }), 409)
+  await actor.cmd('sync')
+  assert(actor.v.clockPaused)
+  assert.equal((await actor.cmd('roll')).error, 'turn')
+  assert.equal(await f.manage('muteAll'), 200)
+  assert.equal((await a.cmd('chat', { body: 'test' })).error, 'muted')
+  assert.equal((await b.cmd('react', { emoji: 1 })).error, 'muted')
+  assert.equal(await f.manage('unmuteAll'), 200)
+  assert.equal((await a.cmd('chat', { body: 'test' })).error, undefined)
+  f.add(9200)
+  assert.equal(await f.manage('resume'), 200)
+  assert.equal((await f.report()).rooms[0].game!.deadline, g.deadline + 9200)
+  assert.equal(await f.manage('resetClock'), 200)
+  assert.equal((await f.report()).rooms[0].game!.deadline, f.now() + g.rules.seconds * 1000)
+  assert.equal(await f.manage('pause'), 200)
+  f.add(60003)
+  const other = actor === a ? b : a
+  other.s.disconnect()
+  await wait()
+  await actor.cmd('sync')
+  assert(!actor.v.paused && !actor.v.clockPaused)
+  assert.equal((await actor.cmd('roll')).error, undefined)
+})
+
+async function reader(res: Response) {
+  assert.equal(res.status, 200)
+  assert.match(res.headers.get('content-type')!, /text\/event-stream/)
+  assert.match(res.headers.get('cache-control')!, /no-store/)
+  const stream = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  return async () => {
+    for (;;) {
+      const end = buffer.indexOf('\n\n')
+      if (end >= 0) {
+        const event = buffer.slice(0, end)
+        buffer = buffer.slice(end + 2)
+        if (event.startsWith('data: ')) return JSON.parse(event.slice(6))
+      } else {
+        const chunk = await stream.read()
+        if (chunk.done) return null
+        buffer += chunk.value
+      }
+    }
+  }
+}
+test(
+  'authenticated live observer receives moves and room chat only, without a seat, public event or stale access',
+  { timeout: 12000 },
+  async (t) => {
+    const f = await setup(t)
+    const [host, b, c] = await Promise.all([client(f.url), client(f.url), client(f.url)])
+    const { code } = (await host.cmd('create', { name: 'Alpha' })).state!
+    await b.cmd('join', { name: 'Bravo', code })
+    await c.cmd('create', { name: 'Other' })
+    await host.cmd('chat', { body: 'first' })
+    await c.cmd('chat', { body: 'private to other room' })
+    const before = await f.report()
+    const r = before.rooms.find((r) => r.code === code)!
+    const query = '?code=' + code + '&room=' + r.watch
+    for (const path of ['watch' + query, 'chat', 'chat' + query]) {
+      assert.equal(
+        (await fetch(f.url + '/api/admin/' + path, { headers: { cookie: host.cookie } })).status,
+        401,
+      )
+    }
+    assert.equal((await f.get('watch?code=' + code + '&room=' + '0'.repeat(64))).status, 404)
+    assert.equal((await f.get('chat?code=' + code)).status, 404)
+    const packets: string[] = []
+    host.s.onAny((name) => packets.push(name))
+    const next = await reader(await f.get('watch' + query))
+    const initial = await next()
+    assert.equal(initial.room.me, -1)
+    assert.equal(initial.initial.items.length, 1)
+    assert.equal(initial.initial.items[0].body, 'first')
+    assert.doesNotMatch(
+      JSON.stringify(initial),
+      /"(uid|channel|receipt|sender|session)"|private to other room/,
+    )
+    const after = await f.report()
+    assert.equal(before.online, after.online)
+    assert.equal(before.connections, after.connections)
+    assert.equal(after.rooms.find((o) => o.code === code)?.v, r.v)
+    assert.deepEqual(packets, [])
+    assert.equal(await f.manage('start'), 200)
+    const game = (await next()).room.game
+    assert.equal(game.phase, 'roll')
+    const actor = host.v.me === game.turn ? host : b
+    f.add(2000)
+    await actor.cmd('sync')
+    const original = actor.v.v
+    const change = await f.post('match', {
+      cmd: 'odds',
+      code,
+      match: game.id,
+      revision: 0,
+      target: game.turn,
+      weights: [0, 0, 0, 0, 0, 1],
+    })
+    assert.equal(change.status, 200)
+    const updated = await next()
+    assert.equal(updated.room.game.controls.revision, 1)
+    assert.equal(updated.room.v, original)
+    const roll = await actor.cmd('roll')
+    assert.equal(roll.state?.game?.die, 6)
+    assert.doesNotMatch(
+      JSON.stringify(roll),
+      /admin|watch|weights|custom|revision|controls|arrivals|subjects/,
+    )
+    assert.equal((await next()).room.game.last.die, 6)
+    await b.cmd('react', { emoji: 3 })
+    assert.equal((await next()).emoji, 3)
+    await c.cmd('chat', { body: 'unique in another room' })
+    await host.cmd('chat', { body: 'moderate this' })
+    const { message } = await next()
+    assert.equal(message.body, 'moderate this')
+    assert.equal((await (await f.get('chat' + query + '&before=' + message.id)).json()).items.length, 1)
+    const deleted = new Promise((resolve) => b.s.once('removeChat', resolve))
+    assert.equal((await f.post('delete-message', { id: message.id })).status, 200)
+    assert.deepEqual(await deleted, { code, id: message.id })
+    assert.deepEqual(await next(), { kind: 'delete', id: message.id })
+    assert.equal((await f.post('delete-message', { id: message.id })).status, 404)
+    assert.deepEqual(
+      (await host.cmd('history')).messages?.map((m) => m.body),
+      ['first'],
+    )
+    assert.equal(await f.manage('clear'), 200)
+    assert.equal((await next()).kind, 'clear')
+    assert(!JSON.stringify(await f.report()).includes('moderate this'))
+    await host.cmd('chat', { body: 'matched text' })
+    assert.equal((await next()).kind, 'message')
+    assert.equal(await f.manage('close'), 200)
+    assert.equal((await next()).kind, 'end')
+    assert.equal(await next(), null)
+    assert.equal((await f.get('watch' + query)).status, 404)
+    const archive = await (await f.get('chat?q=MATCHED')).json()
+    assert.equal(archive.items.length, 1)
+    assert.equal(archive.items[0].code, code)
+    assert.equal((await f.post('delete-message', { id: archive.items[0].id })).status, 200)
+    assert.equal((await (await f.get('chat')).json()).items.length, 2)
+    const other = (await f.report()).rooms[0]
+    const path = 'watch?code=' + other.code + '&room=' + other.watch
+    const stream = await reader(await f.get(path))
+    assert.equal((await stream()).kind, 'state')
+    f.add(8 * 3600000 + 1)
+    await c.cmd('chat', { body: 'after expiry' })
+    assert.equal((await stream()).kind, 'end')
+    await f.renew()
+    const renewed = await reader(await f.get(path))
+    await f.post('logout', {})
+    assert.equal((await renewed()).kind, 'state')
+    assert.equal((await renewed()).kind, 'end')
+    assert.equal((await f.get('chat')).status, 401)
+    f.add(7 * 86400000)
+    await f.renew()
+    assert.equal((await (await f.get('chat')).json()).items.length, 0)
+  },
+)
+
+test('moderation history pages without gaps, handles literal search text and isolates different room incarnations', async (t) => {
+  const f = await setup(t)
+  const host = await client(f.url)
+  const { code } = (await host.cmd('create', { name: 'Alpha' })).state!
+  const room = (await f.report()).rooms[0]
+  const query = 'chat?code=' + code + '&room=' + room.watch
+  for (let i = 0; i < 57; i++) {
+    f.add(1200)
+    const reply = await host.cmd('chat', { body: 'বার্তা #' + i + (i === 3 ? ' 50%_' : '') })
+    assert(!reply.error)
+  }
+  const get = async (path: string): Promise<import('../shared/protocol.ts').ChatPage> => {
+    const res = await f.get(path)
+    assert.equal(res.status, 200)
+    return res.json()
+  }
+  const first = await get(query)
+  assert.equal(first.items.length, 50)
+  assert(first.more)
+  assert.equal(first.items[0].body, 'বার্তা #56')
+  const cursor = first.items.at(-1)!.id
+  f.add(1200)
+  await host.cmd('chat', { body: 'arrived after page one' })
+  const older = await get(query + '&before=' + cursor)
+  assert(!older.more)
+  assert.equal(older.items.length, 7)
+  assert.equal(older.items[0].id, cursor - 1)
+  assert.equal(older.items.at(-1)?.body, 'বার্তা #0')
+  assert.equal((await get('chat?q=' + encodeURIComponent('50%_'))).items.length, 1)
+  assert.equal((await f.get(query + '&before=-1')).status, 400)
+  assert.equal((await f.get('chat?code=' + code + '&room=' + 'a'.repeat(64))).status, 404)
+  assert.equal((await f.post('delete-message', { id: '1' })).status, 400)
+  assert.equal((await f.post('delete-message', { id: cursor })).status, 200)
+  assert.deepEqual(await get(query + '&before=' + cursor), older)
+})

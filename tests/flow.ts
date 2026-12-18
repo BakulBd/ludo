@@ -36,7 +36,7 @@ try {
     }),
   )
   const [a, b] = pages
-  await a.goto(url)
+  await a.goto(url, { referer: 'https://www.instagram.com/' })
   assert.equal(await a.locator('footer a').first().getAttribute('href'), 'https://github.com/BakulBd/ludo')
   // The cover never writes a practice match, emits gameplay sounds or navigates.
   const replay = a.getByRole('button', { name: 'Replay the dice roll and capture' })
@@ -60,6 +60,14 @@ try {
   await admin.locator('[name=password]').fill(password)
   const action = (name: string) => admin.getByRole('button', { name, exact: true })
   await action('Sign in').click()
+  await admin.locator('.directory summary').click()
+  await admin.getByLabel('Search online players').fill('Aria')
+  await admin.locator('.directoryPlayer').filter({ hasText: 'Aria' }).click()
+  await admin.locator('.roomPanel').getByText('Instagram', { exact: true }).waitFor()
+  await action('Clear search').click()
+  await action('Mute everyone').click()
+  await action('Unmute everyone').click()
+  await action('Mute everyone').waitFor()
   await action('Site controls').click()
   await admin.getByLabel('Allow new rooms').uncheck()
   await admin.getByPlaceholder('Home announcement').fill('Testing with friends')
@@ -105,7 +113,55 @@ try {
   await b.getByLabel('Room chat').click()
   await b.getByText('খেলা শুরু হোক 🎉').waitFor()
   await b.keyboard.press('Escape')
+  const viewer = await browser.newPage({
+    viewport: { width: 360, height: 740 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  viewer.setDefaultTimeout(8500)
+  const issues: string[] = []
+  viewer.on('pageerror', (error) => issues.push(error.message))
+  await viewer.addInitScript(() => {
+    localStorage.settings = JSON.stringify({ flat: true, mute: true })
+  })
+  await viewer.goto(a.url())
+  await viewer.getByRole('button', { name: 'Watch match' }).tap()
+  await viewer.locator('.audienceButton.observing').waitFor()
+  assert.equal(await viewer.locator('.chatBtn').count(), 0)
+  assert(viewer.url().endsWith('?watch=1'))
+  await a.locator('.audienceButton b').filter({ hasText: '1' }).waitFor()
+  await a.locator('.audienceButton').click()
+  await a.getByLabel('Allow spectators').click()
+  await viewer.locator('.landing').waitFor()
+  await a.getByLabel('Allow spectators').click()
+  await a.locator('.inviteSheet input[readonly]').waitFor()
+  await a.locator('dialog .close').click()
   await a.getByText(/Start game/).click()
+  await viewer.goto(a.url() + '?watch=1')
+  await viewer.locator('.match .board').waitFor()
+  await viewer.reload()
+  await viewer.locator('.match .board').waitFor()
+  assert.equal(await viewer.locator('.rollPad:enabled,.chatBtn,.reactToggle,.choices button').count(), 0)
+  await viewer.getByLabel('Stop watching').tap()
+  await viewer.getByText('Stay here', { exact: true }).tap()
+  for (const [width, height] of [
+    [280, 500],
+    [320, 568],
+    [390, 844],
+    [844, 390],
+    [768, 1024],
+    [1440, 900],
+  ]) {
+    await viewer.setViewportSize({ width, height })
+    await viewer.waitForTimeout(150)
+    assert(
+      await viewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      'web spectator width ' + width,
+    )
+    const board = await viewer.locator('.match .board').boundingBox()
+    assert(board && board.y >= -1 && board.y + board.height <= height + 1, 'spectator board ' + width)
+  }
+  console.log('Spectator lobby, host lock, watch URL, live reload and six viewports OK')
   for (let i = 0; i < 60; i++) {
     await Promise.any(pages.map((p) => p.waitForSelector('.rollPad:enabled,.choices button')))
     const p = (await a.locator('.rollPad:enabled,.choices button').count()) ? a : b
@@ -163,6 +219,21 @@ try {
   await admin.locator('[name=password]').fill(password)
   await admin.locator('[name=username]').fill(process.env.ADMIN_USERNAME || 'Bakul')
   await action('Sign in').click()
+  await action('Spectate & chat').click()
+  await admin.locator('.watchState[data-state="live"]').waitFor()
+  await admin.locator('.watchBoard .turnMarker').waitFor()
+  await admin.locator('.roomWatch').getByText('খেলা শুরু হোক 🎉').waitFor()
+  await action('2D').click()
+  await admin.locator('.watchBoard svg').first().waitFor()
+  await action('Pause 60s').click()
+  await action('Resume now').waitFor()
+  await a.getByText('Match paused', { exact: true }).waitFor()
+  await admin
+    .locator('.watchTurn')
+    .getByText(/Paused/)
+    .waitFor()
+  await action('Resume now').click()
+  await action('Pause 60s').waitFor()
   await admin.getByLabel('Auto refresh').selectOption('0')
   await admin.locator('.defaultsPanel summary').click()
   await admin.getByLabel('Future match settings for').selectOption({ index: 1 })
@@ -194,6 +265,7 @@ try {
     .getByText(/Player statistics/)
     .first()
     .click()
+  assert.equal(await admin.locator('.playerPicks').count(), 1)
   assert.equal(await admin.locator('.playerPicks button').count(), 2)
   await admin.locator('.playerPicks button').last().click()
   await admin.getByText(/Dice statistics/).click()
@@ -219,12 +291,35 @@ try {
   await admin.getByText(/Custom match · #2/).waitFor()
   await admin.getByLabel('Winner', { exact: true }).selectOption({ index: 1 })
   await action('End and award win').click()
-  for (const p of pages) await p.getByText('Winner declared by admin').waitFor()
+  for (const p of pages) {
+    await p.getByRole('button', { name: /Rematch/ }).waitFor()
+    assert.equal(await p.getByText(/custom match|by admin|probabilit/i).count(), 0)
+  }
+  await viewer.locator('.result').waitFor()
+  assert.equal(await viewer.locator('.result .gold,.result .chatBtn').count(), 0)
+  await viewer.locator('.viewBoard').tap()
+  await viewer.locator('.resultsButton').tap()
+  await viewer.getByText('Leave room', { exact: true }).tap()
+  await viewer.getByText('Go home', { exact: true }).tap()
+  await viewer.locator('.landing').waitFor()
+  assert.deepEqual(issues, [])
   await a.locator('.result .chatBtn button').click()
   await a.locator('.chat input').fill('Good game!')
   await a.locator('.chat form button').last().click()
   await b.locator('.result .chatBtn button').click()
   await b.locator('.messages .received').getByText('Good game!').waitFor()
+  const incoming = admin.locator('.roomWatch article').filter({ hasText: 'Good game!' })
+  await incoming.waitFor()
+  await admin.locator('.chatArchive summary').click()
+  await admin.getByLabel('Search room messages').fill('Good game')
+  await admin.locator('.reviewSearch button').click()
+  await admin.locator('.chatArchive article').getByText('Good game!').waitFor()
+  await incoming.locator('.deleteEntry').click()
+  for (const p of pages) await p.locator('.messages').getByText('Good game!').waitFor({ state: 'detached' })
+  await incoming.waitFor({ state: 'detached' })
+  await admin.locator('.chatArchive article').getByText('Good game!').waitFor({ state: 'detached' })
+  await action('Close viewer').click()
+  console.log('Live viewer, room chat, history search and removal on both devices OK')
   console.log('Results chat and sender attribution after a color exchange OK')
   console.log(
     'Home navigation, simultaneous reactions, recorded audio, live odds, color exchange and award OK',

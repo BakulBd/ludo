@@ -62,7 +62,7 @@ for (const team of [false, true])
       await h.cmd('rules', { rules: { ...defaults, quick: false } })
       await h.cmd('start')
       const g = h.v.game!
-      assert(!g.custom)
+      assert(!('custom' in g))
       const received: string[] = []
       for (const p of players) p.s.on('state', (v) => received.push(JSON.stringify(v)))
       const api = url + '/api/admin/'
@@ -99,7 +99,11 @@ for (const team of [false, true])
         assert.equal(await send(0, { ...odds, weights }), 400)
       assert.equal(await send(0, { ...odds, match: randomUUID() }), 409)
       if (!team) assert.equal(await send(0, { cmd: 'award', target: 0 }), 409)
+      const original = await h.cmd('sync')
+      received.length = 0
       assert.equal(await send(0, odds), 200)
+      assert.deepEqual((await h.cmd('sync')).state, original.state)
+      assert.equal(received.length, 0)
       assert.equal(await send(0, odds), 409)
       const sync = async () => {
         for (const p of players) await p.cmd('sync')
@@ -129,7 +133,7 @@ for (const team of [false, true])
       assert.equal(swapped.stats?.[g.turn].moves, 0)
       for (const p of players) {
         const reply = await p.cmd('sync')
-        assert(reply.state?.game?.custom)
+        assert(!('custom' in reply.state!.game!))
         received.push(JSON.stringify(reply))
       }
       assert.equal(await send(3, { ...odds, weights: null }), 200)
@@ -141,7 +145,7 @@ for (const team of [false, true])
         assert.equal(p.v.game!.winner, old)
         assert.equal(p.v.game!.phase, 'finished')
         assert.equal(p.v.game!.deadline, 0)
-        assert.equal(p.v.game!.awarded, true)
+        assert(!('awarded' in p.v.game!))
       }
       assert.equal(await send(5, { cmd: 'award', target: g.turn }), 409)
       const report: Report = await (await fetch(api + 'report', { headers: { cookie } })).json()
@@ -158,12 +162,12 @@ for (const team of [false, true])
       }
       await sync()
       assert.notEqual(g.id, h.v.game!.id)
-      assert(!h.v.game!.custom)
+      assert(!('custom' in h.v.game!))
       assert(received.length > players.length)
       for (const packet of received)
         assert.doesNotMatch(
           packet,
-          /"(subjects|diceDefaults|weights|stats|controls|revision|swaps|uid|faces|partialStats|links|health|sampledAt)":/,
+          /"(custom|awarded|watch|adminPause|subjects|diceDefaults|weights|stats|controls|revision|swaps|uid|faces|partialStats|links|health|sampledAt)":/,
         )
       const rematch = (await adminReport()).rooms[0]
       assert(!rematch.game?.controls)
@@ -216,7 +220,7 @@ test('private defaults survive restarts, bind to guest sessions, and only change
     assert.equal((await post('defaults', entry)).status, 409)
   }
   const start = await a.cmd('start')
-  assert(start.state?.game?.custom)
+  assert(!('custom' in start.state!.game!))
   assert.doesNotMatch(JSON.stringify(start), /subjects|weights|controls|diceDefaults|stats/)
   const active = await report()
   assert.deepEqual(active.rooms[0].game?.controls?.weights[a.v.me], personal.weights)

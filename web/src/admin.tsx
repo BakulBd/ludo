@@ -1,4 +1,5 @@
 import {
+  Eye,
   RefreshCw,
   Download,
   SlidersHorizontal,
@@ -21,6 +22,8 @@ import {
   Network,
 } from 'lucide-react'
 import './admin.css'
+import { ChatArchive, Watch, moderation } from './admin-watch.tsx'
+import { Sources, SeatSource, playerSearch } from './admin-sources.tsx'
 import { playerCsv } from './admin-export.ts'
 import { Health, isSlow, PlayerPing } from './admin-health.tsx'
 import { DiceEditor, invalidWeights } from './admin-odds.tsx'
@@ -30,6 +33,22 @@ import { Sky } from './sky.tsx'
 import { Avatar } from './avatar.tsx'
 import type { Report, AdminRoom, PlayerStats } from '../../shared/protocol.ts'
 import { colors, count, seats, type Rules } from '../../shared/game.ts'
+function platforms(room: AdminRoom) {
+  const sources = room.arrivals.map(
+    (visit, i) =>
+      room.links[i]?.platform ?? (visit ? (visit.source === 'Discord' ? 'Discord' : 'Web') : undefined),
+  )
+  const discord = sources.includes('Discord')
+  return discord && sources.includes('Web')
+    ? 'Web + Discord'
+    : discord
+      ? 'Discord'
+      : sources.includes('Web')
+        ? 'Web'
+        : room.discord
+          ? 'Discord'
+          : 'Web'
+}
 const statIcons = [
   Radio,
   DoorOpen,
@@ -108,7 +127,7 @@ function MatchStats({ room: r, l }: Pick<LiveProps, 'room' | 'l'>) {
   return (
     <details className="matchStats">
       <summary>
-        {l('Player statistics', 'খেলোয়াড়ের পরিসংখ্যান')} · {r.discord ? 'Discord' : 'Web'}
+        {l('Player statistics', 'খেলোয়াড়ের পরিসংখ্যান')} · {platforms(r)}
       </summary>
       <div className="playerPicks">
         {r.game!.order.map((i) => {
@@ -510,8 +529,8 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
           </select>
           <small>
             {l(
-              'Ends play immediately. This replaces any provisional rankings and marks the result as an admin decision.',
-              'খেলা শেষ হবে। আগের অবস্থানের পরিবর্তে অ্যাডমিনের সিদ্ধান্ত সবাই দেখবেন।',
+              'Ends play immediately and replaces provisional rankings. This decision is recorded in the admin log.',
+              'খেলা এখনই শেষ হবে এবং আগের অবস্থান বদলাবে। সিদ্ধান্তটি অ্যাডমিন লগে থাকবে।',
             )}
           </small>
           <button
@@ -540,6 +559,16 @@ export default function Admin() {
     [bn, lang] = useState(document.documentElement.lang === 'bn')
   const [refreshMs, setRefreshMs] = useState(6000)
   const [limit, show] = useState(12)
+  const [watching, watch] = useState('')
+  function receiveRoom(room: AdminRoom) {
+    set(
+      (previous) =>
+        previous && {
+          ...previous,
+          rooms: previous.rooms.map((r) => (r.watch === room.watch && r.v <= room.v ? room : r)),
+        },
+    )
+  }
   const [activity, seeActivity] = useState(false)
   const [filter, stage] = useState('all')
   const [editing, change] = useState<Report['policy']>()
@@ -577,7 +606,20 @@ export default function Admin() {
         const next: Report = await res.json()
         if (request !== sequence.current) return
         signedIn.current = true
-        set(next)
+        // A report requested before a live frame can arrive afterwards.
+        set((old) => {
+          const current = old?.rooms.find((r) => r.watch === watching)
+          if (current)
+            next.rooms = next.rooms.map((r) => {
+              if (r.watch !== current.watch) return r
+              const behind =
+                r.v < current.v ||
+                (r.v === current.v &&
+                  (r.game?.controls?.revision ?? 0) < (current.game?.controls?.revision ?? 0))
+              return behind ? current : r
+            })
+          return next
+        })
       } else {
         signedIn.current = false
         set(undefined)
@@ -600,20 +642,57 @@ export default function Admin() {
       clearInterval(id)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [refreshMs])
+  }, [refreshMs, watching])
+  const [waiting, setWaiting] = useState('')
+  const [feedback, setFeedback] = useState<{ code: string; text: string }>()
+  useEffect(() => {
+    if (!feedback) return
+    const timer = setTimeout(() => setFeedback(undefined), 7000)
+    return () => clearTimeout(timer)
+  }, [feedback])
+  const names: Record<string, string> = {
+    enableSpectators: l('Allow spectators', 'দর্শক প্রবেশ চালু করুন'),
+    disableSpectators: l('Close public viewing for this room', 'এই রুমে দর্শক প্রবেশ বন্ধ করুন'),
+    start: l('Start this match', 'ম্যাচ শুরু করুন'),
+    pause: l('Pause for up to one minute', 'সর্বোচ্চ এক মিনিট বিরতি দিন'),
+    resume: l('Resume play', 'খেলা চালু করুন'),
+    resetClock: l('Restart the current decision timer', 'বর্তমান দানের সময় আবার শুরু করুন'),
+    muteAll: l('Mute all occupied seats', 'সবার চ্যাট বন্ধ করুন'),
+    unmuteAll: l('Enable chat for all occupied seats', 'সবার চ্যাট চালু করুন'),
+    clear: l('Delete the chat history for everyone', 'সবার চ্যাট মুছুন'),
+    close: l('End this room for everyone', 'সবার জন্য রুম বন্ধ করুন'),
+    remove: l('Remove this player', 'খেলোয়াড় সরান'),
+    revoke: l('Revoke player session', 'সেশন বাতিল করুন'),
+    host: l('Transfer host role', 'হোস্ট বদলান'),
+    swap: l('Change player color', 'রং বদলান'),
+    mode: l('Switch mode', 'মোড বদলান'),
+    shuffle: l('Shuffle teams', 'দল বদলান'),
+    rules: l('Update lobby rules', 'নিয়ম বদলান'),
+  }
   async function manage(r: AdminRoom, cmd: string, a = 0, b = 0, rules?: Rules) {
+    const description =
+      cmd === 'mute'
+        ? r.players[a]?.muted
+          ? l('Unmute', 'চ্যাট চালু')
+          : l('Mute', 'চ্যাট বন্ধ')
+        : cmd === 'lock'
+          ? r.locked
+            ? l('Unlock lobby', 'লবি খুলুন')
+            : l('Lock lobby', 'লবি লক করুন')
+          : names[cmd] || cmd
     if (
+      waiting ||
       !confirm(
-        l('Confirm action', 'নিশ্চিত করুন') +
+        r.code +
           ' · ' +
-          r.code +
-          ' · ' +
-          cmd +
+          description +
           (['remove', 'revoke', 'mute', 'host'].includes(cmd) ? ' · ' + r.players[a]?.name : '') +
           '?',
       )
     )
       return
+    setWaiting(r.code)
+    setFeedback(undefined)
     const res = await api('manage', {
       code: r.code,
       v: r.v,
@@ -625,9 +704,18 @@ export default function Admin() {
       muted: !!r.players[a]?.muted,
       swaps: r.game?.controls?.swaps ?? 0,
     })
-    if (!res) return
-    message(res.ok ? '' : l('Room changed. Check before retrying.', 'রুম বদলেছে। দেখে আবার চেষ্টা করুন।'))
-    await update()
+    const text = !res
+      ? l('Connection interrupted. Refresh to verify.', 'সংযোগ নেই। আবার দেখে নিন।')
+      : res.ok
+        ? l('Saved', 'সেভ হয়েছে') + ' · ' + description
+        : l('Room changed. Check before retrying.', 'রুম বদলেছে। দেখে আবার চেষ্টা করুন।')
+    if (res?.ok && cmd === 'clear') moderation.dispatchEvent(new Event('clear'))
+    setFeedback({ code: r.code, text })
+    if (res) {
+      message('')
+      await update()
+    }
+    setWaiting('')
   }
   const savePolicy = async () => {
     if (!editing) return
@@ -692,7 +780,7 @@ export default function Admin() {
       </div>
     )
   }
-  const matches = (text: string) => text.toLowerCase().includes(query.toLowerCase())
+  const matches = (text: string) => text.toLowerCase().includes(query.trim().toLowerCase())
   const rooms =
     !activity && data
       ? data.rooms
@@ -702,19 +790,24 @@ export default function Admin() {
             (r) =>
               filter === 'all' ||
               (filter === 'slow' && r.links.some(isSlow)) ||
-              (filter === 'discord' && (r.discord || r.links.some((link) => link?.platform === 'Discord'))) ||
+              (filter === 'discord' && (r.discord || platforms(r).includes('Discord'))) ||
+              (filter === 'paused' && !!r.paused) ||
               (filter === 'teams' && r.mode === 'teams') ||
               (filter === 'away'
                 ? r.players.some((p) => p && !p.online)
                 : filter === (r.game ? (r.game.phase === 'finished' ? 'finished' : 'live') : 'lobby')),
           )
-          .filter((r) => matches(r.code + ' ' + r.players.map((p) => p?.name).join(' ')))
+          .filter((r) => matches(r.code) || r.players.some((p, i) => p && matches(playerSearch(r, i, l))))
       : []
   const log = activity && data ? data.history.filter((h) => matches(h.code + ' ' + h.details)) : []
   const total = activity ? log.length : rooms.length
   useEffect(() => {
     show(activity ? 30 : 12)
   }, [activity, query, filter])
+  const activityText = (details: string) => {
+    const [op, ...rest] = details.split(' · ')
+    return Object.hasOwn(names, op) ? [names[op], ...rest].join(' · ') : details
+  }
   const events: Record<string, string> = {
     admin: l('Admin', 'অ্যাডমিন'),
     created: l('Room created', 'রুম খুলেছেন'),
@@ -744,6 +837,8 @@ export default function Admin() {
                 signedIn.current = false
                 refreshing.current = false
                 set(undefined)
+                setFeedback(undefined)
+                watch('')
                 change(undefined)
                 search('')
                 stage('all')
@@ -859,11 +954,54 @@ export default function Admin() {
                 </button>
               </section>
             )}
+            <nav className="adminNav">
+              <button
+                onClick={() => {
+                  document.querySelector('.directory')?.setAttribute('open', '')
+                  document.querySelector('.directory')?.scrollIntoView()
+                }}
+              >
+                <Users size={16} />
+                {l('Players', 'খেলোয়াড়')}
+              </button>
+              <button
+                onClick={() => {
+                  seeActivity(false)
+                  document.getElementById('find-room')?.scrollIntoView()
+                }}
+              >
+                <Gamepad2 size={16} />
+                {l('Manage rooms', 'রুম নিয়ন্ত্রণ')}
+              </button>
+              <button
+                onClick={() => {
+                  document.querySelector('.defaultsPanel')?.setAttribute('open', '')
+                  document.querySelector('.defaultsPanel')?.scrollIntoView()
+                }}
+              >
+                <Dices size={16} />
+                {l('Dice settings', 'পাশার সেটিংস')}
+              </button>
+            </nav>
             <div className="stats topStats">
               {stat?.slice(0, 3).map(statCell)}
               {stat && statCell(stat[6], 6)}
             </div>
-            <Health data={data} l={l} interrupted={interrupted} />
+            <div className="overviewGrid">
+              <Health data={data} l={l} interrupted={interrupted} />
+              <Sources
+                data={data}
+                l={l}
+                open={(code) => {
+                  seeActivity(false)
+                  stage('all')
+                  search(code)
+                  requestAnimationFrame(() =>
+                    document.getElementById('room-' + code)?.scrollIntoView({ block: 'start' }),
+                  )
+                }}
+              />
+            </div>
             <details className="matchStats extraStats">
               <summary>
                 {l('More statistics', 'আরও পরিসংখ্যান')} · {l('Finished', 'শেষ হয়েছে')} {data.finished}
@@ -893,14 +1031,26 @@ export default function Admin() {
                 )}
               </small>
             </details>
-            <input
-              className="code"
-              value={query}
-              type="search"
-              aria-label={l('Find a room or player', 'রুম বা খেলোয়াড় খুঁজুন')}
-              placeholder={l('Find a room or player', 'রুম বা খেলোয়াড় খুঁজুন')}
-              onChange={(e) => search(e.target.value)}
-            />
+            <ChatArchive l={l} refresh={update} />
+            <div className="roomSearch" id="find-room">
+              <input
+                className="code"
+                value={query}
+                type="search"
+                aria-label={l('Find a room or player', 'রুম বা খেলোয়াড় খুঁজুন')}
+                placeholder={
+                  activity
+                    ? l('Search activity', 'কার্যক্রম খুঁজুন')
+                    : l('Room, name, source or channel', 'রুম, নাম, উৎস বা চ্যানেল')
+                }
+                onChange={(e) => search(e.target.value)}
+              />
+              {query && (
+                <button className="back" onClick={() => search('')}>
+                  {l('Clear search', 'খোঁজা বাতিল')}
+                </button>
+              )}
+            </div>
             <div className="tabs">
               <button
                 aria-pressed={!activity}
@@ -912,14 +1062,17 @@ export default function Admin() {
               <button
                 aria-pressed={activity}
                 className={activity ? 'on' : ''}
-                onClick={() => seeActivity(true)}
+                onClick={() => {
+                  watch('')
+                  seeActivity(true)
+                }}
               >
                 {l('Recent activity', 'সাম্প্রতিক কার্যক্রম')}
               </button>
             </div>
             {!activity && (
               <>
-                <div className="ops">
+                <div className="ops roomFilters">
                   {Object.entries({
                     all: l('All', 'সব'),
                     lobby: l('Lobby', 'লবি'),
@@ -929,6 +1082,7 @@ export default function Admin() {
                     slow: l('Slow or timed out', 'ধীর বা টাইমআউট'),
                     discord: 'Discord',
                     teams: '2v2',
+                    paused: l('Paused', 'বিরতিতে'),
                   }).map(([k, v]) => (
                     <button className="back" aria-pressed={filter === k} key={k} onClick={() => stage(k)}>
                       {v}
@@ -945,17 +1099,36 @@ export default function Admin() {
                   </button>
                 </div>
                 {rooms.slice(0, limit).map((r) => (
-                  <section key={r.code} className="panel roomPanel">
-                    <h3>
-                      {r.code} · {r.mode === 'teams' ? l('Teams', 'দল') : l('Classic', 'ক্লাসিক')} ·{' '}
-                      {r.game
-                        ? r.game.phase === 'finished'
-                          ? l('Finished', 'শেষ')
-                          : r.game.phase === 'roll'
-                            ? l('Rolling', 'পাশার পালা')
-                            : l('Moving', 'চালের পালা')
-                        : l('Lobby', 'লবি')}
-                    </h3>
+                  <section
+                    key={r.watch}
+                    id={'room-' + r.code}
+                    className="panel roomPanel"
+                    aria-busy={waiting === r.code}
+                  >
+                    <div className="roomTitle">
+                      <h3>
+                        {r.code} · {r.mode === 'teams' ? l('Teams', 'দল') : l('Classic', 'ক্লাসিক')} ·{' '}
+                        {r.game
+                          ? r.game.phase === 'finished'
+                            ? l('Finished', 'শেষ')
+                            : r.game.phase === 'roll'
+                              ? l('Rolling', 'পাশার পালা')
+                              : l('Moving', 'চালের পালা')
+                          : l('Lobby', 'লবি')}
+                      </h3>
+                      <small>
+                        {r.players.filter((p) => p?.online).length}/{r.players.filter(Boolean).length}{' '}
+                        {l('online', 'অনলাইন')} · {platforms(r)}
+                        {' · '}
+                        {r.viewers ?? 0} {l('watching', 'দর্শক')}
+                      </small>
+                    </div>
+                    {r.expires > 0 && (
+                      <p>
+                        {l('Empty room expires', 'খালি রুম বন্ধ হবে')} ·{' '}
+                        {new Date(r.expires).toLocaleTimeString()}
+                      </p>
+                    )}
                     {r.game && (
                       <p>
                         {r.game.phase === 'finished'
@@ -970,6 +1143,85 @@ export default function Admin() {
                         · 🎲 {r.game.last?.die || '–'}
                       </p>
                     )}
+                    <div className="roomControls">
+                      <button
+                        className="back watchToggle"
+                        aria-expanded={watching === r.watch}
+                        onClick={() => {
+                          if (watching !== r.watch) stage('all')
+                          watch(watching === r.watch ? '' : r.watch)
+                        }}
+                      >
+                        <Eye size={17} />
+                        {watching === r.watch
+                          ? l('Close viewer', 'লাইভ বন্ধ করুন')
+                          : l('Spectate & chat', 'লাইভ বোর্ড ও চ্যাট')}
+                      </button>
+                      {!r.locked && (
+                        <button
+                          className="back"
+                          onClick={() => manage(r, r.noSpectators ? 'enableSpectators' : 'disableSpectators')}
+                        >
+                          {r.noSpectators
+                            ? l('Allow spectators', 'দর্শক চালু')
+                            : l('Stop spectators', 'দর্শক বন্ধ')}
+                        </button>
+                      )}
+                      {!r.game && (
+                        <button
+                          className="back primaryAction"
+                          disabled={
+                            r.players.some((p) => p && !p.online) ||
+                            r.players.filter(Boolean).length < (r.mode === 'teams' ? 4 : 2)
+                          }
+                          onClick={() => manage(r, 'start')}
+                        >
+                          {l('Start match', 'ম্যাচ শুরু')}
+                        </button>
+                      )}
+                      {r.game && r.game.phase !== 'finished' && (
+                        <>
+                          <button
+                            className="back primaryAction"
+                            disabled={!!r.expires || (!r.adminPause && !!r.paused)}
+                            onClick={() => manage(r, r.adminPause ? 'resume' : 'pause')}
+                          >
+                            {r.adminPause
+                              ? l('Resume now', 'এখন চালু করুন')
+                              : l('Pause 60s', '৬০ সেকেন্ড বিরতি')}
+                          </button>
+                          <button
+                            className="back"
+                            disabled={!!r.expires || !!r.paused || !r.players[r.game.turn]?.online}
+                            onClick={() => manage(r, 'resetClock')}
+                          >
+                            {l('Reset timer', 'সময় রিসেট')} · {r.rules.seconds}s
+                          </button>
+                        </>
+                      )}
+                      {r.players.some((p) => p && !p.muted) && (
+                        <button className="back" onClick={() => manage(r, 'muteAll')}>
+                          {l('Mute everyone', 'সবার চ্যাট বন্ধ')}
+                        </button>
+                      )}
+                      {r.players.some((p) => p?.muted) && (
+                        <button className="back" onClick={() => manage(r, 'unmuteAll')}>
+                          {l('Unmute everyone', 'সবার চ্যাট চালু')}
+                        </button>
+                      )}
+                    </div>
+                    {watching === r.watch && (
+                      <Watch key={r.watch} room={r} l={l} refresh={update} update={receiveRoom} />
+                    )}
+                    {!!r.paused && (
+                      <p>
+                        {r.adminPause
+                          ? l('Admin pause until', 'অ্যাডমিনের বিরতি শেষ')
+                          : l('Reconnecting until', 'ফেরার সময়')}{' '}
+                        · {new Date(r.paused).toLocaleTimeString()}
+                      </p>
+                    )}
+                    {feedback?.code === r.code && <small role="status">{feedback.text}</small>}
                     {seats.map((i) => {
                       const p = r.players[i]
                       return (
@@ -997,9 +1249,14 @@ export default function Admin() {
                                     : p.online
                                       ? l('Online', 'অনলাইন')
                                       : l('Offline', 'অফলাইন')}
+                                  {p.muted && l(' · Muted', ' · চ্যাট বন্ধ')}
+                                  {r.game?.turn === i &&
+                                    r.game.phase !== 'finished' &&
+                                    (r.autoAt ? l(' · Bot', ' · বট') : l(' · Turn', ' · পালা'))}
                                 </small>
                               </span>
                             </div>
+                            <SeatSource r={r} i={i} l={l} />
                             <PlayerPing link={r.links[i]} l={l} />
                             <div className="seatActions">
                               <button onClick={() => manage(r, 'mute', i)}>
@@ -1040,7 +1297,7 @@ export default function Admin() {
                         )
                       )
                     })}
-                    {r.game && <MatchStats key={r.game.id} room={r} l={l} />}
+                    {r.game && <MatchStats key={'stats-' + r.game.id} room={r} l={l} />}
                     {r.game?.controls && (
                       <small>
                         {r.game.controls.awarded
@@ -1051,7 +1308,7 @@ export default function Admin() {
                     )}
                     {r.game && r.game.phase !== 'finished' && (
                       <LiveControls
-                        key={r.game.id}
+                        key={'controls-' + r.game.id}
                         room={r}
                         l={l}
                         submit={async (data) => {
@@ -1129,7 +1386,7 @@ export default function Admin() {
                   <small>{new Date(h.stamp).toLocaleString()}</small>
                   <b>{h.code}</b>
                   <span>{events[h.activity]}</span>
-                  <span>{h.details}</span>
+                  <span>{h.activity === 'admin' ? activityText(h.details) : h.details}</span>
                 </div>
               ))}
             {total > limit && (

@@ -1,3 +1,6 @@
+import { spectators } from './spectators.ts'
+import { adminWatch } from './admin-watch.ts'
+import { webSource, type Arrival } from '../shared/source.ts'
 import { monitor } from './monitor.ts'
 import { diceDefaults, subject, uniform } from './dice-defaults.ts'
 import { publicPages } from './pages.ts'
@@ -26,6 +29,7 @@ import {
   type Room,
   type View,
   type ManagedGame,
+  type AdminRoom,
   type PlayerStats,
 } from '../shared/protocol.ts'
 const diceSummary = (row: number[]) => row.map((n) => chance(n, row)).join(' / ')
@@ -43,7 +47,11 @@ const schema = z.strictObject({
     .regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u)
     .optional(),
   before: z.int().positive().optional(),
+  open: z.boolean().optional(),
   cmd: z.enum([
+    'spectate',
+    'unwatch',
+    'audience',
     'activity',
     'profile',
     'chat',
@@ -99,9 +107,17 @@ const schema = z.strictObject({
   emoji: z.int().min(0).max(11).optional(),
   auto: z.boolean().optional(),
 })
-type Guest = Player & { uid: string; until: number; since: number; pauseUsed?: boolean; portrait?: string }
+type Guest = Player & {
+  arrival?: Arrival
+  uid: string
+  until: number
+  since: number
+  pauseUsed?: boolean
+  portrait?: string
+}
 export type RecordRoom = Omit<Room, 'players' | 'game'> & {
   game: ManagedGame | null
+  adminPause?: boolean
   stats?: PlayerStats[]
   partialStats?: boolean
   instance?: string
@@ -146,12 +162,49 @@ function newStats(): PlayerStats[] {
 // All socket acknowledgements and broadcasts pass through this projection.
 function publicGame(game: ManagedGame | null) {
   if (!game) return null
-  const { controls, ...state } = game
-  if (controls) {
-    state.custom = true
-    if (controls.awarded) state.awarded = true
+  // Do not let newly added private fields become public through a spread.
+  const {
+    id,
+    mode,
+    rules,
+    order,
+    started,
+    ended,
+    turn,
+    phase,
+    ranks,
+    opening,
+    pawns,
+    captures,
+    die,
+    sixes,
+    winner,
+    last,
+    previous,
+    ready,
+    deadline,
+  } = game
+  return {
+    id,
+    mode,
+    rules,
+    order,
+    started,
+    ended,
+    turn,
+    phase,
+    ranks,
+    opening,
+    pawns,
+    captures,
+    die,
+    sixes,
+    winner,
+    last,
+    previous,
+    ready,
+    deadline,
   }
-  return state
 }
 function view(r: RecordRoom, uid: string, photo: (path: string) => string, instance?: string): View {
   const { code, v, mode, rules, paused, game } = r
@@ -161,6 +214,8 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     mode,
     rules,
     paused,
+    clockPaused: r.adminPause || undefined,
+    noSpectators: r.noSpectators || undefined,
     game: publicGame(game),
     me: locate(r, uid),
     activityRoom: instance ? r.instance === instance : undefined,
@@ -202,20 +257,26 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
     if (!r.expires) {
       r.expires = now + retention
       if (g && !r.paused) r.leftMs = Math.max(0, g.deadline - Math.max(now, g.ready))
-      r.paused = 0
+      if (!r.adminPause) r.paused = 0
     }
     return
   }
   if (r.expires) {
     if (g && g.phase !== 'finished') {
       g.ready = Math.max(g.ready, now)
-      g.deadline = g.ready + r.leftMs
+      g.deadline = Math.max(g.ready, r.paused) + r.leftMs
     }
     r.expires = 0
   }
   if (!g) return
   if (g.phase === 'finished') return rematch(r, now)
   const current = r.players[g.turn]!
+  if (r.adminPause) {
+    if (now < r.paused) return
+    delete r.adminPause
+    g.deadline = Math.max(g.ready, r.paused) + r.leftMs
+    r.paused = 0
+  }
   if (r.paused && (current.online || current.left || now >= r.paused)) {
     g.deadline = Math.max(g.ready, Math.min(now, r.paused)) + r.leftMs
     r.paused = 0
@@ -255,6 +316,7 @@ function rematch(r: RecordRoom, now: number) {
   delete r.stats
   delete r.partialStats
   r.held = ''
+  delete r.adminPause
   r.paused = 0
   r.autoAt = 0
   r.players.forEach((p) => {
@@ -271,6 +333,7 @@ function begin(r: RecordRoom, now: number) {
     if (p) p.vote = false
   })
   r.held = ''
+  delete r.adminPause
   r.paused = 0
 }
 function draw(g: ManagedGame) {
@@ -284,6 +347,12 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
   // simultaneous vote or a reconnect by someone else never turns them into a "try again".
   const versioned = !['rematch', 'leave'].includes(q.cmd)
   if ((versioned && q.v !== r.v) || (g && q.cmd !== 'leave' && q.id !== g.id)) fail('stale')
+  if (q.cmd === 'audience') {
+    if (!r.players[i]!.host) fail('host')
+    if (q.open === undefined || r.locked) fail('invalid')
+    r.noSpectators = !q.open
+    return
+  }
   if (q.cmd === 'leave') {
     if (!g) r.players[i] = null
     else Object.assign(r.players[i]!, { left: true, online: false, host: false, until: 0, vote: false })
@@ -355,11 +424,22 @@ export function service(
       .some((col) => col.name === 'sender')
   )
     db.exec('ALTER TABLE messages ADD COLUMN sender TEXT')
+  if (
+    !db
+      .prepare('PRAGMA table_info(messages)')
+      .all()
+      .some((col) => col.name === 'room_code')
+  ) {
+    db.exec('ALTER TABLE messages ADD COLUMN room_code TEXT')
+    const label = db.prepare('UPDATE messages SET room_code=? WHERE channel=?')
+    for (const row of db.prepare('SELECT code,body FROM rooms').all())
+      label.run(row.code, JSON.parse(String(row.body)).channel)
+  }
   const retentionChat = 7 * 86400000
   const cleanChat = db.prepare('DELETE FROM messages WHERE stamp<=?')
   cleanChat.run(clock() - retentionChat)
   const chat = db.prepare(
-    'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender) VALUES(?,?,?,?,?,?,?)',
+    'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender,room_code) VALUES(?,?,?,?,?,?,?,?)',
   )
   const history = db.prepare(
     'SELECT id,stamp,name,avatar,body,sender,sender=? AS mine FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
@@ -390,8 +470,15 @@ export function service(
     }
     return ++l.n <= n
   }
+  const day = () => Math.floor(clock() / 86400000)
+  db.exec('CREATE TABLE IF NOT EXISTS traffic(day INTEGER,source TEXT,n INTEGER,PRIMARY KEY(day,source))')
+  const track = db.prepare('INSERT INTO traffic VALUES(?,?,1) ON CONFLICT(day,source) DO UPDATE SET n=n+1')
+  const recentTraffic = db.prepare('SELECT * FROM traffic WHERE day>=? AND day<=? ORDER BY day DESC,n DESC')
+  const trimTraffic = db.prepare('DELETE FROM traffic WHERE day<?')
+  trimTraffic.run(day() - 29)
   const sweep = setInterval(() => {
     discord.sweep()
+    trimTraffic.run(day() - 29)
     profiles.clean()
     cleanChat.run(clock() - retentionChat)
     for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
@@ -522,6 +609,11 @@ export function service(
       )
     },
   })
+  const audience = spectators(io, clock, (r) => view(r, '', discord.photo))
+  const seatedView = (r: RecordRoom, uid: string, instance?: string): View => ({
+    ...view(r, uid, discord.photo, instance),
+    viewers: audience.count(r.code),
+  })
   const metrics = monitor(io)
   io.use((s, next) => {
     if (s.handshake.auth?.ticket !== undefined || s.handshake.headers.origin !== origin) {
@@ -549,7 +641,10 @@ export function service(
     }
     if (!old) event('created', r.mode)
     for (const p of r.players)
-      if (p && !old?.players.some((o) => o?.uid === p.uid)) event('joins', archivedName(p))
+      if (p && !old?.players.some((o) => o?.uid === p.uid)) {
+        event('joins', archivedName(p))
+        if (p.arrival) track.run(day(), p.arrival.source)
+      }
     const g = r.game
     if (!g) return
     const prior = old?.game?.id === g.id ? old.game : null
@@ -650,14 +745,44 @@ export function service(
     if ((admins.get(session) || 0) <= clock()) return res.sendStatus(401)
     if (req.path === '/logout') {
       admins.delete(session)
+      watch.logout(session)
+      res.clearCookie('orbit_admin', { path: '/api/admin' })
       return res.json({ ok: true })
     }
+    res.locals.session = session
     next()
   })
   function adminEvent(code: string, details: string) {
     db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(clock(), code, 'admin', details)
     db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
   }
+  function adminRoom(r: RecordRoom): AdminRoom {
+    return {
+      watch: hash('watch/' + r.channel),
+      adminPause: r.adminPause,
+      arrivals: r.players.map((p) => p?.arrival ?? null),
+      expires: r.expires,
+      autoAt: r.autoAt || 0,
+      links: r.players.map((p) => (p?.online && !p.left ? metrics.seat(r.code, p.uid) : null)),
+      subjects: r.players.map((p) => (p ? subject(p.uid) : null)),
+      ...seatedView(r, ''),
+      game: r.game,
+      stats: r.stats,
+      partialStats: r.partialStats,
+      discord: !!r.instance,
+    }
+  }
+  const watch = adminWatch(app, {
+    db,
+    clock,
+    retention: retentionChat,
+    rooms,
+    hash,
+    authorized: (session) => (admins.get(session) ?? 0) > clock(),
+    project: adminRoom,
+    audit: adminEvent,
+    removed: (code, id) => io.to(code).emit('removeChat', { code, id }),
+  })
   app.post('/api/admin/policy', (req, res) => {
     const result = z
       .strictObject({ accepting: z.boolean(), notice: z.string().trim().max(140) })
@@ -697,21 +822,14 @@ export function service(
       policy,
       uptime: Math.floor(process.uptime()),
       health: metrics.health(),
+      traffic: recentTraffic.all(day() - 29, day()),
       connections: io.sockets.sockets.size,
       archivedMessages: db
         .prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
         .get(clock() - retentionChat)!.n,
       guests: db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n,
       diceDefaults: profiles.list(),
-      rooms: all.map((r) => ({
-        links: r.players.map((p) => (p?.online && !p.left ? metrics.seat(r.code, p.uid) : null)),
-        subjects: r.players.map((p) => (p ? subject(p.uid) : null)),
-        ...view(r, '', discord.photo),
-        game: r.game,
-        stats: r.stats,
-        partialStats: r.partialStats,
-        discord: !!r.instance,
-      })),
+      rooms: all.map(adminRoom),
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
       history: db.prepare('SELECT * FROM activity ORDER BY rowid DESC LIMIT 200').all(),
     })
@@ -805,12 +923,26 @@ export function service(
         g.ready = Math.max(g.ready, g.ended)
         g.die = 0
         g.deadline = 0
+        delete r.adminPause
         r.autoAt = r.paused = 0
         ctl.awarded = true
       }
     }
     ctl.revision++
-    commit(r)
+    // A private configuration edit is not a new turn. Preserve the public
+    // version so a concurrent, valid player command is still accepted.
+    if (q.cmd === 'odds') {
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        persist(r)
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+      rooms.set(r.code, r)
+      watch.push(r)
+    } else commit(r)
     return res.json({ ok: true })
   })
   app.post('/api/admin/manage', (req, res) => {
@@ -819,7 +951,15 @@ export function service(
         code: z.string().length(6),
         v: z.int(),
         cmd: z.enum([
+          'enableSpectators',
+          'disableSpectators',
           'close',
+          'start',
+          'pause',
+          'resume',
+          'resetClock',
+          'muteAll',
+          'unmuteAll',
           'remove',
           'swap',
           'host',
@@ -852,14 +992,60 @@ export function service(
       (cmd === 'clear' || (cmd === 'mute' && result.data.muted === !!r.players[a]?.muted))
     if (result.data.match && result.data.match !== r.game?.id) return res.sendStatus(409)
     if (r.v !== v && !liveChat) return res.sendStatus(409)
-    const targetName = r.players[a]?.name
-    if (cmd === 'close') {
+    const targetName = r.players[a] ? archivedName(r.players[a]!) : undefined
+    if (cmd === 'enableSpectators' || cmd === 'disableSpectators') {
+      if (r.locked) return res.sendStatus(409)
+      r.noSpectators = cmd === 'disableSpectators'
+      commit(r)
+    } else if (cmd === 'start') {
+      const host = r.players.findIndex((p) => p?.online && p.host)
+      const n = active(r).length
+      if (
+        r.game ||
+        host < 0 ||
+        n < 2 ||
+        n !== r.players.filter(Boolean).length ||
+        (r.mode === 'teams' && n !== 4)
+      )
+        return res.sendStatus(409)
+      const now = clock()
+      apply(r, host, { cmd: 'start', v, action: randomUUID() }, now)
+      reconcile(r, now, retention)
+      commit(r)
+    } else if (cmd === 'pause' || cmd === 'resume' || cmd === 'resetClock') {
+      const g = r.game,
+        now = clock()
+      if (!g || g.phase === 'finished' || result.data.match !== g.id || r.expires) return res.sendStatus(409)
+      if (cmd === 'resume') {
+        if (!r.adminPause || r.paused <= now) return res.sendStatus(409)
+        g.deadline = Math.max(g.ready, now) + r.leftMs
+        delete r.adminPause
+        r.paused = 0
+      } else {
+        if (r.paused || now >= g.deadline || (r.autoAt && r.autoAt <= now)) return res.sendStatus(409)
+        if (cmd === 'pause') {
+          r.adminPause = true
+          r.paused = now + 60000
+          r.leftMs = g.deadline - Math.max(now, g.ready)
+          g.deadline = Math.max(g.ready, r.paused) + r.leftMs
+        } else {
+          if (!r.players[g.turn]?.online || now < g.ready) return res.sendStatus(409)
+          g.deadline = now + g.rules.seconds * 1000
+        }
+      }
+      reconcile(r, now, retention)
+      commit(r)
+    } else if (cmd === 'muteAll' || cmd === 'unmuteAll') {
+      for (const p of r.players) if (p) p.muted = cmd === 'muteAll'
+      commit(r)
+    } else if (cmd === 'close') {
       io.to(code).emit('gone', code)
       io.in(code).socketsLeave(code)
       remove(code)
     } else if (cmd === 'clear') {
       db.prepare('DELETE FROM messages WHERE channel=?').run(r.channel)
       io.to(code).emit('clearChat', code)
+      watch.push(r, { kind: 'clear' })
     } else if (cmd === 'mute') {
       const p = r.players[a]
       if (!p) return res.sendStatus(409)
@@ -915,6 +1101,8 @@ export function service(
     timers.delete(code)
     const instance = rooms.get(code)?.instance
     if (instance) instances.delete(instance)
+    audience.close(code)
+    watch.end(rooms.get(code))
     rooms.delete(code)
   }
   function schedule(r: RecordRoom) {
@@ -941,6 +1129,10 @@ export function service(
     timers.set(r.code, timer)
   }
   // No awaits between lookup, validation and commit. Publish only after durable commit.
+  function persist(r: RecordRoom, restart = false) {
+    if (!restart) record(r, rooms.get(r.code))
+    upsert.run(r.code, snapshot(r))
+  }
   function commit(
     r: RecordRoom,
     uid?: string,
@@ -954,11 +1146,9 @@ export function service(
       if (transfer) {
         const previous = transfer.previous
         previous.v++
-        record(previous, rooms.get(previous.code))
-        upsert.run(previous.code, snapshot(previous))
+        persist(previous)
       }
-      if (!restart) record(r, rooms.get(r.code))
-      upsert.run(r.code, snapshot(r))
+      persist(r, restart)
       if (uid && action) receipt.run(uid, action, r.code)
       db.exec('COMMIT')
     } catch (e) {
@@ -975,6 +1165,8 @@ export function service(
     if (r.instance) instances.set(r.instance, r.code)
     rooms.set(r.code, r)
     schedule(r)
+    audience.publish(r)
+    watch.push(r)
     for (const id of io.sockets.adapter.rooms.get(r.code) || []) {
       const s = io.sockets.sockets.get(id)
       if (!s) continue
@@ -983,7 +1175,7 @@ export function service(
         s.emit('gone', r.code)
       } else
         s.emit('state', {
-          state: view(r, s.data.uid, discord.photo, s.data.activity?.instance),
+          state: seatedView(r, s.data.uid, s.data.activity?.instance),
           time: clock(),
         })
     }
@@ -1055,7 +1247,22 @@ export function service(
         (id) => id !== s.id && io.sockets.sockets.get(id)?.data.uid === uid,
       )
     const identity: ReturnType<typeof discord.lookup> = s.data.activity
+    const landing = s.handshake.auth?.landing
+    const source = webSource(landing)
     if (identity) {
+      // Discord signs the channel ID. A name is an optional SDK display hint only.
+      if (identity.guildScope && identity.channelId)
+        s.once('activityChannel', (data: unknown) => {
+          const result = z
+            .strictObject({ id: z.literal(identity.channelId), name: z.string().trim().min(1).max(200) })
+            .safeParse(data)
+          if (result.success && identity.expires > clock()) {
+            s.data.channelName =
+              Array.from(result.data.name.replace(/[\p{Cc}\p{Cf}]/gu, '').trim())
+                .slice(0, 100)
+                .join('') || undefined
+          }
+        })
       const expiry = setTimeout(
         () => {
           s.emit('discord-expired')
@@ -1073,7 +1280,7 @@ export function service(
         ack({
           time: clock(),
           error,
-          state: r && locate(r, uid) >= 0 ? view(r, uid, discord.photo, identity?.instance) : undefined,
+          state: r && locate(r, uid) >= 0 ? seatedView(r, uid, identity?.instance) : undefined,
         })
       }
       if (!allow('cmd' + uid, 30, 5000) || !allow('ip' + ip, 1200)) return reply('slow')
@@ -1087,6 +1294,51 @@ export function service(
       const q = valid.data,
         now = clock()
       try {
+        if (q.cmd === 'unwatch') {
+          if (q.code === s.data.spectating) audience.leave(s)
+          return reply()
+        }
+        if (q.cmd === 'spectate') {
+          if (!allow('watch:' + uid, 30) || !allow('search' + ip, 180)) return reply('slow')
+          let target = q.code || (identity ? instances.get(identity.instance) : undefined)
+          if (identity && q.activitySeat && !q.code) {
+            target = undefined
+            for (const r of rooms.values())
+              if (activitySeat(r, uid, identity.instance) === q.activitySeat) {
+                target = r.code
+                break
+              }
+          }
+          const r = target ? rooms.get(target) : undefined
+          if (!r || (r.expires && r.expires <= now)) return reply(allow('bad' + ip, 30) ? 'expired' : 'slow')
+          const err = audience.allowed(r, s)
+          if (err) return reply(err)
+          if (locate(r, uid) >= 0) return reply('playing')
+          // Switching from a Discord lobby is explicit. Never surrender a
+          // live seat, or detach on a failed or out-of-order request.
+          if (!s.data.spectating && s.rooms.size > 1) {
+            const previous = q.fromCode && identity && rooms.get(q.fromCode)
+            if (!previous || !s.rooms.has(previous.code) || s.rooms.size !== 2 || locate(previous, uid) < 0)
+              return reply('seat')
+            if (previous.game) return reply('started')
+            const source = structuredClone(previous)
+            if (!anotherTab(source.code)) {
+              source.players[locate(source, uid)] = null
+              reconcile(source, now, retention)
+              s.leave(source.code)
+              try {
+                commit(source)
+              } catch (error) {
+                s.join(source.code)
+                throw error
+              }
+            } else s.leave(source.code)
+          }
+          const state = audience.enter(s, r)
+          if (identity) state.activitySeat = activitySeat(r, uid, identity.instance)
+          return ack({ time: clock(), state })
+        }
+        if (s.data.spectating) return reply('observer')
         let previous: RecordRoom | undefined
         if ((q.fromCode || q.activitySeat) && q.cmd !== 'activity') return reply('invalid')
         if (q.cmd === 'activity') {
@@ -1220,6 +1472,18 @@ export function service(
             }
             if (i < 0) return reply('full')
             r.players[i] = {
+              arrival: {
+                ...(identity ? { source: 'Discord' as const, method: 'activity' as const } : source),
+                joinedAt: now,
+                entry:
+                  identity && r.instance === identity.instance
+                    ? 'activity'
+                    : fresh
+                      ? 'create'
+                      : !identity && landing?.invite === true
+                        ? 'invite'
+                        : 'join',
+              },
               name: q.name,
               portrait: identity?.portrait,
               avatar: q.avatar ?? 0,
@@ -1290,8 +1554,13 @@ export function service(
               avatar,
               body,
               hash(r.channel + uid),
+              code,
             )
             if (inserted.changes) {
+              watch.push(r, {
+                kind: 'message',
+                message: { code, id: Number(inserted.lastInsertRowid), stamp: now, name, avatar, body },
+              })
               for (const id of io.sockets.adapter.rooms.get(code) || []) {
                 const peer = io.sockets.sockets.get(id)
                 if (!peer || locate(r, peer.data.uid) < 0) continue
@@ -1314,6 +1583,8 @@ export function service(
           }
           if (q.cmd === 'react') {
             if (q.emoji === undefined || !allow('emoji' + uid, 3, 4000)) return reply('slow')
+            watch.push(r, { kind: 'reaction', i, emoji: q.emoji, at: now })
+            audience.react(code, i, q.emoji, now + 150)
             io.to(code).emit('reaction', { code, i, emoji: q.emoji, at: now + 150 })
             return reply()
           }
@@ -1361,6 +1632,7 @@ export function service(
       }
     })
     s.on('disconnecting', () => {
+      audience.leave(s)
       for (const code of s.rooms) {
         const r = structuredClone(rooms.get(code))
         if (!r || anotherTab(code)) continue
@@ -1387,6 +1659,7 @@ export function service(
       for (const socket of connections) socket.destroy()
     }, 1800).unref()
     clearInterval(sweep)
+    watch.stop()
     metrics.close()
     try {
       await io.close()
