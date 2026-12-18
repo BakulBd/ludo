@@ -46,6 +46,8 @@ The container listens on `127.0.0.1:5050` only. It runs read-only, without capab
 | image | Main after all test jobs pass | Publish Linux amd64 and arm64 to GHCR with the full commit tag. Pull the amd64 image by digest, test with an isolated database, simulate a failed backup and a crashing upgrade, then promote to `latest` only if the commit is still on top of main. |
 | deploy | Current main with `DEPLOY=true` | Recheck main after any production approval. Deploy via restricted SSH and verify the live website and the actual Discord Activity proxy. |
 
+OpenSSH tries to connect twice per runner. Only an explicit TCP connection failure before any remote output triggers a second GitHub runner. It must pass the same environment, commit, host key and live release checks. A bad host key, failed authentication, interrupted session or remote failure stops the workflow without an automatic replay.
+
 The SSH key only runs `bin/deploy`. The tool takes a lock, verifies the full commit against the image label and saves the current database before updating any live files. If the backup fails, deployment stops. It stages the Compose definition and scripts on the same filesystem. Startup, homepage or revision failure restores the previous tools, tag and local image. The live database stays in place. Keep schema changes backward compatible and use a verified backup for any manual data recovery.
 
 A single game container serves both clients. Running clients keep their loaded code. Reopen Discord to load a new Activity. Portal metadata and artwork are managed separately.

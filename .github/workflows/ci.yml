@@ -132,16 +132,18 @@ jobs:
     if: github.ref == 'refs/heads/main' && vars.DEPLOY == 'true' && needs.image.outputs.current == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment:
+    outputs:
+      retry: ${{ steps.transfer.outputs.retry }}
+    environment: &production
       name: production
       url: https://ludo.cloudclone.io
-    concurrency:
+    concurrency: &production-lock
       group: production
       cancel-in-progress: false
-    permissions:
+    permissions: &read-release
       contents: read
       packages: read
-    steps:
+    steps: &release-steps
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -157,6 +159,7 @@ jobs:
       # The key only runs the app's bin/deploy. The job token on stdin lets the VPS pull
       # the image and expires when this job ends, so no registry secret is stored on the server.
       - name: Deploy ${{ needs.image.outputs.tag }}
+        id: transfer
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
@@ -164,15 +167,9 @@ jobs:
           USER_NAME: ${{ vars.VPS_USER || 'root' }}
           TAG: ${{ needs.image.outputs.tag }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          umask 077
-          install -m 700 -d ~/.ssh
-          trap 'rm -f ~/.ssh/deploy' EXIT
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          printf '%s\n' "$TOKEN" | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$USER_NAME@$HOST" "$TAG"
+        run: bash deploy/remote.sh
       - name: Verify live game, Discord proxy, WSS and matching client files
+        if: steps.transfer.outputs.retry != 'true'
         env:
           EXPECT_REVISION: ${{ github.sha }}
         run: |
@@ -185,3 +182,13 @@ jobs:
           done
           echo "::error::Production or Discord proxy checks failed. Inspect both services before rollback."
           exit 1
+
+  deploy-retry:
+    needs: [image, deploy]
+    if: needs.deploy.outputs.retry == 'true' && github.ref == 'refs/heads/main' && vars.DEPLOY == 'true' && needs.image.outputs.current == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: *production
+    concurrency: *production-lock
+    permissions: *read-release
+    steps: *release-steps
