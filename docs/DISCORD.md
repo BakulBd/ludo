@@ -2,7 +2,24 @@
 
 এই গাইডটি অ্যাপ `1583509243405795360` এবং `https://ludo.cloudclone.io` ডোমেইনের জন্য। কোড ও Portal-এর সেটিং আলাদা। Portal-এ মালিকের কাজ সম্পন্ন না হওয়া পর্যন্ত Activity প্রকাশ করবেন না। ব্রাউজার গেম চালাতে Discord লাগে না।
 
-## যাচাইয়ের জন্য প্রস্তুত তথ্য
+## প্রোডাকশন সেটিংস
+
+১৮ ডিসেম্বর ২০২৬ তারিখে [প্রোডাকশন ডিপ্লয়](https://github.com/BakulBd/ludo/actions/runs/50342577787) সম্পন্ন হয়েছে। অ্যাপের রিলিজ `c2fbb42`। সার্ভারে আগের সুস্থ রিলিজ `sha-f5b8ada` রাখা হয়েছে। ওয়েব ও Discord একই সার্ভার ও রুম ব্যবহার করে।
+
+| সেটিং | সংরক্ষিত মান |
+| --- | --- |
+| Activity URL Mapping | `/` → `ludo.cloudclone.io` |
+| OAuth2 Redirect | `https://ludo.cloudclone.io/discord` |
+| Install | User Install ও Guild Install, `applications.commands` |
+| Launch | Discord পরিচালিত `launch`, type 4, handler 2 |
+| Platform | Web, iOS ও Android চালু। ফোন ও ট্যাবলেটের orientation Unlocked |
+| Participants | সর্বোচ্চ ৪ |
+| Proxy Authentication | চালু |
+| Rich Presence | `orbit_ludo` অ্যাসেট ও আমন্ত্রণের কভার |
+
+সরাসরি HTTPS, দুই origin-এর WSS upgrade, Discord-এর আসল প্রক্সি দিয়ে পেজ ও Engine.IO সংযোগ যাচাই করা হয়েছে। একটি স্থানীয় পরীক্ষার parent দিয়ে আসল প্রক্সি থেকে SDK চালু করে অনুমতি বাতিলের পথও পরীক্ষা করা হয়েছে। সত্যিকারের দুই Discord অ্যাকাউন্টে অনুমোদন, নেটিভ আমন্ত্রণ ও প্রোফাইলের অবস্থা আলাদা করে পরীক্ষা করতে হবে। অ্যাপের মালিকের ব্যক্তিগত পরিচয় যাচাই এবং ঘোষণায় সম্মতি কোনো স্বয়ংক্রিয় পরীক্ষার অংশ নয়।
+
+## অ্যাপের তথ্য
 
 [General Information](https://discord.com/developers/applications/1583509243405795360/information) পাতায় প্রকাশের আগে নিচের তথ্য পর্যালোচনা করুন।
 
@@ -23,9 +40,9 @@ Privacy এবং Terms পাতায় ওয়েব ও Activity, প্রো�
 
 ## মালিক ও যাচাই
 
-1. [Developer Teams](https://discord.com/developers/teams) থেকে নিজের নিয়ন্ত্রণে থাকা টিম তৈরি বা নির্বাচন করুন। বর্তমান মালিকের অ্যাকাউন্টে General Information → Change Owner দিয়ে সঠিক টিমে Transfer নিশ্চিত করুন। টিমের সদস্যরা কোন অ্যাপ দেখতে পারবেন তা আগে পর্যালোচনা করুন। [Discord Teams](https://docs.discord.com/developers/topics/teams#adding-apps-to-a-team)
+1. আগে থেকেই সঠিক টিমের মালিকানায় থাকলে আর Transfer করার দরকার নেই। প্রয়োজনে [Developer Teams](https://discord.com/developers/teams) থেকে নিজের নিয়ন্ত্রণে থাকা টিম তৈরি বা নির্বাচন করুন। বর্তমান মালিকের অ্যাকাউন্টে General Information → Change Owner দিয়ে সঠিক টিমে Transfer নিশ্চিত করুন। টিমের সদস্যরা কোন অ্যাপ দেখতে পারবেন তা আগে পর্যালোচনা করুন। [Discord Teams](https://docs.discord.com/developers/topics/teams#adding-apps-to-a-team)
 2. মালিকসহ প্রত্যেক সদস্যের ইমেইল যাচাই এবং [2FA](https://support.discord.com/hc/en-us/articles/219576828-Setting-up-Two-Factor-Authentication) সম্পন্ন করুন। ব্যাকআপ কোড নিজের কাছে রাখুন।
-3. অ্যাপের নাম, বিবরণ, কমান্ড, অনুবাদ ও role connection metadata পর্যালোচনা করুন। প্রস্তাবিত নাম Orbit Ludo ও ডিফল্ট Launch যথেষ্ট। অপ্রয়োজনীয় metadata তৈরি করবেন না। Portal কোন চারটি শর্ত অসম্পূর্ণ দেখাচ্ছে তা সেখানেই মিলিয়ে নিন।
+3. অ্যাপের নাম, বিবরণ, কমান্ড, অনুবাদ ও role connection metadata পর্যালোচনা করুন। প্রস্তাবিত নাম Orbit Ludo ও ডিফল্ট Launch যথেষ্ট। অপ্রয়োজনীয় metadata তৈরি করবেন না। Portal কোন শর্ত অসম্পূর্ণ দেখাচ্ছে তা সেখানেই মিলিয়ে নিন।
 4. নিচের Installation, Activity ও পরীক্ষার ধাপ শেষ করুন। দলীয় মালিক [App Verification](https://discord.com/developers/applications/1583509243405795360/verification-onboarding) খুলে পরিচয় যাচাই সম্পন্ন করবেন। নাম ও মালিকানা যাচাইয়ের পরে বদলাতে Discord সহায়তার প্রয়োজন হতে পারে।
 5. মালিক নিজে [Developer Terms](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service) এবং [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) পর্যালোচনা করে প্রযোজ্য হলে সম্মতি দেবেন। সব যোগ্যতা পূরণ হলে Verify App চাপুন। [Discord-এর যাচাই নির্দেশনা](https://support-dev.discord.com/hc/en-us/articles/23926564536471)
 6. যাচাই ও ব্যক্তিগত পরীক্ষার পরে Discovery পাতার শর্ত, প্রোফাইল, সহায়তার তথ্য ও প্রচ্ছদ সম্পন্ন করে Enable Discovery দিন। তালিকায় দেখা দিতে সময় লাগতে পারে। [Discovery নির্দেশনা](https://docs.discord.com/developers/discovery/enabling-discovery)
@@ -33,7 +50,7 @@ Privacy এবং Terms পাতায় ওয়েব ও Activity, প্রো�
 ## Installation ও Activity
 
 - [Installation](https://discord.com/developers/applications/1583509243405795360/installation) থেকে User Install ও Guild Install চালু করুন। Install Link-এ **Discord Provided Link** এবং উভয়ের Default Install Settings-এ `applications.commands` নির্বাচন করুন। Save করে লিংকটি উপরেরটির সঙ্গে মিলিয়ে নিন। কোনো Administrator permission চায় না। [Install link](https://docs.discord.com/developers/resources/application#install-links)
-- [OAuth2](https://discord.com/developers/applications/1583509243405795360/oauth2) এর Redirects-এ `https://127.0.0.1` যোগ করুন। SDK নিজে Activity-তে ফেরায়। খেলা শুধু `identify` ও `rpc.activities.write` চায়। ডিফল্ট ইনস্টল স্কোপ আলাদা। [Discord Activity setup](https://docs.discord.com/developers/activities/building-an-activity)
+- [OAuth2](https://discord.com/developers/applications/1583509243405795360/oauth2) এর Redirects-এ `https://ludo.cloudclone.io/discord` রাখুন। এটি এই অ্যাপের একমাত্র নিবন্ধিত Redirect URI। Activity-তে SDK নিজে অনুমোদনের ফল নেয় এবং নিজেই খেলায় ফেরায়। ওয়েবের অতিথিদের জন্য Discord OAuth লাগে না। খেলা শুধু `identify` ও `rpc.activities.write` চায়। ডিফল্ট ইনস্টল স্কোপ আলাদা। [Discord Activity setup](https://docs.discord.com/developers/activities/building-an-activity)
 - [Activities → Settings](https://discord.com/developers/applications/1583509243405795360/embedded/settings) থেকে Activities চালু করুন। Web, Desktop, iOS ও Android-এর উপলব্ধ অপশন নির্বাচন করুন। ডিফল্ট Entry Point **Launch** এবং Discord-এর নিজস্ব Activity launch handler রাখুন। কোনো আলাদা interactions endpoint বা Gateway প্রক্রিয়া লাগে না।
 - [URL Mappings](https://discord.com/developers/applications/1583509243405795360/embedded/url-mappings) এ একটিমাত্র root mapping দিন। Prefix `/` এবং Target `ludo.cloudclone.io`। Target-এ protocol, path বা 5050 লিখবেন না। ব্যক্তিগত staging hostname থাকলে প্রথমে সেটি ব্যবহার করুন। বর্তমান অপরিচিত mapping মুছে ফেলবেন না। একই origin দিয়ে `/assets/`, `/portraits/`, `/api/discord/exchange` ও `/socket.io/` চলে। [Discord networking](https://docs.discord.com/developers/activities/development-guides/networking)
 - সার্ভারের Public Key পদ্ধতিতে **Proxy Authentication** চালু করুন। এই সুবিধা beta। স্বাক্ষর দিয়ে অ্যাপ, ব্যবহারকারী ও চ্যানেল যাচাই হয়। Discord-এর স্বাক্ষরে instance ID নেই। তাই যাচাই করা চ্যানেলের ভেতরে SDK instance ID অনুযায়ী রুম বাছাই হয়। নির্দিষ্ট instance-এর সদস্যপদও যাচাই করতে একই অ্যাপের server-only Bot token ব্যবহার করুন। Proxy Authentication অনুপলব্ধ হলে Bot token প্রয়োজন। Bot token সেট করলে সব সময় সদস্যপদ যাচাই হয়। স্বাক্ষর পাঠিয়ে থাকলে সেটিও সঠিক হতে হবে। অপরিচিত পরিচয় দিয়ে প্রবেশ বন্ধ থাকে। [Discord multiplayer verification](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)
@@ -67,11 +84,11 @@ Privacy এবং Terms পাতায় ওয়েব ও Activity, প্রো�
 
 ## স্টেজিং, প্রকাশ ও রোলব্যাক
 
-1. [VPS গাইড](VPS-BN.md) অথবা [পরিচালিত ইনস্টলেশন](DEPLOY.md) অনুযায়ী বর্তমান ইনস্টলেশন চিহ্নিত করুন। একই ডোমেইনের জন্য দ্বিতীয় প্রোডাকশন স্ট্যাক চালাবেন না। আলাদা staging project, port, data ও HTTPS hostname দিয়ে প্রথম পরীক্ষা করুন। স্থানীয় পরীক্ষায় আলাদা Compose project, TLS ও Nginx ব্যবহার করা হয়েছে।
-2. চালু সংস্করণের image tag ও Compose কপি রাখুন। পরিচালিত সার্ভারে `/opt/orbit-ludo/bin/backup`, ম্যানুয়াল ইনস্টলে `bash deploy/backup.sh` ব্যবহার করুন। ম্যানুয়াল ও পরিচালিত সেটআপে ডেটার অবস্থান আলাদা।
+1. [VPS গাইড](VPS-BN.md) অথবা [পরিচালিত ইনস্টলেশন](DEPLOY.md) অনুযায়ী বর্তমান ইনস্টলেশন চিহ্নিত করুন। একই ডোমেইনের জন্য দ্বিতীয় প্রোডাকশন স্ট্যাক চালাবেন না। আলাদা staging project, port, data ও HTTPS hostname দিয়ে প্রথম পরীক্ষা করুন। স্থানীয় পরীক্ষায় আলাদা Compose project, TLS ও Nginx ব্যবহার করা হয়েছে। প্রোডাকশনের আগে VPS-এও আলাদা অস্থায়ী কনটেইনার ও ডেটাবেস দিয়ে পরীক্ষা করা হয়েছে।
+2. চালু সংস্করণের image tag ও Compose কপি রাখুন। এই পরিচালিত সার্ভারে `cd ~/orbit-ludo && bin/backup`, ম্যানুয়াল ইনস্টলে `bash deploy/backup.sh` ব্যবহার করুন। ম্যানুয়াল ও পরিচালিত সেটআপে ডেটার অবস্থান আলাদা।
 3. ম্যানুয়াল প্যাকেজে `sha256sum -c SHA256SUMS` মিলিয়ে খালি ডিরেক্টরিতে extract করুন। আগের project name, volume, port ও গোপন সেটিং বজায় রেখে `bash deploy/start.sh` চালান। আগে থেকেই পরিচালিত VPS হলে অনুমোদনের পর CI-এর নির্দিষ্ট build tag দিয়ে `bin/deploy sha-<commit>` ব্যবহার করুন। মূল শাখায় push করার আগে DEPLOY সেটিং দেখুন।
 4. ডিপ্লয়ের পর Node 24 থাকা যেকোনো বিশ্বাসযোগ্য মেশিন থেকে `node deploy/verify-discord.mjs` চালান। staging-এর জন্য শেষে `https://staging-hostname` দিন। পরীক্ষা public pages, HTTPS, iframe policy, OAuth route configuration ও দুটি WSS origin দেখে। আসল OAuth ও Discord proxy আলাদাভাবে যাচাই করুন।
-5. ফেরাতে হলে প্রথমে Activity launch বন্ধ করুন। আগের Portal mapping ফিরিয়ে দিন। পরিচালিত VPS-এ `bin/deploy sha-<previous>` অথবা আগের ম্যানুয়াল Compose ডিরেক্টরি থেকে একই project/volume রেখে `TAG=previous-tag docker compose up -d --no-build --wait` চালান। আগের image tag বসান। প্রয়োজনে পুরোনো আর্কাইভ থেকে image লোড করুন। ডেটা volume সরাবেন না। নতুন সংস্করণে নতুন টেবিল প্রয়োজন হয় না। ডেটা ক্ষতিগ্রস্ত হলেই ব্যাকআপ restore নিয়ে সিদ্ধান্ত নিন। পুরোনো সার্ভারে Discord খেলোয়াড় পুনঃসংযোগ করতে পারবেন না।
+5. ফেরাতে হলে প্রথমে Activity launch বন্ধ করুন। আগের Portal mapping ফিরিয়ে দিন। এই রিলিজ থেকে আগের পরিচালিত সংস্করণে ফিরতে একই অ্যাপ ডিরেক্টরিতে `ORBIT_NO_PULL=1 bin/deploy sha-f5b8ada` (স্থানীয় ইমেজ থাকলে) অথবা `bin/deploy sha-<previous>` অথবা আগের ম্যানুয়াল Compose ডিরেক্টরি থেকে একই project/volume রেখে `TAG=previous-tag docker compose up -d --no-build --wait` চালান। আগের image tag বসান। প্রয়োজনে পুরোনো আর্কাইভ থেকে image লোড করুন। ডেটা volume সরাবেন না। নতুন সংস্করণে নতুন টেবিল প্রয়োজন হয় না। ডেটা ক্ষতিগ্রস্ত হলেই ব্যাকআপ restore নিয়ে সিদ্ধান্ত নিন। পুরোনো সার্ভারে Discord খেলোয়াড় পুনঃসংযোগ করতে পারবেন না।
 
 ## ব্যক্তিগত সার্ভারে মালিকের চূড়ান্ত পরীক্ষা
 
