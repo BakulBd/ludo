@@ -4,6 +4,7 @@ export type Player = {
   bot?: 0 | 1 | 2
   muted?: boolean
   avatar: number
+  photo?: string
   name: string
   online: boolean
   host: boolean
@@ -28,8 +29,9 @@ export type ResumeMatch = {
   seat: number
   expires: number
 }
-export type View = Room & { me: number }
+export type View = Room & { me: number; activityRoom?: boolean }
 export type Message = {
+  photo?: string
   mine: boolean
   id: number
   stamp: number
@@ -40,6 +42,7 @@ export type Message = {
   seat?: number
 }
 export type Cmd =
+  | 'activity'
   | 'profile'
   | 'chat'
   | 'history'

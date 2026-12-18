@@ -152,7 +152,7 @@ export function Chat({
         )}
         {items.map((m) => (
           <div key={m.id} className={m.mine ? 'sent' : 'received'}>
-            <Avatar i={m.avatar} />
+            <Avatar i={m.avatar} photo={m.photo} />
             <div>
               <small>
                 {m.mine ? l('You', 'আপনি') : m.name} ·{' '}

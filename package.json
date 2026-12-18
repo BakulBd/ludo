@@ -29,9 +29,11 @@
     "test:pairs": "node tests/pair-browser.ts",
     "test:chat": "node tests/chat-browser.ts",
     "test:screens": "node tests/screens-browser.ts",
-    "test:table": "node tests/table-browser.ts"
+    "test:table": "node tests/table-browser.ts",
+    "test:discord": "node tests/discord-browser.ts"
   },
   "dependencies": {
+    "@discord/embedded-app-sdk": "2.5.0",
     "cookie": "2.0.2",
     "express": "5.3.0",
     "socket.io": "4.8.4",

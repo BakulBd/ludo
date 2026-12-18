@@ -5,7 +5,12 @@ import { resolve } from 'node:path'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 export default defineConfig({
   server: {
-    proxy: { '/api': 'http://localhost:3000', '/socket.io': { target: 'http://localhost:3000', ws: true } },
+    proxy: {
+      '/api': 'http://localhost:3000',
+      '^/(privacy|terms|discord)([/?]|$)': 'http://localhost:3000',
+      '/portraits': 'http://localhost:3000',
+      '/socket.io': { target: 'http://localhost:3000', ws: true },
+    },
   },
   build: { chunkSizeWarningLimit: 1050 },
   plugins: [
@@ -40,7 +45,7 @@ export default defineConfig({
             .filter(
               (n) =>
                 n.startsWith('assets/') &&
-                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese|latin-ext)-|^assets\/(admin-|noto-sans-bengali-latin-)/.test(
+                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese|latin-ext)-|^assets\/(admin-|discord-|noto-sans-bengali-latin-)/.test(
                   n,
                 ),
             )

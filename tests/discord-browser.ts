@@ -1,0 +1,365 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createServer } from 'node:https'
+import { request } from 'node:http'
+import { connect } from 'node:net'
+import { createHash } from 'node:crypto'
+import { chromium } from 'playwright'
+import { activityOrigin, applicationId, activityScopes } from '../shared/discord.ts'
+import { service } from '../server/service.ts'
+import { client, origin } from './client.ts'
+import { fixture } from './discord-fixture.ts'
+
+// Local TLS endpoint for Discord's two origins. No calls go to real Discord
+// accounts. Only the parent client RPC and upstream APIs are simulated.
+const temp = mkdtempSync(join(tmpdir(), 'orbit-tls-'))
+const portraits = new Map<string, Uint8Array>()
+const { config, signed } = fixture(Date.now, portraits)
+const game = service(':memory:', origin, 900000, false, Date.now, config)
+game.http.listen(0, '127.0.0.1')
+await once(game.http, 'listening')
+const address = game.http.address()
+assert(address && typeof address !== 'string')
+const port = address.port
+const url = 'http://127.0.0.1:' + port
+const cert = join(temp, 'cert.pem')
+const key = join(temp, 'key.pem')
+execFileSync(
+  'openssl',
+  [
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-keyout',
+    key,
+    '-out',
+    cert,
+    '-days',
+    '1',
+    '-subj',
+    '/CN=localhost',
+  ],
+  { stdio: 'ignore' },
+)
+const challenges = new Map<string, string>()
+const errors: string[] = []
+let upgraded = 0
+const parents = new Map<string, string>()
+const edge = createServer({ cert: readFileSync(cert), key: readFileSync(key) }, async (req, res) => {
+  if (req.headers.host === 'discord.com') {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    return res.end(parents.get(req.url!))
+  }
+  const pieces: Buffer[] = []
+  for await (const piece of req) pieces.push(piece)
+  const body = Buffer.concat(pieces)
+  if (req.url?.startsWith('/api/discord/exchange')) {
+    const { code, verifier } = JSON.parse(body.toString())
+    const id = code.split('.')[0]
+    challenges.set(id, createHash('sha256').update(verifier).digest('base64url'))
+    Object.assign(req.headers, signed(id))
+  }
+  const upstream = request(
+    { host: '127.0.0.1', port, path: req.url, method: req.method, headers: req.headers },
+    (reply) => {
+      res.writeHead(reply.statusCode!, reply.headers)
+      reply.pipe(res)
+    },
+  )
+  upstream.on('error', () => res.destroy())
+  upstream.end(body)
+})
+edge.on('upgrade', (req, socket, head) => {
+  assert.equal(req.headers.origin, activityOrigin)
+  assert(req.url?.startsWith('/socket.io/?EIO=4&transport=websocket'))
+  assert(!req.url!.includes('ticket'))
+  upgraded++
+  const upstream = connect(port, '127.0.0.1', () => {
+    upstream.write(
+      'GET ' +
+        req.url +
+        ' HTTP/1.1\r\n' +
+        Object.entries(req.headers)
+          .map(([k, v]) => k + ': ' + v)
+          .join('\r\n') +
+        '\r\n\r\n',
+    )
+    upstream.write(head)
+    socket.pipe(upstream).pipe(socket)
+  })
+  upstream.on('error', () => socket.destroy())
+  socket.on('error', () => upstream.destroy())
+  socket.on('close', () => upstream.destroy())
+})
+edge.listen(0, '127.0.0.1')
+await once(edge, 'listening')
+const edgeAddress = edge.address()
+assert(edgeAddress && typeof edgeAddress !== 'string')
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+  args: [
+    '--no-sandbox',
+    '--enable-unsafe-swiftshader',
+    '--no-proxy-server',
+    '--host-resolver-rules=MAP ' +
+      new URL(activityOrigin).hostname +
+      ' 127.0.0.1:' +
+      edgeAddress.port +
+      ', MAP discord.com 127.0.0.1:' +
+      edgeAddress.port,
+  ],
+})
+async function launch(id: string, mobile = false, cancel = false, guild = true) {
+  const page = await browser.newPage({
+    ignoreHTTPSErrors: true,
+    hasTouch: mobile,
+    isMobile: mobile,
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1200, height: 820 },
+  })
+  page.setDefaultTimeout(20000)
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('requestfailed', (r) => console.log('failed', r.url(), r.failure()))
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.error(m.text().slice(0, 160))
+  })
+  await page.addInitScript(
+    ({ mobile }) => {
+      localStorage.settings = JSON.stringify({ flat: !mobile, mute: true, auto: false })
+      if (mobile)
+        document.addEventListener('DOMContentLoaded', () => {
+          document.documentElement.style.setProperty('--discord-safe-area-inset-top', '16px')
+          document.documentElement.style.setProperty('--discord-safe-area-inset-bottom', '12px')
+        })
+    },
+    { mobile },
+  )
+  const src =
+    activityOrigin +
+    '/?instance_id=i-game&channel_id=42&frame_id=demo&platform=' +
+    (mobile ? 'mobile' : 'desktop') +
+    (guild ? '&guild_id=10' : '')
+  const path = '/channels/10/42/' + id
+  parents.set(
+    path,
+    `<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>iframe{border:0;position:absolute;inset:0;width:100%;height:100%}</style>
+<script>
+const id='${id}',originURL='${activityOrigin}'
+window.calls=[]
+let cancel=${cancel} && !sessionStorage.attempted
+window.addEventListener('message', e=>{
+  if(e.origin!==originURL)return
+  const [op,f]=e.data
+  const reply=payload=>e.source?.postMessage([1,payload],originURL)
+  if(op===0)return reply({cmd:'DISPATCH',evt:'READY',nonce:null,data:{v:1,config:{api_endpoint:"//discord.com/api",environment:"production"}}})
+  const {cmd,args,nonce}=f
+  calls.push(f)
+  let data={}
+  if(cmd==='AUTHORIZE'){
+    if(cancel){sessionStorage.attempted='1';cancel=false;return reply({cmd,nonce,evt:'ERROR',data:{code:4006,message:'cancelled'}})}
+    data={code:id+'.'+crypto.randomUUID()}
+  }
+  if(cmd==='AUTHENTICATE')data={access_token:args.access_token,user:{id,username:'user'+id,discriminator:'0',avatar:null,public_flags:0},
+    scopes:${JSON.stringify(activityScopes)},expires:new Date(Date.now()+3600000).toISOString(),application:{id:'${applicationId}',description:'',name:'Orbit Ludo',icon:null}}
+  if(cmd==='SET_ACTIVITY')data={name:'Orbit Ludo',type:0,created_at:Date.now(),...args.activity}
+  if(cmd==='SUBSCRIBE')data={evt:f.evt}
+  if(cmd==='OPEN_EXTERNAL_LINK')data={opened:true}
+  reply({cmd,evt:null,nonce,data})
+})
+</script><iframe src="${src}"></iframe>`,
+  )
+  await page.goto('https://discord.com' + path)
+  type Call = {
+    cmd: string
+    evt?: string
+    args: {
+      activity?: {
+        details: string
+        state: string
+        party: { size: number[] }
+        assets: { large_image: string }
+        timestamps: { start: number }
+      }
+      scope?: string[]
+      code_challenge?: string
+      code_challenge_method?: string
+    }
+  }
+  const calls = (): Promise<Call[]> => page.evaluate(() => Reflect.get(window, 'calls'))
+  const frame = page.frameLocator('iframe')
+  const waitPresence = async (details: string, size: number) => {
+    await page.waitForFunction(
+      ([d, n]) => {
+        const a = Reflect.get(window, 'calls')
+          .filter((c: Call) => c.cmd === 'SET_ACTIVITY')
+          .at(-1)?.args.activity
+        return a?.details === d && a?.party.size[0] === n
+      },
+      [details, size],
+    )
+    const a = (await calls()).filter((c) => c.cmd === 'SET_ACTIVITY').at(-1)!.args.activity!
+    assert.deepEqual(a.party.size, [size, 4])
+    assert.equal(a.assets.large_image, 'orbit_ludo')
+    return a
+  }
+  const lobby = async () => {
+    try {
+      await frame.locator('.discordInvite').waitFor()
+    } catch (e) {
+      console.error(
+        await frame.locator('body').innerText({ timeout: 1000 }),
+        (await calls()).map((c) => c.cmd),
+      )
+      throw e
+    }
+    assert.equal(page.frames()[1].url(), src)
+    const grant = (await calls()).findLast((c) => c.cmd === 'AUTHORIZE')!.args
+    assert.deepEqual(grant.scope, activityScopes)
+    assert.equal(grant.code_challenge_method, 'S256')
+    assert.equal(grant.code_challenge, challenges.get(id))
+    assert((await calls()).some((c) => c.cmd === 'AUTHENTICATE'))
+    assert((await calls()).some((c) => c.cmd === 'SUBSCRIBE' && c.evt === 'ACTIVITY_JOIN'))
+    if (mobile) assert((await calls()).some((c) => c.cmd === 'SET_ORIENTATION_LOCK_STATE'))
+    await frame.locator('img.avatar').first().waitFor()
+    assert(
+      !(await frame
+        .locator('body')
+        .evaluate(() => JSON.stringify([localStorage, sessionStorage]).includes('fixture-'))),
+    )
+    return (await frame.locator('.invite button').first().innerText()).trim()
+  }
+  const shot = async (label: string) => {
+    await page.waitForTimeout(800)
+    const metrics = await frame
+      .locator('body')
+      .evaluate(() => ({
+        width: innerWidth,
+        scroll: document.documentElement.scrollWidth,
+        height: innerHeight,
+        board: document.querySelector('.boardDock')?.getBoundingClientRect().toJSON(),
+      }))
+    assert(metrics.scroll <= metrics.width + 1, JSON.stringify(metrics))
+    if (metrics.board) {
+      assert(metrics.board.y >= -1 && metrics.board.bottom <= metrics.height + 1, JSON.stringify(metrics))
+    }
+    console.log(label, metrics.width, metrics.height, metrics.board?.width)
+    if (process.env.SCREENSHOTS) await page.screenshot({ path: 'docs/screenshots/discord-' + label + '.png' })
+  }
+  return { page, frame, calls, lobby, shot, waitPresence }
+}
+try {
+  const canvas = await browser.newPage({ viewport: { width: 128, height: 128 } })
+  for (const [name, bg, path] of [
+    ['S', '#6841cd', 'avatars/101'],
+    ['A', '#ae4457', 'embed/avatars'],
+    ['N', '#13797e', 'avatars/103'],
+    ['L', '#1d4797', 'avatars/104'],
+  ]) {
+    await canvas.setContent(
+      `<body style="margin:0;background:radial-gradient(ellipse at 40% 5%,#ffffff4a,transparent),${bg};color:white;text-align:center;font: bold 82px/128px sans-serif">${name}</body>`,
+    )
+    portraits.set(path, new Uint8Array(await canvas.screenshot()))
+  }
+  await canvas.close()
+  const host = await launch('101', true, true)
+  await host.frame.getByText(/authorization was cancelled/i).waitFor()
+  await host.page.bringToFront()
+  await host.page.waitForTimeout(300)
+  assert.equal((await host.calls()).filter((c) => c.cmd === 'AUTHORIZE').length, 1)
+  await host.frame.locator('.policies a').first().click()
+  await host.page.waitForFunction(() =>
+    Reflect.get(window, 'calls').some(
+      (c: { cmd: string; args: { url: string } }) =>
+        c.cmd === 'OPEN_EXTERNAL_LINK' && c.args.url === 'https://ludo.cloudclone.io/privacy',
+    ),
+  )
+  await host.frame.getByText('Try again').click()
+  const code = await host.lobby()
+  const initial = await host.waitPresence('Waiting for players', 1)
+  assert(initial.timestamps.start > Math.floor(Date.now() / 1000) - 120)
+  await host.frame.locator('.discordInvite').click()
+  await host.page.waitForFunction(() =>
+    Reflect.get(window, 'calls').some((c: { cmd: string }) => c.cmd === 'OPEN_INVITE_DIALOG'),
+  )
+  const second = await launch('102', false, false, false)
+  assert.equal(await second.lobby(), code)
+  await second.waitPresence('Waiting for players', 2)
+  await second.frame.locator('.discordInvite').click()
+  assert.equal(await second.frame.locator('input[readonly]').inputValue(), origin + '/r/' + code)
+  await host.page.bringToFront()
+  await host.waitPresence('Waiting for players', 2)
+  await host.shot('lobby')
+  const web = await client(url)
+  assert((await web.cmd('join', { code, name: 'Web guest' })).state)
+  const last = await launch('103')
+  assert.equal(await last.lobby(), code)
+  await host.waitPresence('Waiting for players', 4)
+  assert(await host.frame.locator('.discordInvite').isDisabled())
+  const late = await launch('104')
+  await late.frame.getByText(/room is full|room full/i).waitFor()
+  await host.page.bringToFront()
+  await host.frame.locator('.tabs button').nth(1).click()
+  await host.frame.getByText(/start game/i).click()
+  const presence = await host.waitPresence('Match in progress', 4)
+  assert.match(presence.state, /Teams/)
+  assert.equal(presence.timestamps.start, initial.timestamps.start)
+  assert(!JSON.stringify(presence).includes(code))
+  await late.frame.getByText('Try again').click()
+  await late.frame.getByText(/already started/i).waitFor()
+  await host.frame.locator('.boardDock canvas').first().waitFor()
+  await host.shot('game')
+  await host.page.setViewportSize({ width: 844, height: 390 })
+  await host.shot('landscape')
+  await host.page.reload()
+  await host.waitPresence('Match in progress', 4)
+  assert(upgraded >= 5)
+  await host.frame.locator('.goHome').click()
+  await host.frame.getByText('Go home', { exact: true }).click()
+  await host.frame.getByText('Return to Activity').waitFor()
+  await host.page.evaluate(
+    ({ applicationId, activityOrigin }) => {
+      document
+        .querySelector('iframe')!
+        .contentWindow!.postMessage(
+          [
+            1,
+            {
+              cmd: 'DISPATCH',
+              evt: 'ACTIVITY_JOIN',
+              nonce: null,
+              data: { applicationId, secret: 'untrusted' },
+            },
+          ],
+          activityOrigin,
+        )
+    },
+    { applicationId, activityOrigin },
+  )
+  await host.waitPresence('Match in progress', 4)
+  await host.frame.locator('.boardDock').waitFor()
+  const other = await client(url)
+  const privateRoom = (await other.cmd('create', { name: 'Private' })).state!
+  await late.frame.locator('#externalRoom').fill(origin + '/r/' + privateRoom.code)
+  await late.frame.locator('form button').click()
+  assert.equal(await late.lobby(), privateRoom.code)
+  await late.frame.locator('.discordInvite').click()
+  assert.equal(await late.frame.locator('input[readonly]').inputValue(), origin + '/r/' + privateRoom.code)
+  assert(!(await late.calls()).some((c) => c.cmd === 'OPEN_INVITE_DIALOG'))
+  assert.deepEqual(errors, [])
+  console.log(
+    'Discord SDK handshake, consent retry, PKCE, invitations, mixed room, presence, full/started, mobile, WSS and rejoin passed',
+  )
+} finally {
+  await browser.close()
+  edge.closeAllConnections()
+  edge.close()
+  await game.close()
+  rmSync(temp, { recursive: true, force: true })
+}

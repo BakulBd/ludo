@@ -1,0 +1,132 @@
+* {
+  box-sizing: border-box;
+}
+html {
+  color-scheme: dark;
+  background: #090924;
+  color: #f9f7ff;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse 760px 480px at 60% -80px, #40366c, transparent),
+    linear-gradient(#121331, transparent);
+  font:
+    1rem/1.7 system-ui,
+    sans-serif;
+  padding: max(env(safe-area-inset-top), 24px) max(env(safe-area-inset-right), 16px)
+    max(env(safe-area-inset-bottom), 28px) max(env(safe-area-inset-left), 16px);
+}
+header,
+main,
+nav {
+  max-width: 46rem;
+  margin: auto;
+}
+header,
+header a,
+nav {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+header {
+  justify-content: space-between;
+}
+header a:first-child {
+  font-size: 1.5rem;
+  color: #fff;
+  font-weight: 850;
+}
+header a:last-child {
+  padding: 0.35rem 0.9rem;
+  background: #fff1;
+  border-radius: 2rem;
+  border: 1px solid #ffffff29;
+}
+b,
+small,
+span {
+  color: #ffd170;
+}
+small {
+  font-weight: 650;
+}
+main {
+  margin-top: 2rem;
+  border: 1px solid #c3bfff38;
+  border-radius: 1.5rem;
+  background: linear-gradient(154deg, #272752, #12132e 65%);
+  box-shadow:
+    0 12px 48px #03031763,
+    inset 0 1px #fff2;
+  padding: clamp(1.25rem, 5vw, 3rem);
+}
+h1 {
+  font-size: clamp(1.95rem, 6vw, 3.25rem);
+  letter-spacing: -0.035em;
+}
+h1,
+h2 {
+  margin: 0;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h2 {
+  font-size: clamp(1.12rem, 3vw, 1.3rem);
+  display: flex;
+  gap: 0.7em;
+  align-items: baseline;
+}
+span {
+  font-size: 0.82rem;
+}
+p {
+  margin: 0.7rem 0;
+  color: #deddf4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+section {
+  border-top: 1px solid #c3bfff26;
+  margin-top: 1.5rem;
+  padding-top: 1.4rem;
+}
+a {
+  color: #c2caff;
+  text-underline-offset: 4px;
+}
+header a,
+nav a,
+.cta {
+  text-decoration: none;
+  font-weight: 650;
+}
+a:hover,
+a:focus-visible {
+  color: #ffdb87;
+}
+nav {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.4rem;
+  padding: 1.4rem 0;
+  font-size: 0.9rem;
+}
+.cta {
+  display: inline-block;
+  margin-top: 0.6rem;
+  background: #5865f2;
+  font-size: 1.125rem;
+  padding: 0.75rem 1.25rem;
+  color: #fff;
+  border: 1px solid #a2a9ff;
+  border-radius: 1rem;
+  box-shadow: 0 4px #343c92;
+}
+:lang(bn) h1,
+:lang(bn) h2 {
+  letter-spacing: 0;
+  line-height: 1.42;
+}

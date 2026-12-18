@@ -76,7 +76,7 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 dialog[open] {
-  --space: max(8px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  --space: max(8px, var(--inset-top), var(--inset-bottom));
   --room: calc(var(--visible-height, 100dvh) - 2 * var(--space));
   position: fixed;
   inset: var(--visible-top, 0px) 0 auto;
@@ -158,7 +158,7 @@ dialog.shallow .messages {
   padding-block: 3px;
 }
 .scrim {
-  padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+  padding-block: max(10px, var(--inset-top)) max(10px, var(--inset-bottom));
 }
 @media (max-width: 370px) {
   .landing .guide,
@@ -232,7 +232,7 @@ dialog.shallow .messages {
   .app.playing {
     height: 100dvh;
     min-height: 0;
-    padding-inline: max(6px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right));
+    padding-inline: max(6px, var(--inset-left)) max(6px, var(--inset-right));
   }
   .playing .rail .turn {
     border-radius: 11px;
@@ -372,7 +372,7 @@ dialog.shallow .messages {
     --sidebar: clamp(246px, 39vw, 370px);
     --square: min(
       calc(100% - var(--sidebar) - var(--gutter)),
-      calc(100dvh - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
+      calc(100dvh - 8px - var(--inset-top) - var(--inset-bottom))
     );
     display: grid;
     grid-template-columns: var(--square) var(--sidebar);
@@ -482,7 +482,7 @@ dialog.shallow .messages {
 @media (min-aspect-ratio: 1/1) and (max-width: 640px) {
   .app.playing {
     --gutter: 4px;
-    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+    padding-inline: max(4px, var(--inset-left)) max(4px, var(--inset-right));
   }
   .playing header .tools {
     gap: 1px;
@@ -583,7 +583,7 @@ dialog.shallow .messages {
 @media (orientation: portrait), (max-height: 748px) {
   .waiting .lobby > .gold {
     position: sticky;
-    bottom: max(8px, env(safe-area-inset-bottom));
+    bottom: max(8px, var(--inset-bottom));
   }
   .waiting .lobby > .gold:disabled {
     opacity: 1;
@@ -1039,8 +1039,8 @@ dialog.shallow .messages {
   }
   .landing footer {
     position: absolute;
-    right: max(12px, env(safe-area-inset-right));
-    bottom: env(safe-area-inset-bottom);
+    right: max(12px, var(--inset-right));
+    bottom: var(--inset-bottom);
     width: min(47%, 430px);
   }
 }
@@ -1092,8 +1092,8 @@ dialog.shallow .messages {
   align-content: center;
   align-items: center;
   gap: var(--gap) 7px;
-  padding: max(3px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
-    max(3px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  padding: max(3px, var(--inset-top)) max(4px, var(--inset-right)) max(3px, var(--inset-bottom))
+    max(4px, var(--inset-left));
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: auto auto auto var(--seat) minmax(0, 100vw) var(--seat) auto;
   grid-template-areas:
@@ -1300,7 +1300,7 @@ dialog.shallow .messages {
     --seat: clamp(48px, 13.8dvh, 82px);
     --field: min(
       calc(100% - clamp(224px, 31vw, 360px)),
-      calc(100dvh - 10px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),
+      calc(100dvh - 10px - var(--inset-top) - var(--inset-bottom)),
       max(1020px, 72vw)
     );
     width: 100%;
@@ -1570,11 +1570,11 @@ dialog.shallow .messages {
     --scale: 1;
     --bar: clamp(290px, 29vw, 420px);
     --gap: clamp(10px, 2.1vw, 44px);
-    --room: calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    --room: calc(100dvh - 12px - var(--inset-top) - var(--inset-bottom));
     display: grid;
     height: 100dvh;
     min-height: 0;
-    padding-inline: max(6px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right));
+    padding-inline: max(6px, var(--inset-left)) max(6px, var(--inset-right));
     grid-template-columns: min(var(--room), calc(100% - var(--bar) * var(--scale) - var(--gap))) calc(
         var(--bar) * var(--scale)
       );
@@ -1652,7 +1652,7 @@ dialog.shallow .messages {
 }
 @media (orientation: portrait) {
   .app.playing:not(.tabletop) {
-    padding-inline: max(3px, env(safe-area-inset-left)) max(3px, env(safe-area-inset-right));
+    padding-inline: max(3px, var(--inset-left)) max(3px, var(--inset-right));
   }
 }
 @media (orientation: portrait) and (min-aspect-ratio: 5/8) and (min-height: 701px) {

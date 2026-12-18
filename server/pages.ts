@@ -1,0 +1,163 @@
+import type { Express } from 'express'
+import { installLink, website } from '../shared/discord.ts'
+
+const contact = 'https://www.bakul.tech/contact'
+type Section = [title: string, body: string]
+export function publicPages(app: Express) {
+  // Static copy only. Never interpolate a Host header, invite, query value or user data.
+  app.get(['/terms', '/privacy', '/discord'], (req, res) => {
+    const bn = req.query.lang === 'bn'
+    const l = (en: string, bengali: string) => (bn ? bengali : en)
+    const lang = bn ? '?lang=bn' : ''
+    const form =
+      '<a rel="noreferrer" href="' +
+      contact +
+      '">' +
+      l('Bakul Ahmed’s contact form', 'বাকুল আহমেদের যোগাযোগ ফর্ম') +
+      '</a>'
+    const reporting: Section = [
+      l('Reports and data requests', 'রিপোর্ট ও তথ্য সংক্রান্ত অনুরোধ'),
+      l(
+        'Use ' +
+          form +
+          ' to report abuse, ask a question or request access, correction or deletion. Mention Orbit Ludo, the approximate time, your display name and enough context to locate the issue. We may need to confirm ownership. Never send a password, a token or a private invite link.',
+        'অপব্যবহার জানাতে, প্রশ্ন করতে, তথ্য দেখতে, সংশোধন বা মুছে ফেলতে ' +
+          form +
+          ' ব্যবহার করুন। Orbit Ludo-এর নাম, খেলার আনুমানিক সময়, প্রদর্শিত নাম ও ঘটনার বিবরণ দিন। পরিচয় নিশ্চিত করতে হতে পারে। পাসওয়ার্ড, টোকেন বা ব্যক্তিগত আমন্ত্রণ লিংক পাঠাবেন না।',
+      ),
+    ]
+    const privacy: Section[] = [
+      [
+        l('On your device', 'আপনার ডিভাইসে'),
+        l(
+          'Your browser can save a nickname, avatar choice, language, sound and display settings and the latest local game. The web version caches game files for offline play. A browser guest cookie lasts up to 30 days and lets you reclaim an online seat. Clear site data to remove local saves and cookies. This may prevent reconnection.',
+          'ব্রাউজারে ডাকনাম, পছন্দের ছবি, ভাষা, শব্দ, ডিসপ্লে সেটিংস ও সর্বশেষ স্থানীয় খেলা রাখা যায়। ওয়েব সংস্করণ অফলাইনের জন্য গেমের ফাইল রাখে। অনলাইন আসনে ফেরার কুকি সর্বোচ্চ ৩০ দিন থাকে। সাইট ডেটা মুছে দিলে স্থানীয় খেলা ও কুকি মুছে যায় এবং অনলাইন আসনে ফেরা কঠিন হতে পারে।',
+        ),
+      ],
+      [
+        l('When you play online', 'অনলাইনে খেলার সময়'),
+        l(
+          'The game server stores your room, seat, moves, timing, results and guest profile to run the game and restore connections. Players in the room see names, avatars, moves, reactions and room chat. Administrators can inspect rooms and moderate play. Anyone you share a browser invite with may forward it.',
+          'খেলা পরিচালনা ও সংযোগ ফেরাতে সার্ভার রুম, আসন, চাল, সময়, ফলাফল ও অতিথির প্রোফাইল রাখে। রুমের সদস্যরা নাম, ছবি, চাল, প্রতিক্রিয়া ও চ্যাট দেখতে পান। অ্যাডমিন রুম দেখে খেলা নিয়ন্ত্রণ করতে পারেন। ব্রাউজারের আমন্ত্রণ অন্যকে পাঠানো যায়।',
+        ),
+      ],
+      [
+        l('Discord Activity', 'Discord Activity'),
+        l(
+          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. Your Discord name and avatar path stay in server memory. Your device may cache the picture for an hour. We do not save OAuth tokens in the game database.',
+          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। Discord-এর নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। ডেটাবেসে OAuth টোকেন রাখা হয় না।',
+        ),
+      ],
+      [
+        l('Activity sharing', 'খেলার অবস্থা শেয়ার'),
+        l(
+          'Discord receives the mode, session start time, room status and player count for Rich Presence. Visibility depends on your Discord settings. We do not publish room codes in presence or read your Discord messages. You can remove authorization in Discord under User Settings → Authorized Apps. See the <a href="https://discord.com/privacy">Discord Privacy Policy</a>.',
+          'Rich Presence-এর জন্য Discord খেলার ধরন, শুরুর সময়, অবস্থা ও খেলোয়াড়ের সংখ্যা পায়। কারা দেখবেন তা Discord সেটিংসের ওপর নির্ভর করে। রুম কোড সেখানে প্রকাশ হয় না এবং আমরা Discord-এর মেসেজ পড়ি না। Discord-এর User Settings → Authorized Apps থেকে অনুমতি সরাতে পারেন। <a href="https://discord.com/privacy">Discord-এর গোপনীয়তা নীতি</a> দেখুন।',
+        ),
+      ],
+      [
+        l('How long data stays', 'কতদিন তথ্য থাকে'),
+        l(
+          'Room chat is available for up to seven days. The server removes older messages during cleanup. A room normally expires 15 minutes after everyone disconnects. The activity log keeps up to 2,000 recent entries, which may include guest names and results. Aggregate statistics may remain. Restricted backups can contain older records until rotated. The managed deployment keeps the latest 14 backups by default.',
+          'রুমের চ্যাট সর্বোচ্চ সাত দিন দেখা যায়। নিয়মিত পরিষ্কারের সময় সার্ভার পুরোনো বার্তা মুছে দেয়। সবাই চলে যাওয়ার সাধারণত ১৫ মিনিট পর রুমের মেয়াদ শেষ হয়। সর্বশেষ ২,০০০টি ঘটনার লগে অতিথির নাম ও ফলাফল থাকতে পারে। মোট পরিসংখ্যান রাখা হতে পারে। সুরক্ষিত ব্যাকআপে পুরোনো রেকর্ড থাকতে পারে। পরিচালিত সার্ভারে ডিফল্টভাবে সর্বশেষ ১৪টি ব্যাকআপ থাকে।',
+        ),
+      ],
+      [
+        l('Hosting and safety', 'হোস্টিং ও নিরাপত্তা'),
+        l(
+          'The server and hosting providers process network addresses and request metadata to deliver the service, limit abuse and diagnose failures. We do not sell player data or use advertising trackers. We may share information when legally required. We use support correspondence to address your request. Avoid putting sensitive information in your name or chat.',
+          'সেবা দেওয়া, অপব্যবহার কমানো ও সমস্যা নির্ণয়ে সার্ভার ও হোস্টিং সেবাদাতা নেটওয়ার্ক ঠিকানা ও অনুরোধের তথ্য প্রক্রিয়া করে। খেলোয়াড়ের তথ্য বিক্রি বা বিজ্ঞাপনের জন্য ট্র্যাক করি না। আইনি প্রয়োজনে তথ্য দিতে হতে পারে। সহায়তার বার্তা আপনার অনুরোধ সমাধানে ব্যবহৃত হয়। নাম বা চ্যাটে সংবেদনশীল তথ্য দেবেন না।',
+        ),
+      ],
+      reporting,
+    ]
+    const terms: Section[] = [
+      [
+        l('Who can play', 'কারা খেলতে পারেন'),
+        l(
+          'Bakul Ahmed operates Orbit Ludo for personal, recreational play. By playing, you agree to these terms. Meet the minimum age and consent rules where you live. Get permission from a parent or guardian where required. Discord players must also meet Discord’s age requirements and follow its <a href="https://discord.com/terms">Terms</a> and <a href="https://discord.com/guidelines">Community Guidelines</a>.',
+          'বাকুল আহমেদ ব্যক্তিগত বিনোদনের জন্য Orbit Ludo পরিচালনা করেন। খেললে আপনি এই শর্ত মেনে নিচ্ছেন। আপনার এলাকার বয়স ও সম্মতির নিয়ম মানুন। প্রয়োজন হলে অভিভাবকের অনুমতি নিন। Discord-এ খেললে তাদের বয়সের নিয়ম, <a href="https://discord.com/terms">শর্ত</a> ও <a href="https://discord.com/guidelines">কমিউনিটি নির্দেশিকা</a> মানতে হবে।',
+        ),
+      ],
+      [
+        l('Play fairly', 'সবার সঙ্গে ভালো আচরণ করুন'),
+        l(
+          'Invite people you trust. Keep room links private. Do not harass, threaten, impersonate, spam, share unlawful content, expose personal information, exploit bugs or disrupt the service. Do not use Orbit Ludo to place bets or play for money or prizes.',
+          'বিশ্বস্ত মানুষকে আমন্ত্রণ দিন এবং লিংক গোপন রাখুন। হয়রানি, হুমকি, ভুয়া পরিচয়, স্প্যাম, বেআইনি বিষয়বস্তু, ব্যক্তিগত তথ্য প্রকাশ, ত্রুটির অপব্যবহার বা সেবায় বিঘ্ন ঘটানো নিষিদ্ধ। টাকা, বাজি বা পুরস্কারের জন্য খেলবেন না।',
+        ),
+      ],
+      [
+        l('Rules and results', 'নিয়ম ও ফলাফল'),
+        l(
+          'Review the lobby rules before starting. Quick opening can guarantee a six within three rolls. Bots can take over disconnected seats. Administrators may lock or close rooms, change colors or dice odds and award results. Open the Custom badge to inspect special match settings. Results have no cash value.',
+          'শুরুর আগে রুমের নিয়ম দেখুন। দ্রুত শুরুর নিয়মে প্রথম তিন দানে ছয় নিশ্চিত হতে পারে। সংযোগ বিচ্ছিন্ন হলে বট খেলতে পারে। অ্যাডমিন রুম বন্ধ বা লক করতে, রং বা পাশার সম্ভাবনা বদলাতে এবং ফল নির্ধারণ করতে পারেন। বিশেষ নিয়ম দেখতে কাস্টম চিহ্ন খুলুন। ফলাফলের আর্থিক মূল্য নেই।',
+        ),
+      ],
+      [
+        l('Chat and moderation', 'চ্যাট ও নিয়ন্ত্রণ'),
+        l(
+          'You are responsible for what you send. You allow us to store and show messages to operate room chat. We may mute players, clear chat, remove seats or restrict access to address abuse or protect the game. See our <a href="/privacy">Privacy Policy</a> for data handling and removal requests.',
+          'নিজের পাঠানো বার্তার জন্য আপনি দায়ী। রুমে চ্যাট চালাতে বার্তা সংরক্ষণ ও দেখানোর অনুমতি দিচ্ছেন। অপব্যবহারে চ্যাট বন্ধ বা মুছে দেওয়া, আসন বাতিল বা প্রবেশ সীমিত করা হতে পারে। তথ্য রাখা ও মুছতে <a href="/privacy?lang=bn">গোপনীয়তা নীতি</a> দেখুন।',
+        ),
+      ],
+      [
+        l('Availability and changes', 'সেবা ও পরিবর্তন'),
+        l(
+          'We may update the game or these terms. Changes appear here with a revised date. Network failures, maintenance or expiry may interrupt play or cause lost progress. We cannot guarantee uninterrupted service. These terms do not limit rights that apply by law.',
+          'গেম বা শর্ত পরিবর্তন হলে এখানে নতুন তারিখসহ জানানো হবে। নেটওয়ার্ক, রক্ষণাবেক্ষণ বা মেয়াদ শেষ হলে খেলা বন্ধ হতে পারে বা অগ্রগতি হারাতে পারেন। নিরবচ্ছিন্ন সেবার নিশ্চয়তা দেওয়া যায় না। আইনগত অধিকার এই শর্তে সীমিত হয় না।',
+        ),
+      ],
+      reporting,
+    ]
+    const guide: Section[] = [
+      [
+        l('Add Orbit Ludo', 'Orbit Ludo যোগ করুন'),
+        l(
+          'Choose your Discord account or a server you manage. Start the Activity from the Apps menu in a supported channel.',
+          'নিজের Discord অ্যাকাউন্ট বা পরিচালিত সার্ভার বেছে নিন। সমর্থিত চ্যানেলের Apps মেনু থেকে Activity চালু করুন।',
+        ),
+      ],
+      [
+        l('Meet at one board', 'এক বোর্ডে সবাই'),
+        l(
+          'Allow profile identification and activity status. Everyone joining the same Activity enters the same table automatically. Use Invite Friends or share a private browser link.',
+          'প্রোফাইল পরিচয় ও খেলার অবস্থা দেখানোর অনুমতি দিন। একই Activity থেকে সবাই একই টেবিলে আসবেন। Invite Friends চাপুন অথবা ব্যক্তিগত ব্রাউজার লিংক পাঠান।',
+        ),
+      ],
+      [
+        l('Choose your game', 'খেলার ধরন বাছুন'),
+        l(
+          'Play Classic with 2–4 people or pair up for 2v2. On your turn, tap the die and then a glowing piece.',
+          '২–৪ জন ক্লাসিক বা চারজন মিলে দুই দলে খেলুন। নিজের পালায় পাশা ও তারপর উজ্জ্বল গুটি চাপুন।',
+        ),
+      ],
+    ]
+    const path = req.path.replace(/\/$/, '').toLowerCase()
+    const how = path === '/discord'
+    const title = how
+      ? l('Play on Discord', 'Discord-এ খেলুন')
+      : path === '/privacy'
+        ? l('Privacy Policy', 'গোপনীয়তা নীতি')
+        : l('Terms of Service', 'ব্যবহারের শর্ত')
+    const sections = how ? guide : path === '/privacy' ? privacy : terms
+    const desc = how
+      ? l('A private 3D board for you and your friends.', 'আপনার ও বন্ধুদের জন্য ব্যক্তিগত থ্রিডি বোর্ড।')
+      : l('Applies to the web game and Discord Activity.', 'ওয়েব গেম ও Discord Activity-এর জন্য প্রযোজ্য।')
+    res
+      .set({
+        'Cache-Control': 'public, max-age=300',
+        'Content-Security-Policy':
+          "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      })
+      .type('html').send(`<!doctype html>
+<html lang="${bn ? 'bn' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>${title} · Orbit Ludo</title><meta name="description" content="${desc}">
+<link rel="canonical" href="${website + path + lang}"><link rel="alternate" hreflang="bn" href="${website + path}?lang=bn"><link rel="alternate" hreflang="en" href="${website + path}">
+<meta property="og:title" content="${title} · Orbit Ludo"><meta property="og:description" content="${desc}"><meta property="og:image" content="${website}/preview.jpg"><meta property="og:url" content="${website + path + lang}"><meta name="theme-color" content="#0c0c29">
+<link rel="icon" href="/orbit.svg"><link rel="stylesheet" href="/pages.css"></head>
+<body><header><a href="/"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a><a lang="${bn ? 'en' : 'bn'}" href="${path + (bn ? '' : '?lang=bn')}">${l('বাংলা', 'English')}</a></header>
+<main><h1>${title}</h1><p>${desc}</p>${how ? `<a class="cta" href="${installLink}">${l('Add to Discord', 'Discord-এ যোগ করুন')} ↗</a>` : `<small>${l('Effective 18 December 2026', 'কার্যকর ১৮ ডিসেম্বর ২০২৬')}</small>`}
+${sections.map(([heading, copy], i) => `<section><h2><span aria-hidden="true">0${i + 1}</span>${heading}</h2><p>${copy}</p></section>`).join('')}
+</main><nav><a href="/">${l('Play on web', 'ওয়েবে খেলুন')}</a><a href="/discord${lang}">Discord</a><a href="/privacy${lang}">${l('Privacy', 'গোপনীয়তা')}</a><a href="/terms${lang}">${l('Terms', 'শর্ত')}</a></nav></body></html>`)
+  })
+}

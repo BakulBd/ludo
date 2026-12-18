@@ -1,0 +1,74 @@
+// Run from a trusted host with Node 24. No Discord credentials or real accounts needed.
+import assert from 'node:assert/strict'
+import { randomBytes, createHash } from 'node:crypto'
+import { get } from 'node:https'
+const origin = 'https://ludo.cloudclone.io'
+const base = new URL(process.argv[2] || origin)
+assert.equal(base.protocol, 'https:')
+const application = '1583509243405795360'
+async function check(path, expected) {
+  const r = await fetch(new URL(path, base), { redirect: 'error', signal: AbortSignal.timeout(10000) })
+  assert.equal(r.status, 200, path + ' returned ' + r.status)
+  const html = await r.text()
+  assert(html.includes(expected), 'Missing page content on ' + path)
+  assert(!r.headers.has('set-cookie'), 'Public page set a cookie')
+  return r.headers
+}
+await check('/health', '"ok":true')
+const home = await check('/', 'Orbit Ludo')
+assert.equal(home.get('x-frame-options'), 'DENY')
+for (const [path, text] of [
+  ['terms', 'Terms of Service'],
+  ['privacy', 'Privacy Policy'],
+  ['discord', 'https://discord.com/oauth2/authorize?client_id=' + application],
+]) {
+  await check('/' + path, text)
+  if (path !== 'discord') await check('/' + path, 'href="https://www.bakul.tech/contact"')
+  await check('/' + path + '?lang=bn', 'lang="bn"')
+}
+await check('/pages.css', 'color-scheme')
+const frame = await check('/?instance_id=i-check&frame_id=test&platform=desktop', 'Orbit Ludo')
+assert(!frame.has('x-frame-options'))
+assert(frame.get('content-security-policy')?.includes('frame-ancestors https://discord.com'))
+const r = await fetch(new URL('/api/discord/exchange', base), {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Origin: 'https://' + application + '.discordsays.com' },
+  body: '{}',
+  signal: AbortSignal.timeout(10000),
+  redirect: 'error',
+})
+assert.equal(
+  r.status,
+  400,
+  r.status === 503 ? 'Configure the Discord environment variables' : 'Unexpected exchange status ' + r.status,
+)
+console.log('HTTPS, public links, frame policy and exchange configuration passed')
+const key = randomBytes(16).toString('base64')
+const expected = createHash('sha1')
+  .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+  .digest('base64')
+for (const source of [origin, 'https://' + application + '.discordsays.com']) {
+  await new Promise((resolve, reject) => {
+    const req = get(new URL('/socket.io/?EIO=4&transport=websocket', base), {
+      headers: {
+        Origin: source,
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': key,
+      },
+      signal: AbortSignal.timeout(10000),
+    })
+    req.on('upgrade', (res, socket) => {
+      socket.destroy()
+      if (res.statusCode === 101 && res.headers['sec-websocket-accept'] === expected) resolve()
+      else reject(Error('Invalid WebSocket handshake'))
+    })
+    req.on('error', reject)
+    req.on('response', (res) => {
+      res.resume()
+      reject(Error('Upgrade failed ' + res.statusCode))
+    })
+  })
+}
+console.log('Both WSS origins upgraded. Test a real account and invitation inside Discord before release.')

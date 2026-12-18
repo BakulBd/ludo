@@ -1,3 +1,4 @@
+import { activityOrigin } from '../shared/discord.ts'
 import { io } from 'socket.io-client'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -12,14 +13,16 @@ export async function boot(file = ':memory:', retention?: number, clock?: () => 
   if (!addr || typeof addr === 'string') throw Error()
   return { url: 'http://127.0.0.1:' + addr.port, close: server.close }
 }
-export async function client(url: string, prev?: string) {
-  const cookie =
-    prev ||
-    (await fetch(url + '/api/session', { method: 'POST', headers: { origin } })).headers
-      .get('set-cookie')!
-      .split(';')[0]
+export async function client(url: string, prev?: string, ticket?: string) {
+  const cookie = ticket
+    ? ''
+    : prev ||
+      (await fetch(url + '/api/session', { method: 'POST', headers: { origin } })).headers
+        .get('set-cookie')!
+        .split(';')[0]
   const s = io(url, {
-    extraHeaders: { Cookie: cookie, Origin: origin },
+    extraHeaders: ticket ? { Origin: activityOrigin } : { Cookie: cookie, Origin: origin },
+    auth: ticket ? { ticket } : undefined,
     transports: ['websocket'],
     reconnection: false,
   })
@@ -34,7 +37,7 @@ export async function client(url: string, prev?: string) {
   const cmd = async (cmd: Request['cmd'], args: Partial<Request> = {}): Promise<Reply> => {
     const out: Reply = await s.timeout(3000).emitWithAck('command', {
       cmd,
-      code: view?.code,
+      code: cmd === 'activity' ? undefined : view?.code,
       id: view?.game?.id,
       v: view?.v,
       action: randomUUID(),

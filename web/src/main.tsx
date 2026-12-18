@@ -1,4 +1,6 @@
 import { Playback } from './playback.ts'
+import { activityOrigin, website } from '../../shared/discord.ts'
+import type { Activity } from './discord.ts'
 import { chance } from '../../shared/odds.ts'
 import { lazy as ReactLazy, useEffect, useState, useRef, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -98,6 +100,8 @@ function storedSettings() {
   }
 }
 const baseTitle = document.title
+const embedded = location.origin === activityOrigin
+let activity: Activity | undefined
 const random = (a: string[]) => a[Math.floor(Math.random() * a.length)]
 const guest =
   readSetting('nick') ||
@@ -106,10 +110,24 @@ const guest =
     random(['Fox', 'Panda', 'Tiger', 'Cat', 'Bear'])
 // Keep the generated name, so this device shows up under the same name every visit.
 remember('nick', guest)
-const initial = location.pathname.startsWith('/r/')
-  ? normalize(location.pathname.slice(3).replace(/%20/gi, ' '))
-  : ''
+const initial =
+  !embedded && location.pathname.startsWith('/r/')
+    ? normalize(location.pathname.slice(3).replace(/%20/gi, ' '))
+    : ''
 const errors: Record<string, [string, string]> = {
+  discordTimeout: [
+    'Discord is taking a while. Reopen this Activity or retry.',
+    'Discord সাড়া দিচ্ছে না। আবার চেষ্টা করুন।',
+  ],
+  discordConsent: [
+    'Discord authorization was cancelled or unavailable.',
+    'Discord অনুমোদন বাতিল হয়েছে অথবা পাওয়া যায়নি।',
+  ],
+  discordAccess: [
+    'Could not verify this Discord session. Reopen the Activity.',
+    'Discord সংযোগ যাচাই হয়নি। Activity আবার খুলুন।',
+  ],
+  discordSetup: ['Discord access is not configured on this server.', 'এই সার্ভারে Discord সেটআপ সম্পূর্ণ হয়নি।'],
   muted: ['Chat and reactions are muted for this seat', 'এই আসনের চ্যাট ও ইমোজি বন্ধ আছে'],
   locked: ['The lobby is locked', 'লবিতে নতুন করে যোগ দেওয়া বন্ধ'],
   maintenance: ['New rooms are temporarily paused', 'আপাতত নতুন রুম খোলা বন্ধ'],
@@ -227,10 +245,23 @@ function App() {
   const [saved, setSaved] = useState(loadLocal)
   const [offlineReady, cacheReady] = useState(false)
   const [r, setRoom] = useState<View | undefined>(() =>
-      location.hash === '#play' && !initial ? saved : undefined,
+      !embedded && location.hash === '#play' && !initial ? saved : undefined,
     ),
     [online, setOnline] = useState(false),
     [busy, setBusy] = useState(false)
+  const [hot, setHot] = useState(false)
+  useEffect(() => {
+    if (!embedded) return
+    const thermal = (e: Event) => setHot((e as CustomEvent<number>).detail >= 2)
+    addEventListener('orbit-thermal', thermal)
+    return () => removeEventListener('orbit-thermal', thermal)
+  }, [])
+  const [activityStatus, setActivityStatus] = useState(embedded ? 'loading' : '')
+  const activityPaused = useRef(false)
+  const activityJoin = useRef<(code?: string) => void>(() => {})
+  useEffect(() => {
+    if (embedded) activity?.publish(online ? r : undefined)
+  }, [online, r])
   useEffect(() => {
     if (online) {
       setShowOffline(false)
@@ -367,6 +398,7 @@ function App() {
   }
   // Keep one return point even when the player opened an invitation link.
   function roomAddress(path: string) {
+    if (embedded) return
     if (history.state?.orbitRoom) {
       if (location.pathname + location.hash !== path) history.replaceState({ orbitRoom: true }, '', path)
       return
@@ -375,7 +407,7 @@ function App() {
     history.pushState({ orbitRoom: true }, '', path)
   }
   useEffect(() => {
-    if (!r) return
+    if (!r || embedded) return
     const path = local ? '/#play' : '/r/' + r.code
     roomAddress(path)
     const back = () => {
@@ -429,6 +461,11 @@ function App() {
     setSwap(undefined)
     setInfo(undefined)
     setTray(false)
+    if (embedded) {
+      activityPaused.current = true
+      setActivityStatus('away')
+      return
+    }
     const returnToHome = history.state?.orbitRoom
     history.replaceState(null, '', '/')
     if (returnToHome) history.back()
@@ -470,6 +507,7 @@ function App() {
     offset.current = motionClock
     serverOffset.current = serverClock
     current.current = state
+    if (embedded) setActivityStatus('')
     setRoom(state)
     setTick(Date.now())
     if (old?.game?.last?.at !== state.game?.last?.at || old?.game?.id !== state.game?.id) select(undefined)
@@ -543,7 +581,40 @@ function App() {
       renewing = false,
       pending = '',
       retry = 0,
-      retrySync = 0
+      retrySync = 0,
+      renewActivity = false,
+      renewed = false,
+      nextRoom: string | undefined,
+      joiningActivity = false
+    async function enterActivity(code?: string) {
+      if (joiningActivity || !socket.connected) return
+      joiningActivity = true
+      activityPaused.current = false
+      if (!current.current) setActivityStatus('loading')
+      const response = await send({ cmd: 'activity', code })
+      joiningActivity = false
+      if (!socket.connected || activityPaused.current) return
+      if (response.state && !response.error) {
+        receive(response, true)
+        setManual('')
+        setCode('')
+      } else {
+        if (current.current) home()
+        activityPaused.current = true
+        setActivityStatus(response.error || 'server')
+      }
+      setOnline(true)
+    }
+    activityJoin.current = (code) => {
+      renewed = false
+      blocked = false
+      if (!socket.connected) {
+        nextRoom = code
+        activityPaused.current = false
+        setActivityStatus('loading')
+        void init()
+      } else void enterActivity(code)
+    }
     function recover() {
       if (current.current?.code === localCode) return
       if (renewing) {
@@ -557,12 +628,22 @@ function App() {
       void init()
     }
     async function init() {
+      if (embedded && !navigator.onLine && !current.current) setActivityStatus('server')
       if (blocked || booting || !navigator.onLine || current.current?.code === localCode) return
       if (socket.connected && current.current) return
       booting = true
       clearTimeout(retry)
       const bootstrap = !socket.connected
       try {
+        if (embedded) {
+          if (!bootstrap) return
+          activity ??= new (await import('./discord.ts')).Activity()
+          const ticket = await activity.access(renewActivity)
+          renewActivity = false
+          socket.auth = { ticket }
+          socket.connect()
+          return
+        }
         const matches = await fetchMatches(bootstrap)
         setResume(matches)
         if (
@@ -575,6 +656,12 @@ function App() {
         if (!socket.connected) socket.connect()
         else if (pending && !current.current) void sync()
       } catch (error) {
+        if (embedded) {
+          blocked = true
+          const reason = error instanceof Error ? error.message : ''
+          setActivityStatus(Object.hasOwn(errors, reason) ? reason : 'discordAccess')
+          return
+        }
         if (error instanceof Error && error.message === 'session') {
           socket.disconnect()
           setResume([])
@@ -584,10 +671,17 @@ function App() {
         booting = false
       }
     }
-    const sync = async () => {
+    const sync = async (connected = false) => {
       if (!socket.connected) return
       clearTimeout(retrySync)
       const c = current.current?.code
+      if (embedded && (connected || !c)) {
+        const code = nextRoom || c
+        nextRoom = undefined
+        if (!activityPaused.current) await enterActivity(code)
+        else setOnline(true)
+        return
+      }
       if (!c && pending && location.pathname.startsWith('/r/')) {
         const code = pending
         pending = ''
@@ -614,15 +708,41 @@ function App() {
       .on('connect', () => {
         renewing = false
         setCookieIssue(false)
-        void sync()
+        renewed = false
+        void sync(true)
+      })
+      .on('discord-expired', () => {
+        if (embedded) renewActivity = true
       })
       .on('connect_error', (e) => {
+        if (embedded && e.message === 'discord') {
+          if (renewed) {
+            blocked = true
+            setActivityStatus('discordAccess')
+            return
+          }
+          renewed = true
+          renewActivity = true
+          void init()
+          return
+        }
+        if (embedded && !current.current && !activityPaused.current) setActivityStatus('server')
         if (e.message === 'session') recover()
       })
       .on('disconnect', (reason) => {
         playback.reset()
         setOnline(false)
-        if (reason === 'io server disconnect') recover()
+        if (reason === 'io server disconnect') {
+          if (embedded) {
+            if (renewActivity && !activityPaused.current) void init()
+            else if (!activityPaused.current) {
+              blocked = true
+              renewActivity = true
+              if (current.current) home()
+              setActivityStatus('discordAccess')
+            }
+          } else recover()
+        }
       })
       .on('state', (res) => {
         if (current.current?.code === res.state.code) receive(res)
@@ -661,7 +781,7 @@ function App() {
     const wake = () => {
       if (document.hidden) playback.reset()
       else {
-        restore()
+        if (!embedded) restore()
         setTick(Date.now())
         setAwake(Date.now())
         unlock()
@@ -674,7 +794,7 @@ function App() {
     window.addEventListener('pointerdown', unlock)
     window.addEventListener('touchend', unlock)
     window.addEventListener('keydown', unlock)
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    if (!embedded && import.meta.env.PROD && 'serviceWorker' in navigator) {
       void navigator.serviceWorker
         .register('/sw.js')
         .then(() => navigator.serviceWorker.ready)
@@ -688,6 +808,10 @@ function App() {
       void init()
     })
     window.addEventListener('online', init)
+    if (embedded)
+      window.addEventListener('orbit-activity-join', () => {
+        if (!current.current) activityJoin.current()
+      })
     window.addEventListener('orbit-home', init)
     void init()
   }, [])
@@ -830,7 +954,7 @@ function App() {
       setManual(text)
     }
   }
-  const invite = location.origin + '/r/' + r?.code
+  const invite = (activity?.website || location.origin) + '/r/' + r?.code
   const share = async () => {
     if (navigator.share) {
       try {
@@ -1052,7 +1176,7 @@ function App() {
               title={[name(i), color(i), teamName, status].filter(Boolean).join(' · ')}
             >
               <span className="portrait">
-                <Avatar i={player.avatar} />
+                <Avatar i={player.avatar} photo={player.photo} />
                 {status && !result && (
                   <span className="seatStatus" role="img" aria-label={status}>
                     {player.bot !== undefined || (active && !r.paused) ? <Bot /> : <WifiOff />}
@@ -1215,6 +1339,96 @@ function App() {
                       : mode(team)}
     </div>
   )
+  const policies = (
+    <nav className="policies" aria-label={l('Game information', 'গেমের তথ্য')}>
+      {(embedded ? ['privacy', 'terms'] : ['discord', 'privacy', 'terms']).map((page) => {
+        const href = (embedded ? website : '') + '/' + page + (opt.bn ? '?lang=bn' : '')
+        return (
+          <a
+            key={page}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={async (event) => {
+              if (!embedded) return
+              event.preventDefault()
+              if (!(await activity?.open(href))) setManual(href)
+            }}
+          >
+            {page === 'discord'
+              ? 'Discord'
+              : page === 'privacy'
+                ? l('Privacy', 'গোপনীয়তা')
+                : l('Terms', 'শর্ত')}
+          </a>
+        )
+      })}
+    </nav>
+  )
+  if (embedded && (!r || activityStatus)) {
+    const loading = activityStatus === 'loading'
+    const away = activityStatus === 'away'
+    return (
+      <>
+        <Sky />
+        <main className="app activityLaunch">
+          <section className="panel">
+            <img src="/orbit.svg" width="76" height="76" alt="" />
+            <h1>
+              Orbit <em>Ludo</em>
+            </h1>
+            <strong>Discord Activity</strong>
+            <p role="status">
+              {loading
+                ? l('Connecting to your table…', 'রুমে সংযোগ হচ্ছে…')
+                : away
+                  ? l('You left the table.', 'আপনি রুম ছেড়েছেন।')
+                  : l(...(errors[activityStatus] || errors.server))}
+            </p>
+            {!loading && (
+              <button className="gold" onClick={() => activityJoin.current()}>
+                <RefreshCw size={18} />
+                {away ? l('Return to Activity', 'Activity-তে ফিরুন') : l('Try again', 'আবার চেষ্টা করুন')}
+              </button>
+            )}
+            {!loading && online && !r && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (valid) activityJoin.current(cn)
+                }}
+              >
+                <label htmlFor="externalRoom">
+                  {l('Join a friend’s browser room', 'বন্ধুর ব্রাউজার রুমে যোগ দিন')}
+                </label>
+                <div>
+                  <input
+                    id="externalRoom"
+                    autoComplete="off"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder={l('Code or invite link', 'কোড বা লিংক')}
+                    autoCapitalize="characters"
+                  />
+                  <button disabled={!valid}>{l('Join', 'যোগ দিন')}</button>
+                </div>
+              </form>
+            )}
+            {lang}
+            {policies}
+            {manual && (
+              <input
+                aria-label={l('Copy link', 'লিংক কপি')}
+                value={manual}
+                readOnly
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            )}
+          </section>
+        </main>
+      </>
+    )
+  }
   return (
     <>
       <Sky />
@@ -1416,17 +1630,34 @@ function App() {
           <main className="lobby panel">
             <div className="lobbySeats">
               <h2>{l('Room lobby', 'খেলার রুম')}</h2>
-              <button
-                className="editProfile"
-                onClick={() => {
-                  setNick(name(me))
-                  setAvatar(r.players[me]!.avatar)
-                  setModal('profile')
-                }}
-              >
-                <Pencil size={14} />
-                {l('Edit name & avatar', 'নাম ও অ্যাভাটার বদলান')}
-              </button>
+              {embedded ? (
+                <button
+                  className="discordInvite"
+                  disabled={!!r.locked || r.players.every(Boolean) || !online}
+                  onClick={async () => {
+                    if (!r.activityRoom || !(await activity?.invite())) setManual(invite)
+                  }}
+                >
+                  <UsersRound size={18} />
+                  {r.locked
+                    ? l('Lobby locked', 'রুম লক করা')
+                    : r.players.every(Boolean)
+                      ? l('Room full', 'রুম পূর্ণ')
+                      : l('Invite Friends', 'বন্ধুদের ডাকুন')}
+                </button>
+              ) : (
+                <button
+                  className="editProfile"
+                  onClick={() => {
+                    setNick(name(me))
+                    setAvatar(r.players[me]!.avatar)
+                    setModal('profile')
+                  }}
+                >
+                  <Pencil size={14} />
+                  {l('Edit name & avatar', 'নাম ও অ্যাভাটার বদলান')}
+                </button>
+              )}
               {r.locked && <small>{l('Lobby locked by admin', 'অ্যাডমিন নতুন সদস্য নেওয়া বন্ধ করেছেন')}</small>}
               <div className="invite">
                 <button title={l('Copy code', 'কোড কপি')} onClick={() => copy(r.code)}>
@@ -1470,7 +1701,7 @@ function App() {
                             : act('swap', { a: swap, b: i })
                       }
                     >
-                      {p ? <Avatar i={r.players[i]?.avatar} /> : <Plus />}
+                      {p ? <Avatar i={p.avatar} photo={p.photo} /> : <Plus />}
                       <span>
                         <b>
                           {p?.host && <Crown size={15} />}
@@ -1607,6 +1838,7 @@ function App() {
                 pick={(t) => tapLatest.current(t)}
                 confirm={confirm}
                 {...opt}
+                low={opt.low || hot}
               />
             </div>
             <div className="rail">
@@ -1772,6 +2004,7 @@ function App() {
               <CodeXml size={16} />
               {l('Source code', 'সোর্স কোড')}
             </a>
+            {policies}
           </footer>
         )}
       </div>
@@ -2018,10 +2251,15 @@ function App() {
               <h2>{l('Back to home?', 'হোমে ফিরবেন?')}</h2>
               <p>
                 {g && !done
-                  ? l(
-                      'A bot will play until you resume in this browser.',
-                      'এই ব্রাউজারে ফিরে না আসা পর্যন্ত বট আপনার চাল দেবে।',
-                    )
+                  ? embedded
+                    ? l(
+                        'A bot will play until you rejoin this room.',
+                        'রুমে ফিরে আসা পর্যন্ত বট আপনার চাল দেবে।',
+                      )
+                    : l(
+                        'A bot will play until you resume in this browser.',
+                        'এই ব্রাউজারে ফিরে না আসা পর্যন্ত বট আপনার চাল দেবে।',
+                      )
                   : l('You will give up your seat.', 'আপনার আসন ছেড়ে দেবেন।')}
               </p>
               <button
@@ -2148,6 +2386,7 @@ function App() {
                 ))}
               </div>
               {r && <p>{ruleText(r.rules)}</p>}
+              {policies}
               <button className="back" onClick={() => setModal('help')}>
                 <BookOpen />
                 {how}
@@ -2167,7 +2406,7 @@ function App() {
 }
 const Admin = ReactLazy(() => import('./admin.tsx'))
 createRoot(document.getElementById('root')!).render(
-  location.pathname === '/admin' ? (
+  !embedded && location.pathname === '/admin' ? (
     <Suspense>
       <Admin />
     </Suspense>

@@ -37,7 +37,7 @@ try {
   )
   const [a, b] = pages
   await a.goto(url)
-  assert.equal(await a.locator('footer a').getAttribute('href'), 'https://github.com/BakulBd/ludo')
+  assert.equal(await a.locator('footer a').first().getAttribute('href'), 'https://github.com/BakulBd/ludo')
   await a.getByText('Create Room').click()
   await a.waitForURL('**/r/*')
   await a.getByText('Edit name & avatar').click()

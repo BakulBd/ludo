@@ -23,14 +23,37 @@ assert((await (await fetch(base + '/robots.txt')).text()).includes('Sitemap: ' +
 const sitemap = await (await fetch(base + '/sitemap.xml')).text()
 assert.deepEqual(
   [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]),
-  [root],
+  [root, root + 'discord', root + 'terms', root + 'privacy'],
 )
+for (const path of ['/terms', '/privacy', '/discord', '/pages.css']) {
+  const page = await fetch(base + path)
+  assert(page.ok && !page.headers.has('set-cookie'))
+  if (path !== '/pages.css') {
+    const html = await page.text()
+    assert(html.includes('href="' + root.slice(0, -1) + path + '"'))
+    if (path !== '/discord')
+      assert(html.includes('https://www.bakul.tech/contact') && !html.includes('mailto:'))
+  }
+}
+assert.equal(home.headers.get('x-frame-options'), 'DENY')
+const launch = await fetch(base + '/?frame_id=smoke&instance_id=i-test&platform=desktop')
+assert.equal(launch.status, 200)
+assert.equal(launch.headers.get('x-frame-options'), null)
+assert.match(launch.headers.get('content-security-policy'), /frame-ancestors https:\/\/discord\.com/)
+assert.equal(launch.headers.get('cache-control'), 'no-store')
+const exchange = await fetch(base + '/api/discord/exchange', {
+  method: 'POST',
+  headers: { origin, 'Content-Type': 'application/json' },
+  body: '{}',
+})
+assert([400, 503].includes(exchange.status))
 for (const route of ['/admin', '/r/ABCDEF', '/api/resume', '/health']) {
   assert.equal((await fetch(base + route)).headers.get('x-robots-tag'), 'noindex, nofollow', route)
 }
 console.log('Public metadata, social card, sitemap and private routes verified')
 const worker = await (await fetch(base + '/sw.js')).text()
 const shell = JSON.parse(worker.match(/^const shell=(\[.*?\]),version=/)[1])
+assert(!shell.some((path) => path.startsWith('/assets/discord-')))
 assert(shell.includes('/') && shell.some((path) => path.startsWith('/assets/scene-')))
 for (const path of shell) {
   assert(path === '/' || path === '/orbit.svg' || path.startsWith('/assets/'))

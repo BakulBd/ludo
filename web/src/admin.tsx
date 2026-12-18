@@ -648,7 +648,7 @@ export default function Admin() {
                       return (
                         p && (
                           <div className={'score c' + i} key={i}>
-                            <Avatar i={p.avatar} />
+                            <Avatar i={p.avatar} photo={p.photo} />
                             <span>
                               {p.host ? '♛ ' : ''}
                               {p.name}

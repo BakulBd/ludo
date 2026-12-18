@@ -1,6 +1,17 @@
-import { useId } from 'react'
-export function Avatar({ i = 0 }: { i?: number }) {
+import { useId, useState } from 'react'
+export function Avatar({ i = 0, photo }: { i?: number; photo?: string }) {
   const id = useId()
+  const [broken, fail] = useState<string>()
+  if (photo && photo !== broken && /^[a-f0-9]{64}$/.test(photo))
+    return (
+      <img
+        alt=""
+        className="avatar"
+        referrerPolicy="no-referrer"
+        src={'/portraits/' + photo}
+        onError={() => fail(photo)}
+      />
+    )
   const [fur, ear] = [
     ['#ff9140', '#723749'],
     ['#ffd269', '#ac5736'],

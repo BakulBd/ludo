@@ -15,10 +15,10 @@ trap 'rm -rf "$temp"' EXIT
 tar -cf - .dockerignore .env.example .gitignore .prettierrc Dockerfile compose.yaml \
   package.json package-lock.json tsconfig.json eslint.config.js README.md PROGRESS.md \
   server/*.ts shared/*.ts tests/*.ts tests/*.mjs \
-  web/index.html web/worker.js web/vite.config.ts web/public/*.{svg,jpg,txt,xml} web/src/*.{ts,tsx,css,rs,wasm} web/src/audio/*.mp3 \
+  web/index.html web/worker.js web/vite.config.ts web/public/*.{svg,jpg,txt,xml,css} web/src/*.{ts,tsx,css,rs,wasm} web/src/audio/*.mp3 \
   deploy/*.{mjs,sh} deploy/Caddyfile deploy/nginx.conf \
-  deploy/vps/{compose.yaml,env.example,install.sh} deploy/vps/bin/{backup,deploy,lib.sh,password,restore,status,uninstall} \
-  docs/*.md docs/screenshots/*.png docs/capture-preview.mp4 | tar -xf - -C "$temp"
+  deploy/vps/{compose.yaml,env.example,install.sh} deploy/vps/bin/{backup,deploy,lib.sh,password,proxy,restore,status,uninstall} \
+  docs/*.md docs/discord/*.{png,mp4} docs/screenshots/*.png docs/capture-preview.mp4 | tar -xf - -C "$temp"
 # This archive is for manual installation. Keep CI setup in its own guide.
 sed -i '2,/^ডোমেইন /{ /^ডোমেইন /!d; }' "$temp/docs/VPS-BN.md"
 if [[ "$tag" != local ]]; then

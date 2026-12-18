@@ -40,6 +40,7 @@ jobs:
         run: |
           node tests/flow.ts
           node tests/recovery-browser.ts
+          npm run test:discord
           node tests/local-browser.ts
   image:
     needs: test

@@ -1,4 +1,7 @@
+import { publicPages } from './pages.ts'
 import { choose } from './bot.ts'
+import { activityOrigin } from '../shared/discord.ts'
+import { discordRoutes, type DiscordConfig } from './discord.ts'
 import express from 'express'
 import { createServer } from 'node:http'
 import type { Socket } from 'node:net'
@@ -32,6 +35,7 @@ const schema = z.strictObject({
     .optional(),
   before: z.int().positive().optional(),
   cmd: z.enum([
+    'activity',
     'profile',
     'chat',
     'history',
@@ -83,8 +87,9 @@ const schema = z.strictObject({
   emoji: z.int().min(0).max(11).optional(),
   auto: z.boolean().optional(),
 })
-type Guest = Player & { uid: string; until: number; since: number; pauseUsed?: boolean }
+type Guest = Player & { uid: string; until: number; since: number; pauseUsed?: boolean; portrait?: string }
 export type RecordRoom = Omit<Room, 'players'> & {
+  instance?: string
   players: (Guest | null)[]
   channel: string
   autoAt?: number
@@ -99,7 +104,17 @@ const fail = (s: string): never => {
 }
 const active = (r: RecordRoom) => seats.filter((i) => r.players[i]?.online)
 const locate = (r: RecordRoom, uid: string) => r.players.findIndex((p) => p?.uid === uid && !p.left)
-function view(r: RecordRoom, uid: string): View {
+// Discord display names and CDN paths stay in memory. A re-authenticated
+// player restores their profile after a restart, even in a live match.
+const archivedName = (p: Guest) => (p.portrait ? 'Discord player' : p.name)
+function snapshot(r: RecordRoom) {
+  if (!r.players.some((p) => p?.portrait)) return JSON.stringify(r)
+  return JSON.stringify({
+    ...r,
+    players: r.players.map((p) => (p?.portrait ? { ...p, name: archivedName(p), portrait: undefined } : p)),
+  })
+}
+function view(r: RecordRoom, uid: string, photo: (path: string) => string, instance?: string): View {
   const { code, v, mode, rules, paused, game } = r
   return {
     code,
@@ -109,11 +124,13 @@ function view(r: RecordRoom, uid: string): View {
     paused,
     game,
     me: locate(r, uid),
+    activityRoom: instance ? r.instance === instance : undefined,
     locked: !!r.locked,
     players: r.players.map(
       (p) =>
         p && {
           avatar: p.avatar ?? 0,
+          photo: p.portrait ? photo(p.portrait) : undefined,
           muted: !!p.muted,
           name: p.name,
           online: p.online,
@@ -274,6 +291,7 @@ export function service(
   retention = 900000,
   proxy = false,
   clock: () => number = Date.now,
+  discordConfig?: DiscordConfig,
 ) {
   mkdirSync(dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
@@ -300,7 +318,7 @@ export function service(
     'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender) VALUES(?,?,?,?,?,?,?)',
   )
   const history = db.prepare(
-    'SELECT id,stamp,name,avatar,body,sender=? AS mine FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
+    'SELECT id,stamp,name,avatar,body,sender,sender=? AS mine FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
   )
   db.exec('CREATE TABLE IF NOT EXISTS configuration(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
   const readPolicy = db.prepare("SELECT value FROM configuration WHERE key='policy'").get()
@@ -315,6 +333,7 @@ export function service(
     socket.once('close', () => connections.delete(socket))
   })
   if (proxy) app.set('trust proxy', 1)
+  const instances = new Map<string, string>()
   const rooms = new Map<string, RecordRoom>(),
     timers = new Map<string, NodeJS.Timeout>()
   const limits = new Map<string, { n: number; end: number }>()
@@ -327,18 +346,27 @@ export function service(
     return ++l.n <= n
   }
   const sweep = setInterval(() => {
+    discord.sweep()
     cleanChat.run(clock() - retentionChat)
     for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
     db.prepare('DELETE FROM guests WHERE expires<=?').run(clock())
   }, 60000)
   const guest = (cookie = '') => hash(parseCookie(cookie).orbit || '')
   app.disable('x-powered-by')
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
+    const frame = req.path === '/' && req.query.frame_id && req.query.instance_id && req.query.platform
     res.set({
       'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'same-origin',
-      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': frame ? 'no-referrer' : 'same-origin',
     })
+    if (frame)
+      res.set({
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Content-Security-Policy':
+          'frame-ancestors https://discord.com https://*.discord.com https://discordapp.com https://*.discordapp.com https://staging.discord.co',
+      })
+    else res.set('X-Frame-Options', 'DENY')
     next()
   })
   app.use(['/api', '/admin', '/r', '/health'], (_req, res, next) => {
@@ -346,6 +374,8 @@ export function service(
     next()
   })
   app.get('/health', (_req, res) => res.json({ ok: !!db.prepare('SELECT 1').get() }))
+  publicPages(app)
+  const discord = discordRoutes(app, origin, clock, allow, discordConfig)
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store')
     if (
@@ -433,13 +463,25 @@ export function service(
     transports: ['websocket'],
     allowRequest: (req, cb) => {
       const ip = proxy ? String(req.headers['x-forwarded-for']).split(',').at(-1) : req.socket.remoteAddress
-      cb(null, req.headers.origin === origin && allow('ws' + ip, 180))
+      const source = req.headers.origin
+      cb(
+        null,
+        (source === origin || (discord.enabled && (!source || source === activityOrigin))) &&
+          allow('ws' + ip, 180),
+      )
     },
   })
   io.use((s, next) => {
-    const uid = guest(s.handshake.headers.cookie)
-    if (!getGuest.get(uid, clock())) return next(Error('session'))
-    s.data.uid = uid
+    if (s.handshake.auth?.ticket !== undefined || s.handshake.headers.origin !== origin) {
+      const identity = discord.lookup(s.handshake.auth?.ticket)
+      if (!identity) return next(Error('discord'))
+      s.data.activity = identity
+      s.data.uid = identity.uid
+    } else {
+      const uid = guest(s.handshake.headers.cookie)
+      if (!getGuest.get(uid, clock())) return next(Error('session'))
+      s.data.uid = uid
+    }
     s.data.ip = proxy ? String(s.handshake.headers['x-forwarded-for']).split(',').at(-1) : s.handshake.address
     next()
   })
@@ -454,11 +496,12 @@ export function service(
       db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
     }
     if (!old) event('created', r.mode)
-    for (const p of r.players) if (p && !old?.players.some((o) => o?.uid === p.uid)) event('joins', p.name)
+    for (const p of r.players)
+      if (p && !old?.players.some((o) => o?.uid === p.uid)) event('joins', archivedName(p))
     const g = r.game
     if (!g) return
     if (old?.game?.id !== g.id) {
-      event('matches', r.mode + ' · ' + g.order.map((i) => r.players[i]!.name).join(', '))
+      event('matches', r.mode + ' · ' + g.order.map((i) => archivedName(r.players[i]!)).join(', '))
       if (r.mode === 'teams') add.run('teams', 1)
     }
     if (g.last?.kind === 'move' && old?.game?.last?.at !== g.last.at) {
@@ -468,9 +511,9 @@ export function service(
     if (g.controls && old?.game?.controls?.revision !== g.controls.revision) {
       const ctl = g.controls
       const audit = ctl.awarded
-        ? 'Awarded · ' + colors[g.winner!] + ' · ' + r.players[g.winner!]!.name
+        ? 'Awarded · ' + colors[g.winner!] + ' · ' + archivedName(r.players[g.winner!]!)
         : ctl.swaps !== (old?.game?.controls?.swaps ?? 0)
-          ? 'Colors · ' + g.order.map((c) => colors[c] + ' ' + r.players[c]!.name).join(', ')
+          ? 'Colors · ' + g.order.map((c) => colors[c] + ' ' + archivedName(r.players[c]!)).join(', ')
           : 'Dice 1–6 · ' +
             g.order.map((c) => colors[c] + ' ' + (ctl.weights[c]?.join('/') || 'standard')).join(', ')
       adminEvent(r.code, audit)
@@ -482,7 +525,7 @@ export function service(
         'finished',
         g.order
           .filter((i) => i === g.winner || (g.mode === 'teams' && i % 2 === g.winner! % 2))
-          .map((i) => r.players[i]!.name)
+          .map((i) => archivedName(r.players[i]!))
           .join(' + ') + (g.controls?.awarded ? ' · Admin' : g.controls ? ' · Custom' : ''),
       )
   }
@@ -570,7 +613,7 @@ export function service(
         .prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
         .get(clock() - retentionChat)!.n,
       guests: db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n,
-      rooms: all.map((r) => view(r, '')),
+      rooms: all.map((r) => view(r, '', discord.photo)),
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
       history: db.prepare('SELECT * FROM activity ORDER BY rowid DESC LIMIT 200').all(),
     })
@@ -708,6 +751,7 @@ export function service(
           r.players[a] = null
           if (cmd === 'revoke') {
             db.prepare('DELETE FROM guests WHERE uid=?').run(p.uid)
+            discord.revoke(p.uid)
             for (const sock of io.sockets.sockets.values()) if (sock.data.uid === p.uid) sock.disconnect(true)
           }
         }
@@ -730,6 +774,8 @@ export function service(
     db.prepare('DELETE FROM rooms WHERE code=?').run(code)
     clearTimeout(timers.get(code))
     timers.delete(code)
+    const instance = rooms.get(code)?.instance
+    if (instance) instances.delete(instance)
     rooms.delete(code)
   }
   function schedule(r: RecordRoom) {
@@ -754,13 +800,14 @@ export function service(
     db.exec('BEGIN IMMEDIATE')
     try {
       if (!restart) record(r, rooms.get(r.code))
-      upsert.run(r.code, JSON.stringify(r))
+      upsert.run(r.code, snapshot(r))
       if (uid && action) receipt.run(uid, action, r.code)
       db.exec('COMMIT')
     } catch (e) {
       db.exec('ROLLBACK')
       throw e
     }
+    if (r.instance) instances.set(r.instance, r.code)
     rooms.set(r.code, r)
     schedule(r)
     for (const id of io.sockets.adapter.rooms.get(r.code) || []) {
@@ -769,7 +816,11 @@ export function service(
       if (locate(r, s.data.uid) < 0) {
         s.leave(r.code)
         s.emit('gone', r.code)
-      } else s.emit('state', { state: view(r, s.data.uid), time: clock() })
+      } else
+        s.emit('state', {
+          state: view(r, s.data.uid, discord.photo, s.data.activity?.instance),
+          time: clock(),
+        })
     }
     if (!r.players.some((p) => p && !p.left) && (!r.game || r.game.phase === 'finished')) remove(r.code)
   }
@@ -834,15 +885,31 @@ export function service(
   io.on('connection', (s) => {
     s.emit('policy', policy)
     const { uid, ip } = s.data
+    const identity: ReturnType<typeof discord.lookup> = s.data.activity
+    if (identity) {
+      const expiry = setTimeout(
+        () => {
+          s.emit('discord-expired')
+          s.disconnect(true)
+        },
+        Math.max(1, identity.expires - clock()),
+      )
+      s.once('disconnect', () => clearTimeout(expiry))
+    }
     s.on('command', (data: unknown, ack: (r: Reply) => void) => {
       if (typeof ack !== 'function') return
       let code = ''
       const reply = (error?: string) => {
         const r = rooms.get(code)
-        ack({ time: clock(), error, state: r && locate(r, uid) >= 0 ? view(r, uid) : undefined })
+        ack({
+          time: clock(),
+          error,
+          state: r && locate(r, uid) >= 0 ? view(r, uid, discord.photo, identity?.instance) : undefined,
+        })
       }
       if (!allow('cmd' + uid, 30, 5000) || !allow('ip' + ip, 1200)) return reply('slow')
-      if (!getGuest.get(uid, clock())) {
+      if (identity ? identity.expires <= clock() : !getGuest.get(uid, clock())) {
+        if (identity) s.emit('discord-expired')
         s.disconnect(true)
         return
       }
@@ -851,11 +918,35 @@ export function service(
       const q = valid.data,
         now = clock()
       try {
+        if (q.cmd === 'activity') {
+          if (!identity) return reply('session')
+          if (!allow('activity:' + uid, 24)) return reply('slow')
+          // Resolve and claim a seat synchronously in the same turn as commit.
+          // An explicit browser invite is personal and never remaps the Activity.
+          let mapped = rooms.get(instances.get(identity.instance) || '')
+          if (mapped?.expires && mapped.expires <= now) {
+            remove(mapped.code)
+            mapped = undefined
+          }
+          q.code = q.code || mapped?.code
+          if (Array.from(s.rooms).some((room) => room !== s.id && room !== q.code)) return reply('seat')
+          q.cmd = q.code ? 'join' : 'create'
+          q.name = identity.name
+          q.avatar = parseInt(uid.slice(0, 2), 16) % 8
+        } else if (
+          identity &&
+          (['create', 'join', 'profile'].includes(q.cmd) || !q.code || !s.rooms.has(q.code))
+        )
+          return reply('seat')
         if (['join', 'sync'].includes(q.cmd) && !allow('search' + ip, 180)) return reply('slow')
         const old = seen.get(uid, q.action)
         code = String(old?.code || q.code || '')
         if (old) {
           const cached = rooms.get(code)
+          if (identity && cached?.instance !== identity.instance && q.code !== code) {
+            code = ''
+            return reply('seat')
+          }
           if (!cached) return reply('expired')
           if (cached.expires && cached.expires <= now) {
             remove(code)
@@ -892,6 +983,7 @@ export function service(
         const r: RecordRoom | undefined = fresh
           ? {
               code,
+              instance: identity?.instance,
               channel: randomUUID(),
               v: 0,
               mode: 'classic',
@@ -936,6 +1028,7 @@ export function service(
             if (i < 0) return reply('full')
             r.players[i] = {
               name: q.name,
+              portrait: identity?.portrait,
               avatar: q.avatar ?? 0,
               uid,
               host: fresh,
@@ -947,8 +1040,16 @@ export function service(
             }
           }
           const p = r.players[i]!
+          const updated = identity && (p.name !== identity.name || p.portrait !== identity.portrait)
+          if (identity) {
+            p.name = identity.name
+            p.portrait = identity.portrait
+          }
           s.join(code)
-          if (p.online) return reply()
+          if (p.online) {
+            if (updated) commit(r)
+            return reply()
+          }
           p.online = true
           p.until = 0
           p.since = r.v + 1
@@ -956,6 +1057,9 @@ export function service(
           if (i < 0 || !s.rooms.has(code)) return reply('seat')
           if (q.cmd === 'history') {
             if (!allow('hist' + uid, 15, 10000)) return reply('slow')
+            const members = new Map(
+              r.players.flatMap((p) => (p?.portrait ? [[hash(r.channel + p.uid), p] as const] : [])),
+            )
             return ack({
               time: now,
               messages: history
@@ -965,7 +1069,15 @@ export function service(
                   now - retentionChat,
                   q.before || Number.MAX_SAFE_INTEGER,
                 )
-                .map((m) => ({ ...m, mine: !!m.mine }))
+                .map(({ sender, ...m }) => {
+                  const member = members.get(String(sender))
+                  return {
+                    ...m,
+                    mine: !!m.mine,
+                    name: member?.name ?? m.name,
+                    photo: member?.portrait ? discord.photo(member.portrait) : undefined,
+                  }
+                })
                 .reverse() as unknown as Reply['messages'],
             })
           }
@@ -973,13 +1085,13 @@ export function service(
           if (q.cmd === 'chat') {
             if (!q.body) return reply('invalid')
             if (!allow('chat' + uid, 7, 6000)) return reply('slow')
-            const { avatar, name } = r.players[i]!,
+            const { avatar, name, portrait } = r.players[i]!,
               body = q.body
             const inserted = chat.run(
               r.channel,
               now,
               hash(r.channel + uid + q.action),
-              name,
+              archivedName(r.players[i]!),
               avatar,
               body,
               hash(r.channel + uid),
@@ -994,6 +1106,7 @@ export function service(
                     id: Number(inserted.lastInsertRowid),
                     stamp: now,
                     name,
+                    photo: portrait ? discord.photo(portrait) : undefined,
                     avatar,
                     body,
                     seat: i,

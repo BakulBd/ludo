@@ -10,6 +10,12 @@ Short captures knock the other piece into a single tumble. A move of four or mor
 
 **[বাংলা VPS গাইড](docs/VPS-BN.md)** · [Deploy with CI/CD](docs/DEPLOY.md) · [Rules](docs/RULES.md) · [Verification](docs/QA.md) · [Screenshots](docs/screenshots)
 
+## Discord Activity
+
+[বাংলা setup, verification and rollback guide](docs/DISCORD.md) · [Activity artwork](docs/discord) · [Phone lobby](docs/screenshots/discord-lobby.png)
+
+Launch from Discord to join the same Activity table, or invite a browser guest with the existing private link. Regular web play still uses guest sessions. Rich Presence runs inside the Activity. The optional Discord integration requires a server-side secret and verified proxy requests or instance membership. The public pages are available at `/privacy`, `/terms` and `/discord`, with `?lang=bn` for বাংলা. Run `npm run test:discord` after building to exercise the official SDK against a simulated client and a local TLS proxy.
+
 ## Find your seat
 
 When playing online, your own yard is at the lower left. Look for **You** beside your name, then match the color and symbol with your pieces. The lit yard, highlighted player and turn banner move together. In a shared local game the board stays fixed.
