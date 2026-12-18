@@ -914,11 +914,18 @@ export function service(
     )
     clearTimeout(timers.get(r.code))
     timers.delete(r.code)
-    if (Number.isFinite(due))
-      timers.set(
-        r.code,
-        setTimeout(() => tick(r.code), Math.max(1, due - clock())),
-      )
+    if (!Number.isFinite(due)) return
+    const timer = setTimeout(
+      () => {
+        // A command can supersede a queued timer. An early wake must not
+        // publish a phantom version and invalidate a player's legal move.
+        if (timers.get(r.code) !== timer) return
+        if (clock() < due) return schedule(r)
+        tick(r.code)
+      },
+      Math.max(1, due - clock()),
+    )
+    timers.set(r.code, timer)
   }
   // No awaits between lookup, validation and commit. Publish only after durable commit.
   function commit(
@@ -969,11 +976,10 @@ export function service(
     }
     if (!r.players.some((p) => p && !p.left) && (!r.game || r.game.phase === 'finished')) remove(r.code)
   }
-  function tick(code: string) {
+  function tick(code: string, now = clock()) {
     try {
       const r = structuredClone(rooms.get(code))
       if (!r) return
-      const now = clock()
       if (r.expires && now >= r.expires) return remove(code)
       reconcile(r, now, retention)
       const g = r.game
@@ -1296,6 +1302,21 @@ export function service(
             if (q.emoji === undefined || !allow('emoji' + uid, 3, 4000)) return reply('slow')
             io.to(code).emit('reaction', { code, i, emoji: q.emoji, at: now + 150 })
             return reply()
+          }
+          // The poll phase can deliver the player's input before a due timer.
+          // Resolve the timeout synchronously so even the rejection carries
+          // the new board. The commit replaces the timer for this decision.
+          if (
+            (q.cmd === 'roll' || q.cmd === 'move') &&
+            r.game?.deadline &&
+            !r.expires &&
+            !r.paused &&
+            q.id === r.game.id &&
+            q.v === r.v &&
+            now >= r.game.deadline
+          ) {
+            tick(code, now)
+            return reply('turn')
           }
           apply(r, i, q, now)
         }

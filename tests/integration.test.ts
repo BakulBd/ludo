@@ -117,8 +117,9 @@ test('pending die, reconnect, WAL restart, all offline, timeout collision and re
   assert(h.v.game!.deadline > Date.now() + 800)
   const v = h.v.v
   await wait(h.v.game!.deadline - Date.now())
-  await h.cmd('move', { token: 0, v })
-  await wait(75)
+  const decision = await h.cmd('move', { token: 0, v })
+  assert.equal(decision.state?.game?.winner, h.v.me)
+  await j.cmd('sync')
   assert.equal(h.v.game!.winner, h.v.me)
   assert.equal(h.v.v, v + 1)
   assert.equal(j.v.game!.winner, h.v.me)
@@ -506,5 +507,32 @@ test('shutdown drains an unresponsive WebSocket and preserves the room', async (
     player.s.disconnect()
   } finally {
     await restored.close()
+  }
+})
+
+test('an action exactly at the deadline observes one authoritative auto roll before the timer runs', async (t) => {
+  let now = Date.now()
+  const { url, close } = await boot(':memory:', 900000, () => now)
+  t.after(close)
+  const players = await group(url, 2)
+  const host = players[0]
+  await host.cmd('start')
+  const turn = host.v.game!.turn
+  for (const p of players) await p.cmd('sync')
+  const actor = players.find((p) => p.v.me === turn)!
+  const v = actor.v.v
+  now = actor.v.game!.deadline
+  const reply = await actor.cmd('roll', { v })
+  assert.equal(reply.error, 'turn')
+  assert.equal(reply.state?.v, v + 1)
+  const last = reply.state.game!.last!
+  assert.equal(last.at, now)
+  assert.equal(last.by, turn)
+  assert.equal(last.auto, true)
+  assert.equal((await actor.cmd('roll', { v })).error, 'stale')
+  for (const p of players) {
+    const { state } = await p.cmd('sync')
+    assert.equal(state?.v, v + 1)
+    assert.deepEqual(state.game!.last, last)
   }
 })
