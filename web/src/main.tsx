@@ -684,6 +684,21 @@ function App() {
         if (embedded) {
           blocked = true
           const reason = error instanceof Error ? error.message : ''
+          // After a server restart Discord Web can reject a second AUTHORIZE
+          // on an already authenticated SDK. Refresh this iframe once. A fresh
+          // frame has neither an active seat nor a renewal in progress, so an
+          // initial refusal still waits for an explicit retry.
+          if (
+            renewActivity &&
+            current.current &&
+            !activityPaused.current &&
+            (current.current.activityRoom || activity?.seat()) &&
+            (reason === 'discordConsent' || reason === 'discordTimeout')
+          ) {
+            setActivityStatus('loading')
+            window.location.reload()
+            return
+          }
           setActivityStatus(Object.hasOwn(errors, reason) ? reason : 'discordAccess')
           return
         }

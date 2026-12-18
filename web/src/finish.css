@@ -1881,6 +1881,18 @@ dialog[open] {
   dialog[open] .chat form {
     gap: 2px;
   }
+  dialog[open] .chat .chatTurn {
+    gap: 3px;
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+  dialog[open] .chatTurn strong {
+    flex: none;
+    white-space: nowrap;
+  }
+  dialog[open] .chat form input::placeholder {
+    font-size: 12px;
+  }
   dialog[open] .chat form button {
     width: 30px;
     min-width: 0;

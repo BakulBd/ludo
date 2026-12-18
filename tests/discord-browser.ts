@@ -139,6 +139,19 @@ async function launch(id: string, mobile = false, cancel = false, guild = true) 
     },
     { mobile },
   )
+  if (id === '105')
+    await page.addInitScript(() => {
+      window.WebSocket = class extends WebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols)
+          if (String(url).includes('/socket.io/'))
+            Reflect.set(window, 'expireTicket', () => {
+              for (const data of ['42["discord-expired"]', '41'])
+                this.dispatchEvent(new MessageEvent('message', { data }))
+            })
+        }
+      }
+    })
   const src =
     activityOrigin +
     '/?instance_id=i-game&channel_id=42&frame_id=demo&platform=' +
@@ -163,7 +176,7 @@ window.addEventListener('message', e=>{
   calls.push(f)
   let data={}
   if(cmd==='AUTHORIZE'){
-    if(cancel){sessionStorage.attempted='1';cancel=false;return reply({cmd,nonce,evt:'ERROR',data:{code:4006,message:'cancelled'}})}
+    if(cancel || window.refuseRenewal){sessionStorage.attempted='1';cancel=false;window.refuseRenewal=false;return reply({cmd,nonce,evt:'ERROR',data:{code:4006,message:'cancelled'}})}
     data={code:id+'.'+crypto.randomUUID()}
   }
   if(cmd==='AUTHENTICATE')data={access_token:args.access_token,user:{id,username:'user'+id,discriminator:'0',avatar:null,public_flags:0},
@@ -395,6 +408,15 @@ try {
     .locator('body')
     .evaluate(() => JSON.stringify([localStorage, sessionStorage]))
   assert(!saved.includes(target.code) && !saved.includes('fixture-'))
+  // A ticket expires while playing in an external room and the existing
+  // Discord SDK refuses renewal. The same tab must recover the same seat.
+  await visitor.page.evaluate(() => Reflect.set(window, 'refuseRenewal', true))
+  await visitor.frame.locator('body').evaluate(() => Reflect.get(window, 'expireTicket')())
+  await visitor.page.waitForFunction(() =>
+    Reflect.get(window, 'calls').filter((c: { cmd: string }) => c.cmd === 'AUTHENTICATE').length === 2,
+  )
+  assert.equal(await visitor.lobby(), target.code)
+  assert.equal((await visitor.calls()).filter((c) => c.cmd === 'AUTHORIZE').length, 3)
   await visitor.page.reload()
   assert.equal(await visitor.lobby(), target.code)
   await visitor.frame.locator('.goHome').tap()
