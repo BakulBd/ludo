@@ -286,6 +286,132 @@ try {
   await host.page.waitForFunction(() =>
     Reflect.get(window, 'calls').some((c: { cmd: string }) => c.cmd === 'OPEN_INVITE_DIALOG'),
   )
+  const inspect = async (width: number, height: number, mode: string) => {
+    await host.page.setViewportSize({ width, height })
+    const wide = width > height * 1.45
+    await host.frame.locator('body').evaluate(
+      (_, { wide, width, height }) => {
+        const style = document.documentElement.style
+        style.setProperty('--discord-safe-area-inset-left', wide ? (width === 667 ? '24px' : '42px') : '0px')
+        style.setProperty('--discord-safe-area-inset-right', wide ? (width === 667 ? '42px' : '24px') : '0px')
+        style.setProperty('--discord-safe-area-inset-top', height > 760 ? '48px' : '16px')
+        style.setProperty('--discord-safe-area-inset-bottom', height > 760 ? '32px' : '12px')
+      },
+      { wide, width, height },
+    )
+    await host.page.waitForTimeout(230)
+    const issues = await host.frame.locator('body').evaluate((body) => {
+      const fail: string[] = []
+      if (body.scrollWidth > innerWidth + 1) fail.push('overflow ' + body.scrollWidth)
+      const inset = (s: string) => parseFloat(getComputedStyle(body).getPropertyValue('--inset-' + s)) || 0
+      for (const el of document.querySelectorAll<HTMLElement>(
+        'header button,.activityActions button,.lobby>.gold,.controls .die,.controls .reactToggle,.controls .chatBtn button',
+      )) {
+        const b = el.getBoundingClientRect()
+        const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
+        if (
+          !b.width ||
+          b.x < inset('left') - 1 ||
+          b.right > innerWidth - inset('right') + 1 ||
+          b.top < inset('top') - 1 ||
+          b.bottom > innerHeight - inset('bottom') + 1 ||
+          (!el.contains(hit) && !el.matches(':disabled'))
+        ) {
+          fail.push(
+            [
+              el.className,
+              Math.round(b.x),
+              Math.round(b.y),
+              Math.round(b.right),
+              Math.round(b.bottom),
+              hit?.tagName,
+            ].join('/'),
+          )
+        }
+      }
+      return fail
+    })
+    assert.deepEqual(issues, [], JSON.stringify({ mode, width, height, issues }))
+    if (process.env.UI_OUT)
+      await host.page.screenshot({
+        path: join(process.env.UI_OUT, mode + '-' + width + 'x' + height + '.png'),
+      })
+  }
+  for (const [w, h] of [
+    [320, 568],
+    [360, 640],
+    [844, 390],
+    [667, 375],
+    [568, 320],
+    [528, 527],
+    [480, 320],
+    [340, 335],
+    [390, 844],
+    [768, 1024],
+  ])
+    await inspect(w, h, 'lobby')
+  await host.frame.locator('.language').click()
+  await inspect(340, 335, 'bn')
+  await inspect(320, 568, 'bn')
+  await host.frame.locator('.compactRules').tap()
+  await host.frame.locator('dialog summary').tap()
+  await host.frame.locator('dialog input[type=checkbox]').first().waitFor()
+  await host.frame.locator('dialog .close').tap()
+  await host.frame.locator('.language').tap()
+  await inspect(390, 844, 'lobby')
+  const visitor = await launch('105', true)
+  assert.equal(await visitor.lobby(), code)
+  const guest = await client(url)
+  const target = (await guest.cmd('create', { name: 'Browser guest' })).state!
+  await visitor.page.setViewportSize({ width: 320, height: 568 })
+  await visitor.frame.locator('.joinByCode').tap()
+  const input = visitor.frame.locator('#externalRoom')
+  await input.fill(code)
+  assert(await visitor.frame.locator('form.roomCode button').isDisabled())
+  await input.fill('AAAAAA')
+  await visitor.frame.locator('form.roomCode button').click()
+  await visitor.frame
+    .locator('form.roomCode')
+    .getByText(/expired/)
+    .waitFor()
+  await visitor.page.setViewportSize({ width: 320, height: 277 })
+  await visitor.page.waitForTimeout(300)
+  if (process.env.UI_OUT) await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'room-code.png') })
+  await input.fill(origin + '/r/' + target.code.toLowerCase() + '?share=yes')
+  await visitor.frame.locator('form.roomCode button').click()
+  await visitor.frame.locator('dialog').waitFor({ state: 'hidden' })
+  assert.equal(await visitor.lobby(), target.code)
+  assert(!JSON.stringify(await visitor.calls()).includes(target.code))
+  const saved = await visitor.frame
+    .locator('body')
+    .evaluate(() => JSON.stringify([localStorage, sessionStorage]))
+  assert(!saved.includes(target.code) && !saved.includes('fixture-'))
+  await visitor.page.reload()
+  assert.equal(await visitor.lobby(), target.code)
+  await visitor.frame.locator('.goHome').tap()
+  await visitor.frame.getByText('Go home', { exact: true }).tap()
+  for (const [width, height] of [
+    [320, 568],
+    [568, 320],
+    [390, 844],
+  ]) {
+    await visitor.page.setViewportSize({ width, height })
+    await visitor.page.waitForTimeout(180)
+    const field = await input.boundingBox()
+    assert(
+      field && field.x >= 0 && field.y >= 0 && field.y + field.height <= height - 12,
+      JSON.stringify({ width, height, field }),
+    )
+    if (process.env.UI_OUT)
+      await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'away-' + width + '.png') })
+  }
+  await visitor.frame.getByText('Return to Activity').tap()
+  assert.equal(await visitor.lobby(), code)
+  await visitor.frame.locator('.goHome').tap()
+  await visitor.frame.getByText('Go home', { exact: true }).tap()
+  await visitor.frame.getByText('Return to Activity').waitFor()
+  await visitor.page.close()
+  guest.s.disconnect()
   const second = await launch('102', false, false, false)
   assert.equal(await second.lobby(), code)
   await second.waitPresence('Waiting for players', 2)
@@ -329,18 +455,24 @@ try {
     [570, 680],
     [660, 655],
     [410, 530],
+    [390, 844],
+    [768, 1024],
     [360, 640],
     [320, 568],
+    [844, 390],
+    [667, 375],
+    [568, 320],
     [480, 320],
     [820, 620],
   ]) {
-    await host.page.setViewportSize({ width, height })
-    await host.page.waitForTimeout(230)
+    await inspect(width, height, 'game')
     const rect = await host.frame.locator('.boardDock .board').first().boundingBox()
     assert(
       rect && rect.y >= -1 && rect.y + rect.height <= height + 1,
       JSON.stringify({ width, height, rect }),
     )
+    if (width === 390 && height === 844) assert(rect.width >= 380)
+    if (width === 480 && height === 320) assert(rect.width >= 190)
     if (width === 528) {
       assert(rect.width >= 335)
       await host.frame.locator('.reactToggle').click()

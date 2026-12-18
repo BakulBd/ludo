@@ -45,6 +45,7 @@ export type BoardProps = {
   flat?: boolean
   reduce?: boolean
   hero?: boolean
+  onPaint?: () => void
   offset?: number
   ready?: boolean
 }
@@ -274,7 +275,7 @@ function Flat(props: BoardProps) {
             height="5.84"
             rx=".5"
             stroke={
-              props.game?.phase !== 'finished' && (props.active ?? props.game?.turn) === c
+              !props.hero && props.game?.phase !== 'finished' && (props.active ?? props.game?.turn) === c
                 ? '#fff5bd'
                 : 'none'
             }
@@ -480,6 +481,7 @@ export const Board = memo(
     a.reduce === b.reduce &&
     a.low === b.low &&
     a.offset === b.offset &&
-    a.hero === b.hero,
+    a.hero === b.hero &&
+    a.onPaint === b.onPaint,
 )
 export const Dice = memo(lazy(() => import('./dice.tsx')))

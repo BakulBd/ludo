@@ -69,6 +69,7 @@ import { loadLocal, localKey, localCode, localStep, humans } from './local.ts'
 import { Avatar } from './avatar.tsx'
 import { Chat } from './chat.tsx'
 import { skins, pips } from './skins.ts'
+import { Showcase } from './cover.tsx'
 import { Sky } from './sky.tsx'
 import '@fontsource-variable/nunito'
 import '@fontsource-variable/baloo-2'
@@ -245,6 +246,7 @@ function App() {
   })
   const [nick, setNick] = useState<string>(guest),
     [code, setCode] = useState(initial),
+    [joinError, setJoinError] = useState(''),
     [modal, setModal] = useState(''),
     [joining, setJoining] = useState(!!initial)
   pref.current = opt
@@ -457,6 +459,8 @@ function App() {
     roomAddress('/#play')
   }
   function home() {
+    const lastRoom = current.current
+    if (embedded) activity?.rememberSeat()
     playback.reset()
     stopPulse()
     silence()
@@ -475,6 +479,8 @@ function App() {
     setTray(false)
     if (embedded) {
       activityPaused.current = true
+      if (lastRoom?.game && lastRoom.game.phase !== 'finished' && !lastRoom.activityRoom)
+        setCode(lastRoom.code)
       setActivityStatus('away')
       return
     }
@@ -490,7 +496,18 @@ function App() {
   function presentRoom(state: View, motionClock: number, serverClock: number) {
     const old = current.current
     if (old?.code === state.code && old.v > state.v) return
-    if (state.game && !old?.game && opened.current === 'profile') setModal('')
+    if (state.game && !old?.game && ['profile', 'roomCode', 'roomRules'].includes(opened.current))
+      setModal('')
+    if (old && old.code !== state.code) {
+      mark(0)
+      draft.current = { value: '' }
+      setSwap(undefined)
+      setTray(false)
+      setNotice('')
+      setCode('')
+      setModal('')
+      resetReactions()
+    }
     if (old?.game?.id !== state.game?.id && opened.current === 'odds') setModal('')
     if (
       state.game?.controls &&
@@ -519,7 +536,10 @@ function App() {
     offset.current = motionClock
     serverOffset.current = serverClock
     current.current = state
-    if (embedded) setActivityStatus('')
+    if (embedded) {
+      if (old?.code !== state.code) activity?.rememberSeat(state.activitySeat)
+      setActivityStatus('')
+    }
     setRoom(state)
     setTick(Date.now())
     if (old?.game?.last?.at !== state.game?.last?.at || old?.game?.id !== state.game?.id) select(undefined)
@@ -563,7 +583,11 @@ function App() {
     lock.current = false
     setBusy(false)
     if (current.current?.code !== r?.code) return
-    if (res.state) receive(res, cmd === 'sync')
+    if (cmd === 'activity' && res.error) {
+      setJoinError(res.error)
+      return
+    }
+    if (res.state) receive(res, cmd === 'sync' || cmd === 'activity')
     if (res.error) {
       if (cmd === 'sync' && (res.error === 'expired' || res.error === 'seat')) {
         setModal('')
@@ -603,7 +627,11 @@ function App() {
       joiningActivity = true
       activityPaused.current = false
       if (!current.current) setActivityStatus('loading')
-      const response = await send({ cmd: 'activity', code })
+      const response = await send({
+        cmd: 'activity',
+        code,
+        activitySeat: code ? undefined : activity?.seat(),
+      })
       joiningActivity = false
       if (!socket.connected || activityPaused.current) return
       if (response.state && !response.error) {
@@ -1377,6 +1405,115 @@ function App() {
       })}
     </nav>
   )
+  const seatTools = r && !g && (
+    <div className="seatTools">
+      {host ? (
+        <>
+          <ArrowRightLeft size={16} />
+          {swap === undefined
+            ? l('Tap seats to swap', 'আসন বদলাতে চাপুন')
+            : l('Choose another seat', 'অন্য আসন বাছুন')}
+          {team && (
+            <button disabled={countOnline < 4} onClick={() => act('shuffle')}>
+              <Shuffle />
+              {l('Shuffle teams', 'দল বদলান')}
+            </button>
+          )}
+        </>
+      ) : (
+        l('Host controls seats, rules and start', 'হোস্ট আসন ও নিয়ম ঠিক করে খেলা শুরু করবেন')
+      )}
+    </div>
+  )
+  const lobbyRules = r && !g && (
+    <>
+      <b>{l('How we play', 'যেভাবে খেলব')}</b>
+      <p className="summary">
+        {ruleText(r.rules)}
+        {team && l(' · Finish four, then help your partner.', ' · চারটি ঘরে নিলে সঙ্গীর গুটি চালান।')}
+      </p>
+      {host && (
+        <details>
+          <summary>
+            {l('Advanced settings', 'অতিরিক্ত সেটিংস')} <ChevronDown />
+          </summary>
+          {advanced
+            .filter(([k]) => k !== 'ranked' || !team)
+            .map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input
+                  type="checkbox"
+                  checked={!!r.rules[key]}
+                  onChange={() => act('rules', { rules: { ...r.rules, [key]: !r.rules[key] } })}
+                />
+              </label>
+            ))}
+          <label>
+            {l('Turn timer', 'চালের সময়')}
+            <select
+              value={r.rules.seconds}
+              onChange={(e) => act('rules', { rules: { ...r.rules, seconds: +e.target.value } })}
+            >
+              {[15, 30, 60].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+        </details>
+      )}
+    </>
+  )
+  const joinLabel = l('Join by code', 'কোড দিয়ে যোগ দিন')
+  const roomForm = embedded && (
+    <form
+      className="roomCode"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!valid || !online || busy || cn === r?.code) return
+        if (!r) activityJoin.current(cn)
+        else if (!r.game) void act('activity', { code: cn, fromCode: r.code })
+      }}
+    >
+      <label htmlFor="externalRoom">
+        {r ? l('Room code or invite link', 'রুম কোড বা আমন্ত্রণ লিংক') : joinLabel}
+      </label>
+      <div>
+        <input
+          id="externalRoom"
+          autoComplete="off"
+          spellCheck={false}
+          value={code}
+          maxLength={512}
+          disabled={busy}
+          onChange={(e) => {
+            setCode(e.target.value)
+            setJoinError('')
+          }}
+          placeholder={l('Code or invite link', 'কোড বা লিংক')}
+          autoCapitalize="characters"
+          enterKeyHint="go"
+        />
+        <button disabled={!valid || !online || busy || cn === r?.code}>
+          {busy ? '…' : l('Join', 'যোগ দিন')}
+        </button>
+      </div>
+      {r && (
+        <small role="status">
+          {joinError
+            ? l(...(errors[joinError] || errors.server))
+            : cn === r.code
+              ? l('You’re already in this room.', 'আপনি এই রুমেই আছেন।')
+              : code && !valid
+                ? l(...errors.invalid)
+                : l(
+                    'You keep your seat until you join another room.',
+                    'অন্য রুমে যোগ দেওয়া পর্যন্ত আপনার আসন থাকবে।',
+                  )}
+        </small>
+      )}
+    </form>
+  )
   if (embedded && (!r || activityStatus)) {
     const loading = activityStatus === 'loading'
     const away = activityStatus === 'away'
@@ -1403,29 +1540,7 @@ function App() {
                 {away ? l('Return to Activity', 'Activity-তে ফিরুন') : l('Try again', 'আবার চেষ্টা করুন')}
               </button>
             )}
-            {!loading && online && !r && (
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (valid) activityJoin.current(cn)
-                }}
-              >
-                <label htmlFor="externalRoom">
-                  {l('Join a friend’s browser room', 'বন্ধুর ব্রাউজার রুমে যোগ দিন')}
-                </label>
-                <div>
-                  <input
-                    id="externalRoom"
-                    autoComplete="off"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder={l('Code or invite link', 'কোড বা লিংক')}
-                    autoCapitalize="characters"
-                  />
-                  <button disabled={!valid}>{l('Join', 'যোগ দিন')}</button>
-                </div>
-              </form>
-            )}
+            {!loading && online && !r && roomForm}
             {lang}
             {policies}
             {manual && (
@@ -1636,27 +1751,47 @@ function App() {
                 )}
               </form>
             </div>
-            <Board hero low={opt.low} flat={opt.flat} reduce={opt.reduce} />
+            <Showcase
+              paused={!!modal || joining}
+              bn={opt.bn}
+              low={opt.low}
+              flat={opt.flat}
+              reduce={opt.reduce}
+            />
           </main>
         ) : !g ? (
           <main className="lobby panel">
             <div className="lobbySeats">
               <h2>{l('Room lobby', 'খেলার রুম')}</h2>
               {embedded ? (
-                <button
-                  className="discordInvite"
-                  disabled={!!r.locked || r.players.every(Boolean) || !online}
-                  onClick={async () => {
-                    if (!r.activityRoom || !(await activity?.invite())) setManual(invite)
-                  }}
-                >
-                  <UsersRound size={18} />
-                  {r.locked
-                    ? l('Lobby locked', 'রুম লক করা')
-                    : r.players.every(Boolean)
-                      ? l('Room full', 'রুম পূর্ণ')
-                      : l('Invite Friends', 'বন্ধুদের ডাকুন')}
-                </button>
+                <div className="activityActions">
+                  <button
+                    className="discordInvite"
+                    disabled={!!r.locked || r.players.every(Boolean) || !online}
+                    onClick={async () => {
+                      if (!r.activityRoom || !(await activity?.invite())) setManual(invite)
+                    }}
+                  >
+                    <UsersRound size={18} />
+                    {r.locked
+                      ? l('Lobby locked', 'রুম লক করা')
+                      : r.players.every(Boolean)
+                        ? l('Room full', 'রুম পূর্ণ')
+                        : l('Invite Friends', 'বন্ধুদের ডাকুন')}
+                  </button>
+                  <button
+                    className="joinByCode"
+                    disabled={!online || busy}
+                    onClick={() => {
+                      setCode('')
+                      setJoinError('')
+                      setModal('roomCode')
+                    }}
+                  >
+                    <LogIn size={18} />
+                    {joinLabel}
+                  </button>
+                </div>
               ) : (
                 <button
                   className="editProfile"
@@ -1733,62 +1868,15 @@ function App() {
                   )
                 })}
               </div>
-              <div className="seatTools">
-                {host ? (
-                  <>
-                    <ArrowRightLeft size={16} />
-                    {swap === undefined
-                      ? l('Tap seats to swap', 'আসন বদলাতে চাপুন')
-                      : l('Choose another seat', 'অন্য আসন বাছুন')}
-                    {team && (
-                      <button disabled={countOnline < 4} onClick={() => act('shuffle')}>
-                        <Shuffle />
-                        {l('Shuffle teams', 'দল বদলান')}
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  l('Host controls seats, rules and start', 'হোস্ট আসন ও নিয়ম ঠিক করে খেলা শুরু করবেন')
-                )}
-              </div>
+              {seatTools}
             </div>
-            <div className="lobbyRules">
-              <b>{l('How we play', 'যেভাবে খেলব')}</b>
-              <p className="summary">
-                {ruleText(r.rules)}
-                {team && l(' · Finish four, then help your partner.', ' · চারটি ঘরে নিলে সঙ্গীর গুটি চালান।')}
-              </p>
-              {host && (
-                <details>
-                  <summary>
-                    {l('Advanced settings', 'অতিরিক্ত সেটিংস')} <ChevronDown />
-                  </summary>
-                  {advanced
-                    .filter(([k]) => k !== 'ranked' || !team)
-                    .map(([key, label]) => (
-                      <label key={key}>
-                        {label}
-                        <input
-                          type="checkbox"
-                          checked={!!r.rules[key]}
-                          onChange={() => act('rules', { rules: { ...r.rules, [key]: !r.rules[key] } })}
-                        />
-                      </label>
-                    ))}
-                  <label>
-                    {l('Turn timer', 'চালের সময়')}
-                    <select
-                      value={r.rules.seconds}
-                      onChange={(e) => act('rules', { rules: { ...r.rules, seconds: +e.target.value } })}
-                    >
-                      {[15, 30, 60].map((n) => (
-                        <option key={n}>{n}</option>
-                      ))}
-                    </select>
-                  </label>
-                </details>
-              )}
-            </div>
+            <div className="lobbyRules">{lobbyRules}</div>
+            {embedded && (
+              <button className="compactRules" onClick={() => setModal('roomRules')}>
+                <BookOpen size={16} />
+                {l('Rules', 'নিয়ম')}
+              </button>
+            )}
             <button
               className="gold"
               disabled={!host || need > 0 || wait || disabled}
@@ -2083,6 +2171,19 @@ function App() {
             <>
               <h3>{l('Copy manually', 'কপি করুন')}</h3>
               <input readOnly onFocus={(e) => e.target.select()} value={manual} />
+            </>
+          ) : modal === 'roomRules' ? (
+            <div className="roomRules">
+              {lobbyRules}
+              {seatTools}
+              <button className="back" onClick={() => setModal('')}>
+                {l('Back to lobby', 'লবিতে ফিরুন')}
+              </button>
+            </div>
+          ) : modal === 'roomCode' ? (
+            <>
+              <h2>{joinLabel}</h2>
+              {roomForm}
             </>
           ) : modal === 'odds' && g?.controls ? (
             <>

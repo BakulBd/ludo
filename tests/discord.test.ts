@@ -243,3 +243,74 @@ test('Public terms, privacy and installation are readable without a session, in 
     }
   }
 })
+test('Discord lobby switch is atomic, retry-safe and keeps the Activity with its remaining host', async (t) => {
+  const f = await boot(t)
+  const h = await f.user(),
+    second = await f.user('102')
+  const { code: fromCode, me } = (await h.cmd('activity')).state!
+  await second.cmd('activity')
+  const web = await client(f.url)
+  const { code, v } = (await web.cmd('create', { name: 'Guest' })).state!
+  await f.lock(code, v)
+  assert.equal((await h.cmd('activity', { code })).error, 'seat')
+  assert.equal((await h.cmd('activity', { code, fromCode: code })).error, 'seat')
+  assert.equal((await h.cmd('activity', { code: 'AAAAAA', fromCode })).error, 'expired')
+  assert.equal((await h.cmd('activity', { code, fromCode })).error, 'locked')
+  assert((await h.cmd('sync')).state!.players[me]?.host)
+  await f.lock(code, (await web.cmd('sync')).state!.v)
+  const action = randomUUID()
+  const switched = (await h.cmd('activity', { code, fromCode, action })).state!
+  assert.equal(switched.code, code)
+  assert.equal(switched.activityRoom, false)
+  assert.equal((await h.cmd('activity', { code, fromCode, action })).state!.v, switched.v)
+  assert.equal((await h.cmd('sync', { code: fromCode })).error, 'seat')
+  const former = (await second.cmd('sync')).state!
+  assert.equal(former.players[me], null)
+  assert(former.players[former.me]?.host)
+  assert.equal((await (await f.user('103')).cmd('activity')).state!.code, fromCode)
+  await web.cmd('sync')
+  assert((await web.cmd('start')).state?.game)
+  assert.equal((await h.cmd('activity', { code: fromCode, fromCode: code })).error, 'started')
+  assert((await h.cmd('sync')).state?.game)
+})
+test('Full room keeps the original Discord host, duplicate windows stay in their own rooms', async (t) => {
+  const f = await boot(t)
+  const d = await f.user(),
+    tab = await f.user()
+  const { code: fromCode } = (await d.cmd('activity')).state!
+  await tab.cmd('activity')
+  const host = await client(f.url)
+  const { code } = (await host.cmd('create', { name: 'Web' })).state!
+  for (let i = 0; i < 3; i++) await (await client(f.url)).cmd('join', { code, name: 'Guest ' + i })
+  assert.equal((await d.cmd('activity', { code, fromCode })).error, 'full')
+  assert.equal((await d.cmd('sync')).state?.code, fromCode)
+  const next = (await (await client(f.url)).cmd('create', { name: 'Next' })).state!
+  assert.equal((await d.cmd('activity', { code: next.code, fromCode })).state?.code, next.code)
+  const original = (await tab.cmd('sync')).state!
+  assert.equal(original.code, fromCode)
+  assert(original.players[original.me]?.online)
+  assert.equal((await d.cmd('sync', { code: fromCode })).error, 'seat')
+})
+test('A private seat hint only restores its owner in the same Activity and expires on leave', async (t) => {
+  const f = await boot(t)
+  const web = await client(f.url)
+  const { code } = (await web.cmd('create', { name: 'Host' })).state!
+  const d = await f.user()
+  const { activitySeat, me } = (await d.cmd('activity', { code })).state!
+  assert(activitySeat && /^[a-f0-9]{64}$/.test(activitySeat))
+  assert.equal((await web.cmd('sync')).state?.activitySeat, undefined)
+  d.s.disconnect()
+  await wait()
+  const other = await f.user('102')
+  const native = (await other.cmd('activity', { activitySeat })).state!
+  assert.notEqual(native.code, code)
+  assert.equal(native.activitySeat, undefined)
+  const elsewhere = await f.user('101', '43', 'i-other')
+  assert.notEqual((await elsewhere.cmd('activity', { activitySeat })).state?.code, code)
+  const reload = await f.user()
+  const restored = (await reload.cmd('activity', { activitySeat })).state!
+  assert.equal(restored.code, code)
+  assert.equal(restored.me, me)
+  await reload.cmd('leave')
+  assert.equal((await reload.cmd('activity', { activitySeat })).state?.code, native.code)
+})

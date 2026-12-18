@@ -2,7 +2,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
 import { yard, rotate } from '../../shared/game.ts'
-import { flightMs, finishMs } from '../../shared/timing.ts'
+import { tumble } from './tumble.ts'
+import { flightMs, finishMs, tumbleMs } from '../../shared/timing.ts'
 import { homeSlot, clamp, contact, movement, pose, flight, type Movement } from './motion.ts'
 import { layout, type BoardProps } from './board.tsx'
 import { table, turnRim, pawn, shade, star, stamp, die, light, dispose, numberCap } from './models.ts'
@@ -338,6 +339,18 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
       requestAnimationFrame(props.painted)
     }
     const time = motion && last && !document.hidden ? Math.max(0, Date.now() + offset - last.at) : Infinity
+    if (cube) {
+      const u = !last
+        ? 0
+        : last.kind === 'roll' && !document.hidden
+          ? clamp((Date.now() - last.at) / tumbleMs)
+          : 1
+      const { spin, lift, lean } = tumble(u)
+      // The ivory die starts with one up and lands on the four (-Y face).
+      cube.rotation.set(-0.27 + 1.5 * pi * spin, 0.45 + 2 * pi * spin + lean, 0.32 - 0.49 * spin)
+      cube.position.set(7.5 - 1.9 * lift, -9.08, 1.98 + 6 * lift)
+      if (last && u < 1) invalidate()
+    }
     const duration = motion?.hit || 0
     const pulse =
       !reduce && selectedAt.current && select !== undefined
@@ -401,102 +414,102 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
         angle={angle}
         occupied={occupied}
         top={top}
-        hero={hero}
+        hero={hero && (!last || props.ready)}
         actors={actors}
       />
-      <group ref={actors} rotation-z={angle}>
-        {g && g.phase !== 'finished' && <TurnRim seat={props.active ?? g.turn} />}
-        {!reduce && motion && !props.ready && (
-          <mesh ref={glint} renderOrder={1}>
-            <ringGeometry args={[0.86, 1, 40]} />
-            <meshBasicMaterial color="#fff2b5" transparent depthWrite={false} />
-          </mesh>
-        )}
-        {!reduce && last && motion?.victims.length && !props.ready ? (
-          <Kick motion={motion} at={last.at} offset={offset} low={low} />
-        ) : null}
-        {pieces.map(({ c, t, enabled, x, y, size }) => (
-          <group key={c * 4 + t}>
-            <primitive object={shadows.layers[c * 4 + t].soft} />
-            <primitive object={shadows.layers[c * 4 + t].foot} />
-            <primitive
-              object={copies[c * 4 + t]}
+      <group ref={actors}>
+        <group rotation-z={angle}>
+          {!hero && g && g.phase !== 'finished' && <TurnRim seat={props.active ?? g.turn} />}
+          {!reduce && motion && !props.ready && (
+            <mesh ref={glint} renderOrder={1}>
+              <ringGeometry args={[0.86, 1, 40]} />
+              <meshBasicMaterial color="#fff2b5" transparent depthWrite={false} />
+            </mesh>
+          )}
+          {!reduce && last && motion?.victims.length && !props.ready ? (
+            <Kick motion={motion} at={last.at} offset={offset} low={low} />
+          ) : null}
+          {pieces.map(({ c, t, enabled, x, y, size }) => (
+            <group key={c * 4 + t}>
+              <primitive object={shadows.layers[c * 4 + t].soft} />
+              <primitive object={shadows.layers[c * 4 + t].foot} />
+              <primitive
+                object={copies[c * 4 + t]}
+                onClick={
+                  enabled
+                    ? (e: { stopPropagation: () => void }) => {
+                        e.stopPropagation()
+                        pick?.(t)
+                      }
+                    : undefined
+                }
+              />
+              {enabled && (
+                <group
+                  position={[x - 7, 7 - y, 0.293]}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    pick?.(t)
+                  }}
+                >
+                  <mesh>
+                    <torusGeometry args={[size * 0.48, select === t ? 0.096 : 0.064, 8, 40]} />
+                    <meshBasicMaterial color={select === t ? '#ffaf17' : '#fff185'} />
+                  </mesh>
+                  <mesh>
+                    <cylinderGeometry args={[0.53, 0.53, 1, 12]} rotation-x={pi / 2} />
+                    <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+                  </mesh>
+                </group>
+              )}
+            </group>
+          ))}
+          {path.map(([x, y], i) => (
+            <group
+              position={[x - 7, 7 - y, 0.72]}
+              key={i}
               onClick={
-                enabled
-                  ? (e: { stopPropagation: () => void }) => {
+                i === path.length - 1
+                  ? (e) => {
                       e.stopPropagation()
-                      pick?.(t)
+                      confirm?.()
                     }
                   : undefined
               }
-            />
-            {enabled && (
-              <group
-                position={[x - 7, 7 - y, 0.293]}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  pick?.(t)
-                }}
-              >
-                <mesh>
-                  <torusGeometry args={[size * 0.48, select === t ? 0.096 : 0.064, 8, 40]} />
-                  <meshBasicMaterial color={select === t ? '#ffaf17' : '#fff185'} />
-                </mesh>
-                <mesh>
-                  <cylinderGeometry args={[0.53, 0.53, 1, 12]} rotation-x={pi / 2} />
-                  <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-                </mesh>
-              </group>
-            )}
-          </group>
-        ))}
-        {path.map(([x, y], i) => (
-          <group
-            position={[x - 7, 7 - y, 0.72]}
-            key={i}
-            onClick={
-              i === path.length - 1
-                ? (e) => {
-                    e.stopPropagation()
-                    confirm?.()
-                  }
-                : undefined
-            }
-          >
-            <mesh>
-              <circleGeometry args={[i === path.length - 1 ? 0.48 : 0.165, 32]} />
-              <meshBasicMaterial
-                color="#ffcd30"
-                depthTest={false}
-                depthWrite={false}
-                transparent
-                opacity={i === path.length - 1 ? 0 : 0.91}
-              />
-            </mesh>
-            <mesh position-z={0.01}>
-              <torusGeometry args={[i === path.length - 1 ? targetSize - 0.03 : 0.15, 0.036, 8, 32]} />
-              <meshBasicMaterial
-                color={i === path.length - 1 ? '#ffbc19' : '#5f3816'}
-                transparent
-                depthTest={false}
-              />
-            </mesh>
-          </group>
-        ))}
-        {destination && !props.ready && !reduce && (
-          <group ref={burst} position={[destination[0] - 7, 7 - destination[1], 0]}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <mesh key={i}>
-                <octahedronGeometry args={[0.2]} />
-                <meshBasicMaterial color="#ffdf60" />
+            >
+              <mesh>
+                <circleGeometry args={[i === path.length - 1 ? 0.48 : 0.165, 32]} />
+                <meshBasicMaterial
+                  color="#ffcd30"
+                  depthTest={false}
+                  depthWrite={false}
+                  transparent
+                  opacity={i === path.length - 1 ? 0 : 0.91}
+                />
               </mesh>
-            ))}
-          </group>
-        )}
+              <mesh position-z={0.01}>
+                <torusGeometry args={[i === path.length - 1 ? targetSize - 0.03 : 0.15, 0.036, 8, 32]} />
+                <meshBasicMaterial
+                  color={i === path.length - 1 ? '#ffbc19' : '#5f3816'}
+                  transparent
+                  depthTest={false}
+                />
+              </mesh>
+            </group>
+          ))}
+          {destination && !props.ready && !reduce && (
+            <group ref={burst} position={[destination[0] - 7, 7 - destination[1], 0]}>
+              {Array.from({ length: 12 }, (_, i) => (
+                <mesh key={i}>
+                  <octahedronGeometry args={[0.2]} />
+                  <meshBasicMaterial color="#ffdf60" />
+                </mesh>
+              ))}
+            </group>
+          )}
+        </group>
+        {cube && <primitive object={cube} scale={2.27} />}
       </group>
-      {cube && (
-        <primitive object={cube} position={[7.5, -9.08, 1.98]} rotation={[-0.27, 0.45, 0.32]} scale={2.27} />
-      )}
     </>
   )
 }
@@ -517,7 +530,15 @@ export default function Scene({ placeholder, ...props }: Props & { placeholder: 
         dpr={dpr}
         gl={{ antialias: !low, alpha: true, powerPreference: 'low-power' }}
       >
-        <World {...props} low={low} resolution={resolution} painted={() => show(true)} />
+        <World
+          {...props}
+          low={low}
+          resolution={resolution}
+          painted={() => {
+            show(true)
+            props.onPaint?.()
+          }}
+        />
       </Canvas>
     </>
   )

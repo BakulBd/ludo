@@ -118,6 +118,23 @@ export class Activity {
     }
     return this.ticket
   }
+  // Keep only the opaque seat hint in this tab, never an invite or OAuth credential.
+  seat() {
+    try {
+      const value = sessionStorage.getItem('orbit.activitySeat')
+      if (value && /^[a-f0-9]{64}$/.test(value)) return value
+    } catch {
+      /* Storage is optional in an embedded web view. */
+    }
+  }
+  rememberSeat(seat?: string) {
+    try {
+      if (seat) sessionStorage.setItem('orbit.activitySeat', seat)
+      else sessionStorage.removeItem('orbit.activitySeat')
+    } catch {
+      /* Rejoining by code is still available. */
+    }
+  }
   async open(url: string) {
     return bounded(this.sdk.commands.openExternalLink({ url }), 15000).then(
       (r) => r.opened,

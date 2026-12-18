@@ -25,6 +25,10 @@ import {
   type View,
 } from '../shared/protocol.ts'
 const slot = z.int().min(0).max(3)
+const roomCode = z
+  .string()
+  .regex(/^[A-Z2-9]{6}$/)
+  .optional()
 const schema = z.strictObject({
   body: z
     .string()
@@ -54,9 +58,11 @@ const schema = z.strictObject({
     'rematch',
   ]),
   action: z.uuid(),
-  code: z
+  code: roomCode,
+  fromCode: roomCode,
+  activitySeat: z
     .string()
-    .regex(/^[A-Z2-9]{6}$/)
+    .regex(/^[a-f0-9]{64}$/)
     .optional(),
   v: z.int().optional(),
   id: z.uuid().optional(),
@@ -114,6 +120,9 @@ function snapshot(r: RecordRoom) {
     players: r.players.map((p) => (p?.portrait ? { ...p, name: archivedName(p), portrait: undefined } : p)),
   })
 }
+// An opaque hint scoped to the table, verified player and Discord instance.
+// Possession alone can neither claim a seat nor reveal a room code.
+const activitySeat = (r: RecordRoom, uid: string, instance: string) => hash(r.channel + uid + instance)
 function view(r: RecordRoom, uid: string, photo: (path: string) => string, instance?: string): View {
   const { code, v, mode, rules, paused, game } = r
   return {
@@ -125,6 +134,7 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     game,
     me: locate(r, uid),
     activityRoom: instance ? r.instance === instance : undefined,
+    activitySeat: instance && r.instance !== instance ? activitySeat(r, uid, instance) : undefined,
     locked: !!r.locked,
     players: r.players.map(
       (p) =>
@@ -800,10 +810,22 @@ export function service(
       )
   }
   // No awaits between lookup, validation and commit. Publish only after durable commit.
-  function commit(r: RecordRoom, uid?: string, action?: string, restart = false) {
+  function commit(
+    r: RecordRoom,
+    uid?: string,
+    action?: string,
+    restart = false,
+    transfer?: { previous: RecordRoom; detach: () => void },
+  ) {
     r.v++
     db.exec('BEGIN IMMEDIATE')
     try {
+      if (transfer) {
+        const previous = transfer.previous
+        previous.v++
+        record(previous, rooms.get(previous.code))
+        upsert.run(previous.code, snapshot(previous))
+      }
       if (!restart) record(r, rooms.get(r.code))
       upsert.run(r.code, snapshot(r))
       if (uid && action) receipt.run(uid, action, r.code)
@@ -812,6 +834,13 @@ export function service(
       db.exec('ROLLBACK')
       throw e
     }
+    if (transfer) {
+      transfer.detach()
+      publish(transfer.previous)
+    }
+    publish(r)
+  }
+  function publish(r: RecordRoom) {
     if (r.instance) instances.set(r.instance, r.code)
     rooms.set(r.code, r)
     schedule(r)
@@ -890,6 +919,10 @@ export function service(
   io.on('connection', (s) => {
     s.emit('policy', policy)
     const { uid, ip } = s.data
+    const anotherTab = (code: string) =>
+      Array.from(io.sockets.adapter.rooms.get(code) || []).some(
+        (id) => id !== s.id && io.sockets.sockets.get(id)?.data.uid === uid,
+      )
     const identity: ReturnType<typeof discord.lookup> = s.data.activity
     if (identity) {
       const expiry = setTimeout(
@@ -923,6 +956,8 @@ export function service(
       const q = valid.data,
         now = clock()
       try {
+        let previous: RecordRoom | undefined
+        if ((q.fromCode || q.activitySeat) && q.cmd !== 'activity') return reply('invalid')
         if (q.cmd === 'activity') {
           if (!identity) return reply('session')
           if (!allow('activity:' + uid, 24)) return reply('slow')
@@ -933,8 +968,25 @@ export function service(
             remove(mapped.code)
             mapped = undefined
           }
+          if (q.activitySeat && !q.code && !q.fromCode && s.rooms.size === 1) {
+            for (const room of rooms.values()) {
+              if (room.expires && room.expires <= now) continue
+              const seat = room.players[locate(room, uid)]
+              if (!seat || (!room.game && !seat.online && seat.until <= now)) continue
+              if (activitySeat(room, uid, identity.instance) === q.activitySeat) {
+                q.code = room.code
+                break
+              }
+            }
+          }
+          const seated = Array.from(s.rooms).find((room) => room !== s.id)
+          if (seated && seated !== (q.code || mapped?.code)) {
+            if (!q.code || q.fromCode !== seated) return reply('seat')
+            previous = rooms.get(seated)
+            if (!previous || locate(previous, uid) < 0) return reply('seat')
+            if (previous.game) return reply('started')
+          }
           q.code = q.code || mapped?.code
-          if (Array.from(s.rooms).some((room) => room !== s.id && room !== q.code)) return reply('seat')
           q.cmd = q.code ? 'join' : 'create'
           q.name = identity.name
           q.avatar = parseInt(uid.slice(0, 2), 16) % 8
@@ -948,7 +1000,12 @@ export function service(
         code = String(old?.code || q.code || '')
         if (old) {
           const cached = rooms.get(code)
-          if (identity && cached?.instance !== identity.instance && q.code !== code) {
+          if (
+            identity &&
+            (previous ||
+              (q.code && q.code !== code) ||
+              (cached?.instance !== identity.instance && q.code !== code))
+          ) {
             code = ''
             return reply('seat')
           }
@@ -1050,14 +1107,16 @@ export function service(
             p.name = identity.name
             p.portrait = identity.portrait
           }
-          s.join(code)
-          if (p.online) {
+          if (!previous) s.join(code)
+          if (p.online && !previous) {
             if (updated) commit(r)
             return reply()
           }
-          p.online = true
-          p.until = 0
-          p.since = r.v + 1
+          if (!p.online) {
+            p.online = true
+            p.until = 0
+            p.since = r.v + 1
+          }
         } else {
           if (i < 0 || !s.rooms.has(code)) return reply('seat')
           if (q.cmd === 'history') {
@@ -1130,7 +1189,20 @@ export function service(
           apply(r, i, q, now)
         }
         reconcile(r, now, retention)
-        commit(r, uid, q.action)
+        if (previous) {
+          // Only surrender the old seat after all destination checks succeed.
+          // A second window still in the old lobby keeps its own subscription.
+          const source = structuredClone(previous)
+          if (!anotherTab(source.code)) source.players[locate(source, uid)] = null
+          reconcile(source, now, retention)
+          commit(r, uid, q.action, false, {
+            previous: source,
+            detach: () => {
+              s.leave(source.code)
+              s.join(code)
+            },
+          })
+        } else commit(r, uid, q.action)
         reply()
       } catch (e) {
         const reason = e instanceof Error ? e.message : ''
@@ -1145,13 +1217,7 @@ export function service(
     s.on('disconnecting', () => {
       for (const code of s.rooms) {
         const r = structuredClone(rooms.get(code))
-        if (
-          !r ||
-          Array.from(io.sockets.adapter.rooms.get(code) || []).some(
-            (id) => id !== s.id && io.sockets.sockets.get(id)?.data.uid === uid,
-          )
-        )
-          continue
+        if (!r || anotherTab(code)) continue
         const p = r.players[locate(r, uid)]
         if (p) {
           p.online = false

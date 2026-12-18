@@ -14,7 +14,11 @@ Short captures knock the other piece into a single tumble. A move of four or mor
 
 [বাংলা setup, verification and rollback guide](docs/DISCORD.md) · [Activity artwork](docs/discord) · [Phone lobby](docs/screenshots/discord-lobby.png)
 
-Launch from Discord to join the same Activity table, or invite a browser guest with the existing private link. Regular web play still uses guest sessions. Rich Presence runs inside the Activity. The optional Discord integration requires a server-side secret and verified proxy requests or instance membership. The public pages are available at `/privacy`, `/terms` and `/discord`, with `?lang=bn` for বাংলা. Run `npm run test:discord` after building to exercise the official SDK against a simulated client and a local TLS proxy.
+Launch from Discord to join the shared Activity table. **Join by code** sits next to **Invite Friends**. A six-character code or private link switches only your seat, and the original room stays intact if the destination is unavailable. On smaller screens, open **Rules** to review the settings. A reload in the same tab can restore a private seat when session storage is available. Keep the room code if you plan to close the Activity.
+
+On the website, tap the home board to replay its opening capture. The preview uses the game renderer and pauses after one move. Reduced motion, low graphics and data saver keep the preview still.
+
+Regular web play still uses guest sessions. Rich Presence runs inside the Activity. The optional Discord integration requires a server-side secret and verified proxy requests or instance membership. The public pages are available at `/privacy`, `/terms` and `/discord`, with `?lang=bn` for বাংলা. Run `npm run test:discord` after building to exercise the official SDK against a simulated client and a local TLS proxy.
 
 ## Find your seat
 

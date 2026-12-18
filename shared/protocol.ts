@@ -29,7 +29,7 @@ export type ResumeMatch = {
   seat: number
   expires: number
 }
-export type View = Room & { me: number; activityRoom?: boolean }
+export type View = Room & { me: number; activityRoom?: boolean; activitySeat?: string }
 export type Message = {
   photo?: string
   mine: boolean
@@ -63,6 +63,8 @@ export type Request = {
   cmd: Cmd
   action: string
   code?: string
+  fromCode?: string
+  activitySeat?: string
   v?: number
   id?: string
   name?: string

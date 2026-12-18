@@ -44,8 +44,8 @@ export function publicPages(app: Express) {
       [
         l('Discord Activity', 'Discord Activity'),
         l(
-          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. Your Discord name and avatar path stay in server memory. Your device may cache the picture for an hour. We do not save OAuth tokens in the game database.',
-          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। Discord-এর নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। ডেটাবেসে OAuth টোকেন রাখা হয় না।',
+          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. When you join another room by code, the Activity tab temporarily remembers a seat reference so you can reload. Your Discord name and avatar path stay in server memory. Your device may cache the picture for an hour. We do not save OAuth tokens in the game database.',
+          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। কোড দিয়ে অন্য রুমে যোগ দিলে রিলোডের পর ফিরে আসার জন্য Activity ট্যাবে আসনের একটি অস্থায়ী চিহ্ন রাখা হয়। Discord-এর নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। ডেটাবেসে OAuth টোকেন রাখা হয় না।',
         ),
       ],
       [
@@ -120,8 +120,8 @@ export function publicPages(app: Express) {
       [
         l('Meet at one board', 'এক বোর্ডে সবাই'),
         l(
-          'Allow profile identification and activity status. Everyone joining the same Activity enters the same table automatically. Use Invite Friends or share a private browser link.',
-          'প্রোফাইল পরিচয় ও খেলার অবস্থা দেখানোর অনুমতি দিন। একই Activity থেকে সবাই একই টেবিলে আসবেন। Invite Friends চাপুন অথবা ব্যক্তিগত ব্রাউজার লিংক পাঠান।',
+          'Allow profile identification and activity status. The Activity opens a shared table. Choose Invite Friends to bring friends in. To switch tables, choose Join by code and paste a room code or a private link.',
+          'প্রোফাইল পরিচয় ও খেলার অবস্থা দেখানোর অনুমতি দিন। একই Activity থেকে সবাই একই টেবিলে আসবেন। বন্ধুদের ডাকতে Invite Friends চাপুন। অন্য টেবিলে যেতে Join by code বা কোড দিয়ে যোগ দিন চাপুন। তারপর রুম কোড বা ব্যক্তিগত লিংক দিন।',
         ),
       ],
       [

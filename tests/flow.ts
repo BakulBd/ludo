@@ -38,6 +38,13 @@ try {
   const [a, b] = pages
   await a.goto(url)
   assert.equal(await a.locator('footer a').first().getAttribute('href'), 'https://github.com/BakulBd/ludo')
+  // The cover never writes a practice match, emits gameplay sounds or navigates.
+  const replay = a.getByRole('button', { name: 'Replay the dice roll and capture' })
+  await replay.waitFor()
+  assert.equal(await a.evaluate(() => Reflect.get(window, 'tones')), 0)
+  await replay.click()
+  await replay.waitFor({ state: 'hidden' })
+  assert.equal(a.url(), url + '/')
   await a.getByText('Create Room').click()
   await a.waitForURL('**/r/*')
   await a.getByText('Edit name & avatar').click()
