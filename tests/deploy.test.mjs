@@ -24,6 +24,8 @@ case "$SIMULATE" in
   ok) echo published; exit 0 ;;
   refused) echo 'ssh: connect to host test.example port 22: Connection refused' >&2 ;;
   timeout) echo 'ssh: connect to host test.example port 22: Connection timed out' >&2 ;;
+  crlf) printf 'ssh: connect to host test.example port 22: Connection timed out\\r\\n' >&2 ;;
+  mixed) printf 'Permission denied (publickey).\\r\\nssh: connect to host test.example port 22: Connection refused\\r\\n' >&2 ;;
   partial) echo 'Deploying game'; echo 'ssh: connect to host test.example port 22: Connection timed out' >&2 ;;
   auth) echo 'Permission denied (publickey).' >&2 ;;
   key) echo 'Host key verification failed.' >&2 ;;
@@ -58,13 +60,14 @@ exit 255
 }
 
 test('production retry is limited to an unestablished connection on the first runner', (t) => {
-  for (const mode of ['refused', 'timeout']) {
+  for (const mode of ['refused', 'timeout', 'crlf']) {
     assert.deepEqual(run(t, mode), [0, 'retry=true'])
     assert.deepEqual(run(t, mode, 'deploy-retry'), [255, ''])
   }
 })
 test('success, bad identity, uncertain disconnect and rollback never repeat a release', (t) => {
-  for (const mode of ['auth', 'key', 'partial', 'disconnect']) assert.deepEqual(run(t, mode), [255, ''])
+  for (const mode of ['auth', 'key', 'partial', 'disconnect', 'mixed'])
+    assert.deepEqual(run(t, mode), [255, ''])
   assert.deepEqual(run(t, 'rollback'), [1, ''])
   assert.deepEqual(run(t, 'ok'), [0, ''])
   assert.deepEqual(run(t, 'ok', 'deploy', 'sha-' + '2'.repeat(40)), [2, ''])

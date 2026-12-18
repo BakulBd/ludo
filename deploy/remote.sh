@@ -23,7 +23,9 @@ cat "$dir/out"
 cat "$dir/err" >&2
 # Only a definite pre-connect failure can move to a different GitHub runner.
 # Fail closed for a host key error, denied login, remote error, or interrupted session.
-unreachable='^ssh: connect to host [^ ]+ port [0-9]+: (Connection timed out|Connection refused|Network is unreachable|No route to host)$'
+# OpenSSH can terminate stderr lines with CRLF even on Linux runners.
+# Accept exactly one optional trailing CR, never other diagnostics.
+unreachable=$'^ssh: connect to host [^ ]+ port [0-9]+: (Connection timed out|Connection refused|Network is unreachable|No route to host)\r?$'
 if [[ $GITHUB_JOB == deploy && $status == 255 && ! -s $dir/out ]] &&
    grep -Eq "$unreachable" "$dir/err" &&
    ! grep -Evq "$unreachable" "$dir/err"; then
