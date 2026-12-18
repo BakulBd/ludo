@@ -200,9 +200,18 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
   // on a large monitor without multiplying a 4K board by its display scale.
   useLayoutEffect(() => {
     const edge = Math.max(1, size.width, size.height)
-    const target = Math.max(low ? 1 : 1.45, window.devicePixelRatio)
-    props.resolution(Math.max(1, Math.min(target, low ? 1.25 : 2.5, (low ? 1024 : 1792) / edge)))
-    invalidate()
+    // A small docked Activity can afford sharper text and bevels without
+    // the fill cost of supersampling a full-size desktop board.
+    let query: MediaQueryList
+    function resize() {
+      const target = Math.max(low ? 1 : Math.max(1.45, Math.min(2, 560 / edge)), window.devicePixelRatio || 1)
+      props.resolution(Math.max(1, Math.min(target, low ? 1.25 : 2.5, (low ? 1024 : 1792) / edge)))
+      invalidate()
+      query = matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)')
+      query.addEventListener('change', resize, { once: true })
+    }
+    resize()
+    return () => query.removeEventListener('change', resize)
   }, [size.width, size.height, low, props.resolution, invalidate])
   const { pieces, path, rot, occupied, targetSize } = useMemo(
     () => layout(props),

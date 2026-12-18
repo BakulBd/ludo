@@ -154,15 +154,38 @@ try {
   await admin.locator('[name=password]').fill(password)
   await admin.locator('[name=username]').fill(process.env.ADMIN_USERNAME || 'Bakul')
   await action('Sign in').click()
+  await admin.locator('.defaultsPanel summary').click()
+  await admin.getByLabel('Future match settings for').selectOption({ index: 1 })
+  await admin.getByLabel('Future weight for 4').fill('50')
+  assert.equal(await admin.locator('.futureGrid output').nth(3).innerText(), '50%')
+  await action('Save default').click()
+  await admin.getByText('Saved for future matches', { exact: true }).waitFor()
+  await action('Remove default').click()
+  await admin.getByText(/Future matches · 0 saved/).waitFor()
+  await admin.locator('.defaultsPanel summary').click()
   await admin.getByText('Live match controls', { exact: false }).click()
-  await admin.getByLabel('Weight for 6').fill('50')
-  assert.equal(await admin.locator('.weightGrid output').last().innerText(), '50%')
+  await admin.getByLabel('Apply to', { exact: true }).selectOption({ index: 1 })
+  await admin.getByLabel('Weight for 6', { exact: true }).fill('50')
+  assert.equal(await admin.locator('.liveOps .weightGrid output').last().innerText(), '50%')
   await action('Apply odds').click()
-  await a.locator('.customBadge').click()
-  await a.locator('.oddsRow').first().getByText('50%').waitFor()
+  await admin.getByText(/Custom match · #1/).waitFor()
+  await admin
+    .getByText(/Player statistics/)
+    .first()
+    .click()
+  assert.equal(await admin.locator('.playerPicks button').count(), 2)
+  await admin.locator('.playerPicks button').last().click()
+  await admin.getByText(/Dice statistics/).click()
+  await admin.locator('.overallStats .rollChart').waitFor()
+  for (const p of pages) {
+    assert.equal(await p.locator('.customBadge,.oddsRow,.weightGrid').count(), 0)
+    assert.equal(await p.locator('.turnMarker').count(), 1)
+    assert.equal(
+      await p.locator('.turnMarker').getAttribute('data-corner'),
+      await p.locator('.score.active').getAttribute('data-corner'),
+    )
+  }
   await a.screenshot({ path: 'docs/screenshots/custom.png' })
-  await a.keyboard.press('Escape')
-  await b.locator('.customBadge').waitFor()
   for (const width of [320, 390, 844, 1440]) {
     await admin.setViewportSize({ width, height: 900 })
     assert(

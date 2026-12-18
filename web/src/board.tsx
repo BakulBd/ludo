@@ -464,6 +464,13 @@ export const Board = memo(
             </Suspense>
           </Guard>
         )}
+        {!props.hero && props.game && props.game.phase !== 'finished' && props.active !== undefined && (
+          <span
+            aria-hidden="true"
+            className={'turnMarker c' + props.active + (props.reduce ? ' still' : '')}
+            data-corner={boardCorner(props.active, props.me ?? 3, !!props.fixed)}
+          />
+        )}
         {props.overlay}
       </div>
     )

@@ -86,13 +86,37 @@ export function normalize(s: string) {
   return s.trim().split(/[?#]/)[0].replace(/\/$/, '').split('/').pop()!.replace(/[\s-]/g, '').toUpperCase()
 }
 export type Policy = { accepting: boolean; notice: string }
+export type ManagedGame = Game & { controls?: import('./odds.ts').MatchControls }
+export type PlayerStats = {
+  faces: number[]
+  autoRolls: number
+  blocked: number
+  moves: number
+  bonus: number
+  captures: number
+  homes: number
+}
+export type DiceDefault = { subject: string; id: string; weights: number[]; expires: number; updated: number }
+export type AdminRoom = Omit<View, 'game'> & {
+  game: ManagedGame | null
+  stats?: PlayerStats[]
+  partialStats?: boolean
+  discord: boolean
+  subjects: (string | null)[]
+}
 export type Report = {
   policy: Policy
   uptime: number
   archivedMessages: number
   connections: number
 
-  rooms: View[]
+  rooms: AdminRoom[]
+  diceDefaults: DiceDefault[]
+  faces: number[]
+  moves: number
+  autoRolls: number
+  blocked: number
+  bonus: number
   online: number
   guests: number
   joins: number

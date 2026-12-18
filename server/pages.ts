@@ -58,8 +58,8 @@ export function publicPages(app: Express) {
       [
         l('How long data stays', 'কতদিন তথ্য থাকে'),
         l(
-          'Room chat is available for up to seven days. The server removes older messages during cleanup. A room normally expires 15 minutes after everyone disconnects. The activity log keeps up to 2,000 recent entries, which may include guest names and results. Aggregate statistics may remain. Restricted backups can contain older records until rotated. The managed deployment keeps the latest 14 backups by default.',
-          'রুমের চ্যাট সর্বোচ্চ সাত দিন দেখা যায়। নিয়মিত পরিষ্কারের সময় সার্ভার পুরোনো বার্তা মুছে দেয়। সবাই চলে যাওয়ার সাধারণত ১৫ মিনিট পর রুমের মেয়াদ শেষ হয়। সর্বশেষ ২,০০০টি ঘটনার লগে অতিথির নাম ও ফলাফল থাকতে পারে। মোট পরিসংখ্যান রাখা হতে পারে। সুরক্ষিত ব্যাকআপে পুরোনো রেকর্ড থাকতে পারে। পরিচালিত সার্ভারে ডিফল্টভাবে সর্বশেষ ১৪টি ব্যাকআপ থাকে।',
+          'Room chat is available for up to seven days. The server removes older messages during cleanup. A room normally expires 15 minutes after everyone disconnects. The activity log keeps up to 2,000 recent entries, which may include guest names and results. Aggregate statistics may remain. A saved match preference uses a one-way identifier. It lasts until the browser guest session expires or, for Discord, until cleared by an administrator or through a deletion request. Restricted backups can contain older records until rotated. The managed deployment keeps the latest 14 backups by default.',
+          'রুমের চ্যাট সর্বোচ্চ সাত দিন দেখা যায়। নিয়মিত পরিষ্কারের সময় সার্ভার পুরোনো বার্তা মুছে দেয়। সবাই চলে যাওয়ার সাধারণত ১৫ মিনিট পর রুমের মেয়াদ শেষ হয়। সর্বশেষ ২,০০০টি ঘটনার লগে অতিথির নাম ও ফলাফল থাকতে পারে। মোট পরিসংখ্যান রাখা হতে পারে। ভবিষ্যৎ খেলার সেটিংস একমুখী পরিচয়চিহ্ন দিয়ে রাখা হয়। ব্রাউজারে অতিথির সেশনের মেয়াদ শেষ হলে তা মুছে যায়। Discord-এর ক্ষেত্রে অ্যাডমিন মুছলে বা মুছে ফেলার অনুরোধ কার্যকর হলে তা মুছে যায়। সুরক্ষিত ব্যাকআপে পুরোনো রেকর্ড থাকতে পারে। পরিচালিত সার্ভারে ডিফল্টভাবে সর্বশেষ ১৪টি ব্যাকআপ থাকে।',
         ),
       ],
       [
@@ -89,8 +89,8 @@ export function publicPages(app: Express) {
       [
         l('Rules and results', 'নিয়ম ও ফলাফল'),
         l(
-          'Review the lobby rules before starting. Quick opening can guarantee a six within three rolls. Bots can take over disconnected seats. Administrators may lock or close rooms, change colors or dice odds and award results. Open the Custom badge to inspect special match settings. Results have no cash value.',
-          'শুরুর আগে রুমের নিয়ম দেখুন। দ্রুত শুরুর নিয়মে প্রথম তিন দানে ছয় নিশ্চিত হতে পারে। সংযোগ বিচ্ছিন্ন হলে বট খেলতে পারে। অ্যাডমিন রুম বন্ধ বা লক করতে, রং বা পাশার সম্ভাবনা বদলাতে এবং ফল নির্ধারণ করতে পারেন। বিশেষ নিয়ম দেখতে কাস্টম চিহ্ন খুলুন। ফলাফলের আর্থিক মূল্য নেই।',
+          'Review the lobby rules before starting. Quick opening can guarantee a six within three rolls. Bots can take over disconnected seats. Administrators may lock or close rooms, change colors or dice odds and award results. Changes are noted in match rules and results. Results have no cash value.',
+          'শুরুর আগে রুমের নিয়ম দেখুন। দ্রুত শুরুর নিয়মে প্রথম তিন দানে ছয় নিশ্চিত হতে পারে। সংযোগ বিচ্ছিন্ন হলে বট খেলতে পারে। অ্যাডমিন রুম বন্ধ বা লক করতে, রং বা পাশার সম্ভাবনা বদলাতে এবং ফল নির্ধারণ করতে পারেন। ম্যাচের নিয়ম ও ফলাফলে পরিবর্তনের উল্লেখ থাকবে। ফলাফলের আর্থিক মূল্য নেই।',
         ),
       ],
       [

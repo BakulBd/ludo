@@ -1,3 +1,4 @@
+import { diceDefaults, subject, uniform } from './dice-defaults.ts'
 import { publicPages } from './pages.ts'
 import { choose } from './bot.ts'
 import { activityOrigin } from '../shared/discord.ts'
@@ -13,7 +14,7 @@ import { parseCookie, stringifySetCookie } from 'cookie'
 import { Server } from 'socket.io'
 import { z } from 'zod'
 import { faceAt, totalWeight } from '../shared/odds.ts'
-import { colors, type Game, seats, start, defaults, move, roll, legal, moving } from '../shared/game.ts'
+import { colors, seats, start, defaults, move, roll, legal, moving } from '../shared/game.ts'
 import {
   alphabet,
   type Policy,
@@ -23,6 +24,8 @@ import {
   type Reply,
   type Room,
   type View,
+  type ManagedGame,
+  type PlayerStats,
 } from '../shared/protocol.ts'
 const slot = z.int().min(0).max(3)
 const roomCode = z
@@ -77,6 +80,7 @@ const schema = z.strictObject({
   rules: z
     .strictObject({
       pairs: z.boolean(),
+      blockade: z.boolean().optional(),
       ranked: z.boolean(),
       quick: z.boolean(),
       one: z.boolean(),
@@ -94,7 +98,10 @@ const schema = z.strictObject({
   auto: z.boolean().optional(),
 })
 type Guest = Player & { uid: string; until: number; since: number; pauseUsed?: boolean; portrait?: string }
-export type RecordRoom = Omit<Room, 'players'> & {
+export type RecordRoom = Omit<Room, 'players' | 'game'> & {
+  game: ManagedGame | null
+  stats?: PlayerStats[]
+  partialStats?: boolean
   instance?: string
   players: (Guest | null)[]
   channel: string
@@ -123,6 +130,27 @@ function snapshot(r: RecordRoom) {
 // An opaque hint scoped to the table, verified player and Discord instance.
 // Possession alone can neither claim a seat nor reveal a room code.
 const activitySeat = (r: RecordRoom, uid: string, instance: string) => hash(r.channel + uid + instance)
+function newStats(): PlayerStats[] {
+  return seats.map(() => ({
+    faces: [0, 0, 0, 0, 0, 0],
+    autoRolls: 0,
+    blocked: 0,
+    moves: 0,
+    bonus: 0,
+    captures: 0,
+    homes: 0,
+  }))
+}
+// All socket acknowledgements and broadcasts pass through this projection.
+function publicGame(game: ManagedGame | null) {
+  if (!game) return null
+  const { controls, ...state } = game
+  if (controls) {
+    state.custom = true
+    if (controls.awarded) state.awarded = true
+  }
+  return state
+}
 function view(r: RecordRoom, uid: string, photo: (path: string) => string, instance?: string): View {
   const { code, v, mode, rules, paused, game } = r
   return {
@@ -131,7 +159,7 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     mode,
     rules,
     paused,
-    game,
+    game: publicGame(game),
     me: locate(r, uid),
     activityRoom: instance ? r.instance === instance : undefined,
     activitySeat: instance && r.instance !== instance ? activitySeat(r, uid, instance) : undefined,
@@ -222,6 +250,8 @@ function rematch(r: RecordRoom, now: number) {
     return begin(r, now)
   }
   r.game = null
+  delete r.stats
+  delete r.partialStats
   r.held = ''
   r.paused = 0
   r.autoAt = 0
@@ -232,6 +262,8 @@ function rematch(r: RecordRoom, now: number) {
 function begin(r: RecordRoom, now: number) {
   const order = active(r)
   if (order.length !== r.players.filter(Boolean).length) fail('offline')
+  r.stats = newStats()
+  delete r.partialStats
   r.game = start(randomUUID(), r.mode, r.rules, order, order[randomInt(order.length)], now)
   r.players.forEach((p) => {
     if (p) p.vote = false
@@ -239,7 +271,7 @@ function begin(r: RecordRoom, now: number) {
   r.held = ''
   r.paused = 0
 }
-function draw(g: Game) {
+function draw(g: ManagedGame) {
   const row = g.controls?.weights[g.turn]
   return row ? faceAt(row, randomInt(totalWeight(row))) : randomInt(1, 7)
 }
@@ -331,6 +363,7 @@ export function service(
     'SELECT id,stamp,name,avatar,body,sender,sender=? AS mine FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
   )
   db.exec('CREATE TABLE IF NOT EXISTS configuration(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  const profiles = diceDefaults(db, clock)
   const readPolicy = db.prepare("SELECT value FROM configuration WHERE key='policy'").get()
   let policy: Policy = readPolicy ? JSON.parse(String(readPolicy.value)) : { accepting: true, notice: '' }
   const getGuest = db.prepare('SELECT 1 FROM guests WHERE uid=? AND expires>?')
@@ -357,6 +390,7 @@ export function service(
   }
   const sweep = setInterval(() => {
     discord.sweep()
+    profiles.clean()
     cleanChat.run(clock() - retentionChat)
     for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
     db.prepare('DELETE FROM guests WHERE expires<=?').run(clock())
@@ -515,19 +549,43 @@ export function service(
       if (p && !old?.players.some((o) => o?.uid === p.uid)) event('joins', archivedName(p))
     const g = r.game
     if (!g) return
-    if (old?.game?.id !== g.id) {
+    const prior = old?.game?.id === g.id ? old.game : null
+    if (!prior) {
+      profiles.initialize(g, r.players)
       event('matches', r.mode + ' · ' + g.order.map((i) => archivedName(r.players[i]!)).join(', '))
       if (r.mode === 'teams') add.run('teams', 1)
     }
-    if (g.last?.kind === 'move' && old?.game?.last?.at !== g.last.at) {
-      add.run('captures', g.last.victims?.length || 0)
-      if (g.last.to === 56) add.run('homes', 1)
+    const action = g.last
+    // Count resolved actions once, in the same transaction as the room snapshot.
+    // A teammate can move another color's pawn. Credit the player taking the turn.
+    if (action && prior?.last?.at !== action.at) {
+      if (!r.stats) {
+        r.stats = newStats()
+        r.partialStats = true
+      }
+      const player = r.stats[action.by]
+      const count = (key: Exclude<keyof PlayerStats, 'faces'>, n = 1) => {
+        if (!n) return
+        player[key] += n
+        add.run(key, n)
+      }
+      if (action.kind === 'move') {
+        count('moves')
+        count('captures', action.victims?.length ?? 0)
+        if (action.to === 56) count('homes')
+        if (action.bonus) count('bonus')
+      } else {
+        player.faces[action.die - 1]++
+        add.run('face' + action.die, 1)
+        if (action.auto) count('autoRolls')
+        if (action.kind !== 'roll') count('blocked')
+      }
     }
-    if (g.controls && old?.game?.controls?.revision !== g.controls.revision) {
+    if (g.controls && prior?.controls?.revision !== g.controls.revision) {
       const ctl = g.controls
       const audit = ctl.awarded
         ? 'Awarded · ' + colors[g.winner!] + ' · ' + archivedName(r.players[g.winner!]!)
-        : ctl.swaps !== (old?.game?.controls?.swaps ?? 0)
+        : ctl.swaps !== (prior?.controls?.swaps ?? 0)
           ? 'Colors · ' + g.order.map((c) => colors[c] + ' ' + archivedName(r.players[c]!)).join(', ')
           : 'Dice 1–6 · ' +
             g.order.map((c) => colors[c] + ' ' + (ctl.weights[c]?.join('/') || 'standard')).join(', ')
@@ -548,6 +606,7 @@ export function service(
     admins = new Map<string, number>()
   app.get('/admin', (_req, res) => res.sendFile(resolve('web/dist/index.html')))
   app.use('/api/admin', express.json({ limit: '2kb' }), (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store')
     if (!salt || !digest || !/^[a-f0-9]{64}$/.test(digest)) return res.sendStatus(503)
     if (req.method === 'POST' && req.headers.origin !== origin) return res.sendStatus(403)
     const session = hash(parseCookie(req.headers.cookie || '').orbit_admin || '')
@@ -620,7 +679,12 @@ export function service(
       awarded: 0,
       captures: 0,
       homes: 0,
+      moves: 0,
+      autoRolls: 0,
+      blocked: 0,
+      bonus: 0,
       ...totals,
+      faces: Array.from({ length: 6 }, (_, i) => totals['face' + (i + 1)] ?? 0),
       policy,
       uptime: Math.floor(process.uptime()),
       connections: io.sockets.sockets.size,
@@ -628,7 +692,15 @@ export function service(
         .prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
         .get(clock() - retentionChat)!.n,
       guests: db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n,
-      rooms: all.map((r) => view(r, '', discord.photo)),
+      diceDefaults: profiles.list(),
+      rooms: all.map((r) => ({
+        subjects: r.players.map((p) => (p ? subject(p.uid) : null)),
+        ...view(r, '', discord.photo),
+        game: r.game,
+        stats: r.stats,
+        partialStats: r.partialStats,
+        discord: !!r.instance,
+      })),
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
       history: db.prepare('SELECT * FROM activity ORDER BY rowid DESC LIMIT 200').all(),
     })
@@ -644,6 +716,39 @@ export function service(
     .array(z.int().min(0).max(100))
     .length(6)
     .refine((row) => totalWeight(row) > 0)
+  const defaultEdit = z.strictObject({
+    subject: z.union([z.literal('global'), z.string().regex(/^[0-9a-f]{64}$/)]),
+    id: z.uuid().nullable(),
+    weights: weights.nullable(),
+  })
+  app.post('/api/admin/defaults', (req, res) => {
+    const parsed = defaultEdit.safeParse(req.body)
+    if (!parsed.success) return res.sendStatus(400)
+    const { subject: key, id, weights: row } = parsed.data
+    const person =
+      key === 'global'
+        ? undefined
+        : [...rooms.values()].flatMap((r) => r.players).find((p) => p && subject(p.uid) === key)
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      if (!profiles.save(key, id, row, person ?? undefined)) {
+        db.exec('ROLLBACK')
+        return res.sendStatus(409)
+      }
+      adminEvent(
+        'Orbit',
+        'Future dice · ' +
+          (key === 'global' ? 'Everyone' : key.slice(0, 8)) +
+          ' · ' +
+          (row?.join('/') ?? 'Reset'),
+      )
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+    res.json({ ok: true })
+  })
   const control = z.discriminatedUnion('cmd', [
     z.strictObject({
       ...matchKey,
@@ -668,11 +773,16 @@ export function service(
       if (a === b || !r.players[a]?.online || !r.players[b]?.online || g.ranks.length)
         return res.sendStatus(409)
       ;[r.players[a], r.players[b]] = [r.players[b], r.players[a]]
+      ;[ctl.weights[a], ctl.weights[b]] = [ctl.weights[b], ctl.weights[a]]
+      if (r.stats) {
+        const stats = r.stats
+        ;[stats[a], stats[b]] = [stats[b], stats[a]]
+      }
       ctl.swaps++
     } else {
       if (q.target !== null && !g.order.includes(q.target)) return res.sendStatus(409)
       if (q.cmd === 'odds') {
-        const row = q.weights?.every((n) => n === q.weights![0]) ? null : q.weights
+        const row = uniform(q.weights)
         for (const c of g.order) if (q.target === null || c === q.target) ctl.weights[c] = row
       } else {
         g.winner = q.target
@@ -766,6 +876,7 @@ export function service(
           r.players[a] = null
           if (cmd === 'revoke') {
             db.prepare('DELETE FROM guests WHERE uid=?').run(p.uid)
+            profiles.forget(p.uid)
             discord.revoke(p.uid)
             for (const sock of io.sockets.sockets.values()) if (sock.data.uid === p.uid) sock.disconnect(true)
           }

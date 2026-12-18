@@ -331,13 +331,17 @@ try {
       }
       return fail
     })
-    assert.deepEqual(issues, [], JSON.stringify({ mode, width, height, issues }))
     if (process.env.UI_OUT)
       await host.page.screenshot({
         path: join(process.env.UI_OUT, mode + '-' + width + 'x' + height + '.png'),
       })
+    assert.deepEqual(issues, [], JSON.stringify({ mode, width, height, issues }))
   }
   for (const [w, h] of [
+    [163, 473],
+    [180, 550],
+    [240, 420],
+    [280, 500],
     [320, 568],
     [360, 640],
     [844, 390],
@@ -351,6 +355,7 @@ try {
   ])
     await inspect(w, h, 'lobby')
   await host.frame.locator('.language').click()
+  await inspect(163, 473, 'bn')
   await inspect(340, 335, 'bn')
   await inspect(320, 568, 'bn')
   await host.frame.locator('.compactRules').tap()
@@ -363,10 +368,14 @@ try {
   assert.equal(await visitor.lobby(), code)
   const guest = await client(url)
   const target = (await guest.cmd('create', { name: 'Browser guest' })).state!
-  await visitor.page.setViewportSize({ width: 320, height: 568 })
+  await visitor.page.setViewportSize({ width: 163, height: 473 })
   await visitor.frame.locator('.joinByCode').tap()
   const input = visitor.frame.locator('#externalRoom')
   await input.fill(code)
+  if (process.env.UI_OUT) await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'small-join.png') })
+  const field = await input.boundingBox()
+  assert(field && field.x >= 0 && field.x + field.width <= 163)
+  await visitor.page.setViewportSize({ width: 320, height: 568 })
   assert(await visitor.frame.locator('form.roomCode button').isDisabled())
   await input.fill('AAAAAA')
   await visitor.frame.locator('form.roomCode button').click()
@@ -391,6 +400,7 @@ try {
   await visitor.frame.locator('.goHome').tap()
   await visitor.frame.getByText('Go home', { exact: true }).tap()
   for (const [width, height] of [
+    [163, 473],
     [320, 568],
     [568, 320],
     [390, 844],
@@ -440,6 +450,10 @@ try {
   await host.frame.locator('.boardDock canvas').first().waitFor()
   await host.shot('game')
   for (const [width, height] of [
+    [163, 473],
+    [180, 550],
+    [240, 420],
+    [280, 500],
     [528, 527],
     [520, 520],
     [460, 430],
@@ -471,6 +485,22 @@ try {
       rect && rect.y >= -1 && rect.y + rect.height <= height + 1,
       JSON.stringify({ width, height, rect }),
     )
+    if (width === 163) {
+      assert(rect.width >= 150)
+      await host.frame.locator('.reactToggle').tap({ timeout: 3000 })
+      const tray = await host.frame.locator('.reactions').boundingBox()
+      assert(tray && tray.x >= 0 && tray.x + tray.width <= width + 1)
+      await host.frame.locator('.reactToggle').tap({ timeout: 3000 })
+      await host.frame.locator('.controls .chatBtn button').tap()
+      await host.frame.locator('.chat input').waitFor()
+      await host.frame.locator('.chat form button').first().tap()
+      if (process.env.UI_OUT) await host.page.screenshot({ path: join(process.env.UI_OUT, 'small-chat.png') })
+      for (const sel of ['.chat input', '.chat form button:last-child', '.chatEmoji button:last-child']) {
+        const b = await host.frame.locator(sel).boundingBox()
+        assert(b && b.x >= 0 && b.x + b.width <= width + 1, JSON.stringify({ sel, b }))
+      }
+      await host.frame.locator('dialog .close').tap()
+    }
     if (width === 390 && height === 844) assert(rect.width >= 380)
     if (width === 480 && height === 320) assert(rect.width >= 190)
     if (width === 528) {
@@ -481,7 +511,10 @@ try {
       await host.frame.locator('.reactToggle').click()
     }
     const cards = await host.frame.locator('.score').evaluateAll((els) => els.map((el) => el.clientWidth))
-    assert(cards.length === 4 && Math.min(...cards) > 86, JSON.stringify({ width, height, cards }))
+    assert(
+      cards.length === 4 && Math.min(...cards) > Math.min(86, width * 0.4),
+      JSON.stringify({ width, height, cards }),
+    )
     for (const sel of [
       '.controls .die',
       '.controls .reactToggle',

@@ -1,7 +1,6 @@
 import { Playback } from './playback.ts'
 import { activityOrigin, website } from '../../shared/discord.ts'
 import type { Activity } from './discord.ts'
-import { chance } from '../../shared/odds.ts'
 import { lazy as ReactLazy, useEffect, useState, useRef, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -508,28 +507,14 @@ function App() {
       setModal('')
       resetReactions()
     }
-    if (old?.game?.id !== state.game?.id && opened.current === 'odds') setModal('')
-    if (
-      state.game?.controls &&
-      state.game.phase !== 'finished' &&
-      old?.game?.controls?.revision !== state.game.controls.revision
-    ) {
-      const swaps = (old?.game?.controls?.swaps ?? 0) !== state.game.controls.swaps
+    if (state.game && old?.game?.id === state.game.id && old.me !== state.me) {
       toast(
-        swaps
-          ? pref.current.bn
-            ? 'অ্যাডমিন রং বদলেছেন। আপনার রং ' + ['লাল', 'হলুদ', 'সবুজ', 'নীল'][state.me]
-            : 'Admin exchanged colors · You are ' + colors[state.me]
-          : pref.current.bn
-            ? 'অ্যাডমিন পাশার নিয়ম বদলেছেন। কাস্টম চাপুন।'
-            : 'Admin changed the odds · Tap Custom',
+        pref.current.bn
+          ? 'আপনার নতুন রং ' + ['লাল', 'হলুদ', 'সবুজ', 'নীল'][state.me]
+          : 'You are now ' + colors[state.me],
       )
     }
-    if (
-      old?.game?.id !== state.game?.id ||
-      old?.me !== state.me ||
-      old?.game?.controls?.swaps !== state.game?.controls?.swaps
-    ) {
+    if (old?.game?.id !== state.game?.id || old?.me !== state.me) {
       resetReactions()
       select(undefined)
     }
@@ -1014,7 +999,7 @@ function App() {
     )
   }
   const lang = (
-    <button className="language" onClick={() => toggle('bn')}>
+    <button className="language" aria-label={l('বাংলা', 'EN')} onClick={() => toggle('bn')}>
       <Globe2 />
       {l('বাংলা', 'EN')}
     </button>
@@ -1061,17 +1046,22 @@ function App() {
   const skill = (k: number) => [l('Easy', 'সহজ'), l('Normal', 'মাঝারি'), l('Hard', 'কঠিন')][k]
   const ruleText = (u: Rules) =>
     [
-      u.quick
-        ? l('A 6 within your first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')
-        : g?.controls?.weights.some(Boolean)
-          ? l('Custom odds', 'কাস্টম সম্ভাবনা')
-          : l('Random rolls only', 'প্রতি দানে সমান সম্ভাবনা'),
+      ...(g?.custom ? [l('Custom match', 'কাস্টম ম্যাচ')] : []),
+      ...(u.quick ? [l('A 6 within your first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')] : []),
       l('Enter on ', 'গুটি বের হবে ') + (u.one ? l('1 or 6', '১ বা ৬ পেলে') : l('6', '৬ পেলে')),
       l('Exact finish', 'ঠিক দানে ঘরে ঢুকুন'),
       l('Safe stars', 'তারায় নিরাপদ'),
       u.pairs
         ? l('Land on pairs · Match their numbers to capture', 'জোড়ার ঘরে ওঠা যায়। কাটতে সমান গুটি লাগবে')
         : l('Capture entire enemy stacks', 'একসঙ্গে থাকা সব প্রতিপক্ষের গুটি কাটা যাবে'),
+      ...(u.blockade
+        ? [
+            l(
+              'Cannot pass a rival pair outside safe stars',
+              'তারার বাইরে প্রতিপক্ষের একই রঙের জোড়া টপকানো যাবে না',
+            ),
+          ]
+        : []),
       l('Extra roll for 6', '৬ পেলে আবার চাল') +
         (u.capture ? l(', capture', ', কাটলে') : '') +
         (u.finish ? l(', finish', ', ঘরে নিলে') : ''),
@@ -1127,6 +1117,7 @@ function App() {
   ]
   const advanced: [keyof Rules, string][] = [
     ['pairs', l('Match stack size to capture', 'কাটতে অন্তত সমান গুটি লাগবে')],
+    ['blockade', l('Block passing over rival pairs', 'প্রতিপক্ষের জোড়া টপকানো বন্ধ')],
     ['ranked', l('Play for all places', 'সবার স্থান নির্ধারণ করুন')],
     ['quick', l('A 6 within the first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')],
     ['one', l('Enter on 1 or 6', '১ বা ৬ পেলে বের হবে')],
@@ -1490,7 +1481,7 @@ function App() {
             setCode(e.target.value)
             setJoinError('')
           }}
-          placeholder={l('Code or invite link', 'কোড বা লিংক')}
+          placeholder={l('Code or link', 'কোড বা লিংক')}
           autoCapitalize="characters"
           enterKeyHint="go"
         />
@@ -1811,7 +1802,7 @@ function App() {
                   {r.code}
                   <Copy />
                 </button>
-                <button onClick={() => copy(invite)}>
+                <button aria-label={l('Copy link', 'লিংক কপি')} onClick={() => copy(invite)}>
                   <Link2 />
                   {l('Copy link', 'লিংক কপি')}
                 </button>
@@ -1872,7 +1863,11 @@ function App() {
             </div>
             <div className="lobbyRules">{lobbyRules}</div>
             {embedded && (
-              <button className="compactRules" onClick={() => setModal('roomRules')}>
+              <button
+                className="compactRules"
+                aria-label={l('Rules', 'নিয়ম')}
+                onClick={() => setModal('roomRules')}
+              >
                 <BookOpen size={16} />
                 {l('Rules', 'নিয়ম')}
               </button>
@@ -1978,17 +1973,6 @@ function App() {
                     {marks[displayed]} {color(displayed)}
                   </b>
                   <span>{title}</span>
-                  {g.controls && (
-                    <button
-                      className="customBadge"
-                      onClick={() => {
-                        setNotice('')
-                        setModal('odds')
-                      }}
-                    >
-                      {l('Custom', 'কাস্টম')}
-                    </button>
-                  )}
                   {fixed && last && !rolling && last.by === displayed ? (
                     <strong className="turnDie">
                       {String.fromCodePoint(0x2680 + last.die - 1)} {last.die}
@@ -2127,9 +2111,9 @@ function App() {
               {mode(team)} · {Math.floor((g.ended - g.started) / 60000)}m{' '}
               {Math.floor((g.ended - g.started) / 1000) % 60}s
             </p>
-            {g.controls && (
+            {g.custom && (
               <p className="customResult">
-                {g.controls.awarded
+                {g.awarded
                   ? l('Winner declared by admin', 'অ্যাডমিন বিজয়ী ঘোষণা করেছেন')
                   : l('Custom match', 'কাস্টম ম্যাচ')}
               </p>
@@ -2184,42 +2168,6 @@ function App() {
             <>
               <h2>{joinLabel}</h2>
               {roomForm}
-            </>
-          ) : modal === 'odds' && g?.controls ? (
-            <>
-              <h2>{l('Custom match', 'কাস্টম ম্যাচ')}</h2>
-              <p>
-                {l(
-                  'The admin can change colors, dice chances or declare the result. These are the current chances per roll.',
-                  'অ্যাডমিন রং ও পাশার সম্ভাবনা বদলাতে বা ফল ঘোষণা করতে পারেন। প্রতি দানের বর্তমান সম্ভাবনা দেখুন।',
-                )}
-              </p>
-              {g.rules.quick && (
-                <p>
-                  {l(
-                    'Quick opening guarantees a six by roll three.',
-                    'দ্রুত শুরুর নিয়মে প্রথম তিন দানে ছক্কা নিশ্চিত।',
-                  )}
-                </p>
-              )}
-              {g.order.map((i) => {
-                const row = g.controls!.weights[i] ?? [1, 1, 1, 1, 1, 1]
-                return (
-                  <div className={'oddsRow c' + i} key={i}>
-                    <b>
-                      {marks[i]} {color(i)} · {name(i)}
-                    </b>
-                    <div>
-                      {row.map((n, j) => (
-                        <span key={j}>
-                          <strong>{String.fromCodePoint(0x2680 + j)}</strong>
-                          {chance(n, row)}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
             </>
           ) : modal === 'resume' ? (
             <div className="matchList">

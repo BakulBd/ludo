@@ -884,37 +884,15 @@ dialog.shallow .messages {
   color: var(--gold);
   background: #fff1;
 }
-.customBadge {
-  position: relative;
-  z-index: 1;
-  margin-left: auto;
-  font-size: 12px;
-  color: #ffdb85;
-  padding: 2px 7px;
-  min-height: 28px;
-  border: 1px solid #efb66077;
-  border-radius: 10px;
-  background: #30243e;
-}
-.customBadge + strong {
-  margin-left: 0;
-}
-.customResult,
-.oddsRow b {
+.customResult {
   color: var(--c, var(--gold));
 }
-.oddsRow {
-  margin-top: 12px;
-  overflow-wrap: anywhere;
-}
-.oddsRow > div,
 .weightGrid {
   margin-top: 6px;
   display: grid;
   gap: 4px;
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
-.oddsRow > div span,
 .weightGrid > div {
   display: grid;
   text-align: center;
@@ -929,8 +907,7 @@ dialog.shallow .messages {
   gap: 6px;
   padding: 7px 4px;
 }
-.weightGrid span,
-.oddsRow strong {
+.weightGrid span {
   font: 30px/1 sans-serif;
   color: #ffe5aa;
 }
@@ -1025,11 +1002,6 @@ dialog.shallow .messages {
   }
   .weightGrid > div {
     font-size: 13px;
-  }
-}
-@media (max-width: 360px) {
-  .oddsRow > div {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (orientation: landscape) and (max-height: 650px) {

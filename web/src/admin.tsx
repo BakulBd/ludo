@@ -21,10 +21,10 @@ import {
   Network,
 } from 'lucide-react'
 import { chance, totalWeight } from '../../shared/odds.ts'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { Sky } from './sky.tsx'
 import { Avatar } from './avatar.tsx'
-import type { Report, View } from '../../shared/protocol.ts'
+import type { Report, AdminRoom, PlayerStats } from '../../shared/protocol.ts'
 import { colors, count, seats, type Rules } from '../../shared/game.ts'
 const statIcons = [
   Radio,
@@ -53,14 +53,257 @@ function requestAdmin(path: string, body?: object) {
   )
 }
 type LiveProps = {
-  room: View
+  room: AdminRoom
   l: (en: string, bn: string) => string
   submit: (data: object) => Promise<boolean>
+}
+function Distribution({
+  stats,
+  l,
+}: {
+  stats: Pick<PlayerStats, 'faces' | 'autoRolls' | 'blocked' | 'moves' | 'bonus'>
+  l: LiveProps['l']
+}) {
+  const total = totalWeight(stats.faces)
+  const max = Math.max(1, ...stats.faces)
+  return (
+    <div className="distribution">
+      <div className="rollChart">
+        {stats.faces.map((n, i) => (
+          <div key={i}>
+            <span aria-label={String(i + 1)}>{String.fromCodePoint(0x2680 + i)}</span>
+            <strong>{n.toLocaleString()}</strong>
+            <i>
+              <i style={{ width: (n / max) * 100 + '%' }} />
+            </i>
+            <small>{total ? chance(n, stats.faces) : '–'}</small>
+          </div>
+        ))}
+      </div>
+      <div className="metrics">
+        {[
+          [l('Rolls', 'দান'), total],
+          [l('Auto rolls', 'স্বয়ংক্রিয় দান'), stats.autoRolls],
+          [l('No move', 'চাল হয়নি'), stats.blocked],
+          [l('Moves', 'চাল'), stats.moves],
+          [l('Bonus', 'বোনাস'), stats.bonus],
+        ].map(([label, n]) => (
+          <span key={label}>
+            {label} <b>{n.toLocaleString()}</b>
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+function MatchStats({ room: r, l }: Pick<LiveProps, 'room' | 'l'>) {
+  const [selected, select] = useState(r.game!.order[0])
+  const stats = r.stats?.[selected]
+  if (!stats) return null
+  return (
+    <details className="matchStats">
+      <summary>
+        {l('Player statistics', 'খেলোয়াড়ের পরিসংখ্যান')} · {r.discord ? 'Discord' : 'Web'}
+      </summary>
+      <div className="playerPicks">
+        {r.game!.order.map((i) => {
+          const p = r.players[i]!
+          return (
+            <button key={i} className={'c' + i} aria-pressed={selected === i} onClick={() => select(i)}>
+              <Avatar i={p.avatar} photo={p.photo} />
+              <span>{p.name}</span>
+            </button>
+          )
+        })}
+      </div>
+      <Distribution stats={stats} l={l} />
+      <div className="metrics">
+        <span>
+          {l('Captures', 'গুটি কাটা')} <b>{stats.captures}</b>
+        </span>
+        <span>
+          {l('Home', 'ঘরে পৌঁছেছে')} <b>{stats.homes}</b>
+        </span>
+      </div>
+      {r.partialStats && (
+        <small>{l('Only turns since the update are included.', 'আপডেটের পরের দানগুলো গণনা করা হয়েছে।')}</small>
+      )}
+    </details>
+  )
+}
+function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 'l' | 'submit'>) {
+  const [subject, pick] = useState('global')
+  const [draft, edit] = useState<{ id: string | null; fields: string[] }>()
+  const [notice, say] = useState('')
+  const [busy, pending] = useState(false)
+  const names = new Map([['global', l('Everyone · server default', 'সবার জন্য · সার্ভারের মূল সেটিংস')]])
+  for (const room of data.rooms)
+    room.subjects.forEach((key, i) => {
+      if (key) names.set(key, room.players[i]!.name + ' · ' + room.code + ' · ' + key.slice(0, 8))
+    })
+  for (const row of data.diceDefaults) {
+    if (!names.has(row.subject))
+      names.set(
+        row.subject,
+        (row.expires ? l('Guest', 'অতিথি') : 'Discord') + ' · ' + row.subject.slice(0, 8),
+      )
+  }
+  const profile = data.diceDefaults.find((v) => v.subject === subject)
+  const global = data.diceDefaults.find((v) => v.subject === 'global')
+  const current = profile?.weights ?? global?.weights ?? [10, 10, 10, 10, 10, 10]
+  const id = profile?.id ?? null
+  const fields = draft?.fields ?? current.map(String)
+  const values = fields.map(Number)
+  const invalid =
+    fields.some((v) => v === '' || !Number.isInteger(+v) || +v < 0 || +v > 100) || !totalWeight(values)
+  const stale = (draft && draft.id !== id) || !names.has(subject)
+  async function save(row: number[] | null) {
+    const changes = row
+      ? row.map((n) => chance(n, row)).join(' / ')
+      : l('Remove saved settings', 'সেভ করা হার মুছুন')
+    if (
+      stale ||
+      busy ||
+      !confirm([l('Future matches', 'পরের ম্যাচগুলো'), names.get(subject), changes].join(' · ') + '?')
+    )
+      return
+    pending(true)
+    const ok = await submit({ subject, id, weights: row })
+    pending(false)
+    edit(undefined)
+    say(
+      ok
+        ? l('Saved for future matches', 'পরের ম্যাচের জন্য সেভ হয়েছে')
+        : l(
+            'Settings changed or player unavailable. Check and retry.',
+            'সেটিংস বদলেছে অথবা খেলোয়াড় নেই। যাচাই করে আবার চেষ্টা করুন।',
+          ),
+    )
+    if (ok && !row && !data.rooms.some((r) => r.subjects.includes(subject))) pick('global')
+  }
+  return (
+    <details className="matchStats defaultsPanel">
+      <summary>
+        {l('Future matches', 'পরের ম্যাচগুলো')} · {data.diceDefaults.length} {l('saved', 'সেভ করা')}
+      </summary>
+      <div className="liveGrid">
+        <section>
+          <select
+            disabled={busy}
+            aria-label={l('Future match settings for', 'পরের ম্যাচে কার জন্য')}
+            value={subject}
+            onChange={(e) => {
+              pick(e.target.value)
+              edit(undefined)
+              say('')
+            }}
+          >
+            {!names.has(subject) && <option value={subject}>{l('Player unavailable', 'খেলোয়াড় নেই')}</option>}
+            {[...names].map(([key, name]) => (
+              <option key={key} value={key}>
+                {data.diceDefaults.some((d) => d.subject === key) ? '★ ' : ''}
+                {name}
+              </option>
+            ))}
+          </select>
+          <div className="weightGrid futureGrid">
+            {fields.map((value, i) => (
+              <div key={i}>
+                <span aria-hidden="true">{String.fromCodePoint(0x2680 + i)}</span>
+                <input
+                  disabled={busy || !!stale}
+                  type="number"
+                  min="0"
+                  max="100"
+                  inputMode="numeric"
+                  aria-label={l('Future weight for ', 'পরের ম্যাচে মান ') + (i + 1)}
+                  value={value}
+                  onChange={(e) => {
+                    const next = [...fields]
+                    next[i] = e.target.value
+                    edit({ id, fields: next })
+                    say('')
+                  }}
+                />
+                <output>{invalid ? '–' : chance(values[i], values)}</output>
+              </div>
+            ))}
+          </div>
+          {invalid ? (
+            <small className="warn">
+              {l(
+                'Enter six whole weights from 0 to 100 with a positive total.',
+                '০ থেকে ১০০ পর্যন্ত ছয়টি পূর্ণসংখ্যা দিন। অন্তত একটি শূন্যের বেশি হতে হবে।',
+              )}
+            </small>
+          ) : (
+            values.some((v) => !v) && (
+              <small className="warn">
+                {l('Zero can prevent entry or finishing.', 'শূন্য দিলে খেলা আটকে যেতে পারে।')}
+              </small>
+            )
+          )}
+          {stale && (
+            <button
+              className="back"
+              onClick={() => {
+                edit(undefined)
+                pick('global')
+              }}
+            >
+              {l('Selection changed · Reload', 'পরিবর্তন হয়েছে · আবার দেখুন')}
+            </button>
+          )}
+          <div className="ops">
+            <button
+              className="back"
+              disabled={busy || invalid || !!stale || (!draft && !!profile)}
+              onClick={() => save(values)}
+            >
+              {l('Save default', 'সেভ করুন')}
+            </button>
+            <button className="back" disabled={busy || !profile || !!stale} onClick={() => save(null)}>
+              {l('Remove default', 'মুছুন')}
+            </button>
+          </div>
+        </section>
+        <section>
+          <h4>{profile ? l('Saved setting', 'সেভ করা হার') : l('Inherited setting', 'ডিফল্ট হার')}</h4>
+          <small>
+            {l(
+              'New online matches and rematches only. A personal setting takes priority over the server default. Quick opening can still force a six.',
+              'নতুন অনলাইন ম্যাচ ও রিম্যাচে প্রযোজ্য। ব্যক্তিগত হার আগে কার্যকর হবে। দ্রুত শুরুর নিয়মে ছয় নিশ্চিত থাকতে পারে।',
+            )}
+          </small>
+          <small>
+            {l(
+              'A guest is recognized by their browser session. Discord settings follow the account. Matching names alone never share settings.',
+              'অতিথির সেটিংস ব্রাউজারের সেশন পর্যন্ত থাকে। Discord-এ অ্যাকাউন্ট দিয়ে চেনা হয়। শুধু নাম মিললে এক হবে না।',
+            )}
+          </small>
+          {profile && (
+            <small>
+              {l('Updated', 'আপডেট')} · {new Date(profile.updated).toLocaleString()}
+              <br />
+              {profile.expires
+                ? l('Expires', 'মেয়াদ') + ' · ' + new Date(profile.expires).toLocaleString()
+                : l('Until removed', 'মুছে দেওয়ার আগ পর্যন্ত')}
+            </small>
+          )}
+          {notice && <p role="status">{notice}</p>}
+        </section>
+      </div>
+    </details>
+  )
 }
 function LiveControls({ room: r, l, submit }: LiveProps) {
   const g = r.game!
   const [seat, choose] = useState(-1)
-  const [draft, setDraft] = useState<string[]>()
+  const revision = g.controls?.revision ?? 0
+  const [edit, setEdit] = useState<{ revision: number; fields: string[] }>()
+  const stale = edit && edit.revision !== revision
+  const draft = stale ? undefined : edit?.fields
+  const setDraft = (fields?: string[]) => setEdit(fields ? { revision, fields } : undefined)
   const [first, setFirst] = useState(g.order[0])
   const [second, setSecond] = useState(g.order[1])
   const [winner, setWinner] = useState(-1)
@@ -74,7 +317,7 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
   const invalid =
     fields.some((x) => x === '' || !Number.isInteger(+x) || +x > 100 || +x < 0) || totalWeight(values) === 0
   const title = (i: number) => l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i]) + ' · ' + r.players[i]!.name
-  const all = l('All colors', 'সব রং')
+  const all = l('All players', 'সব খেলোয়াড়')
   const target = seat === -1 ? null : seat
   const scope = target === null ? all : title(target)
   const team = g.mode === 'teams'
@@ -112,6 +355,7 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
         <section>
           <h4>{l('Dice chances', 'পাশার সম্ভাবনা')}</h4>
           <select
+            disabled={busy}
             aria-label={l('Apply to', 'কার জন্য')}
             value={seat}
             onChange={(e) => {
@@ -125,15 +369,23 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
           </select>
           <small>
             {l(
-              'Set weights from 0 to 100. Percentages update automatically. Everyone sees changes.',
-              '০ থেকে ১০০ লিখুন। শতকরা হার নিজে থেকেই বদলাবে। সবাই পরিবর্তন দেখবেন।',
+              'Set a weight of 0–100 per face. Settings follow the player if colors change. Only admins see these values.',
+              '০ থেকে ১০০ লিখুন। রং বদলালেও খেলোয়াড়ের হার অপরিবর্তিত থাকবে। শুধু অ্যাডমিন এই মানগুলো দেখবেন।',
             )}
           </small>
+          {stale && (
+            <small className="warn">
+              {l(
+                'Settings changed. Check the player and enter new values.',
+                'সেটিংস বদলেছে। খেলোয়াড় দেখে নতুন মান দিন।',
+              )}
+            </small>
+          )}
           {mixed && !draft && (
             <small className="warn">
               {l(
-                'Colors differ. Pick a color to inspect or edit all together.',
-                'প্রতি রঙের হার আলাদা। একটি রং বাছুন অথবা একসঙ্গে বদলান।',
+                'Players have different settings. Choose one player or update everyone.',
+                'খেলোয়াড়দের হার আলাদা। একজনকে বাছুন অথবা একসঙ্গে বদলান।',
               )}
             </small>
           )}
@@ -142,6 +394,7 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
               <div key={i}>
                 <span aria-hidden="true">{String.fromCodePoint(0x2680 + i)}</span>
                 <input
+                  disabled={busy}
                   type="number"
                   min="0"
                   max="100"
@@ -161,6 +414,11 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
               </div>
             ))}
           </div>
+          {target !== null && r.stats && (
+            <small>
+              {l('Observed rolls · 1–6', 'প্রাপ্ত দান · ১–৬')} · {r.stats[target].faces.join(' / ')}
+            </small>
+          )}
           {invalid && (
             <small className="warn">
               {l(
@@ -310,18 +568,29 @@ export default function Admin() {
       return
     }
   }
+  const sequence = useRef(0)
+  const signedIn = useRef(false)
   const update = async () => {
+    const request = ++sequence.current
     try {
-      const status = await api('status')
-      if (!status) return
-      if (status.ok && !(await status.json()).authenticated) {
-        set(undefined)
-        return
+      if (!signedIn.current) {
+        const status = await api('status')
+        if (!status || request !== sequence.current) return
+        if (!status.ok || !(await status.json()).authenticated) {
+          if (status.status === 503) message(l('Set ADMIN_HASH on the server.', 'সার্ভারে ADMIN_HASH দিন।'))
+          return
+        }
       }
-      const res = status.ok ? await api('report') : status
+      const res = await api('report')
+      if (request !== sequence.current) return
       if (!res) return
-      if (res.ok) set(await res.json())
-      else {
+      if (res.ok) {
+        const next: Report = await res.json()
+        if (request !== sequence.current) return
+        signedIn.current = true
+        set(next)
+      } else {
+        signedIn.current = false
         set(undefined)
         if (res.status === 503) message(l('Set ADMIN_HASH on the server.', 'সার্ভারে ADMIN_HASH দিন।'))
       }
@@ -341,7 +610,7 @@ export default function Admin() {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
-  async function manage(r: View, cmd: string, a = 0, b = 0, rules?: Rules) {
+  async function manage(r: AdminRoom, cmd: string, a = 0, b = 0, rules?: Rules) {
     if (
       !confirm(
         l('Confirm action', 'নিশ্চিত করুন') +
@@ -393,6 +662,7 @@ export default function Admin() {
   const ruleList: [keyof Rules, string][] = [
     ['quick', l('Quick opening', 'দ্রুত শুরু')],
     ['pairs', l('Protect pairs', 'জোড়া সুরক্ষা')],
+    ['blockade', l('Block passing over rival pairs', 'প্রতিপক্ষের জোড়া টপকানো বন্ধ')],
     ['one', l('Entry on 1 too', '১ পেলেও বের হবে')],
     ['ranked', l('Continue for ranks', 'সবার স্থান নির্ধারণ')],
     ['capture', l('Capture bonus', 'কাটলে বোনাস')],
@@ -462,6 +732,8 @@ export default function Admin() {
                   message(l('Could not sign out. Try again.', 'সাইন আউট হয়নি। আবার চেষ্টা করুন।'))
                   return
                 }
+                ++sequence.current
+                signedIn.current = false
                 set(undefined)
                 change(undefined)
                 search('')
@@ -579,6 +851,29 @@ export default function Admin() {
                 )
               })}
             </div>
+            <FutureSettings
+              data={data}
+              l={l}
+              submit={async (body) => {
+                const res = await api('defaults', body)
+                if (!res) return false
+                await update()
+                return res.ok
+              }}
+            />
+            <details className="matchStats overallStats">
+              <summary>
+                {l('Dice statistics', 'পাশার পরিসংখ্যান')} · {totalWeight(data.faces).toLocaleString()}{' '}
+                {l('rolls', 'দান')}
+              </summary>
+              <Distribution stats={data} l={l} />
+              <small>
+                {l(
+                  'Recorded rolls across online matches, including quick openings and custom games.',
+                  'দ্রুত শুরু ও পরিবর্তিত ম্যাচসহ সব অনলাইন খেলার রেকর্ড করা দান।',
+                )}
+              </small>
+            </details>
             <input
               className="code"
               type="search"
@@ -697,6 +992,7 @@ export default function Admin() {
                         )
                       )
                     })}
+                    {r.game && <MatchStats key={r.game.id} room={r} l={l} />}
                     {r.game?.controls && (
                       <small>
                         {r.game.controls.awarded

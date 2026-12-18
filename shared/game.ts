@@ -1,4 +1,3 @@
-import type { MatchControls } from './odds.ts'
 import { moveMs, blockedMs, rollReadyMs } from './timing.ts'
 export type Point = [number, number]
 export const colors = ['Red', 'Yellow', 'Green', 'Blue']
@@ -43,7 +42,7 @@ export const defaults = {
   penalty: true,
   seconds: 30,
 }
-export type Rules = typeof defaults
+export type Rules = typeof defaults & { blockade?: boolean }
 export type Mode = 'classic' | 'teams'
 export type Action = {
   at: number
@@ -59,7 +58,8 @@ export type Action = {
   bonus?: boolean
 }
 export type Game = {
-  controls?: MatchControls
+  custom?: boolean
+  awarded?: boolean
   id: string
   mode: Mode
   rules: Rules
@@ -122,6 +122,23 @@ export const progress = (g: Game, c: number) =>
   count(g, c) * 1000 + g.pawns[c].reduce((s, p) => s + Math.max(p, 0), 0)
 export const ally = (g: Game, c: number, d: number) => c === d || (g.mode === 'teams' && c % 2 === d % 2)
 export const moving = (g: Game) => (g.mode === 'teams' && count(g, g.turn) === 4 ? (g.turn + 2) % 4 : g.turn)
+// A blockade affects only intermediate ring cells. Landing, leaving a shared
+// cell and walking into a private lane are separate decisions.
+export function canPass(g: Game, pawns: number[][], color: number, from: number, steps: number) {
+  if (!g.rules.blockade || steps < 2 || from < 0 || from >= 50) return true
+  for (let p = from + 1; p < from + steps && p < 51; p++) {
+    const cell = index(color, p)
+    if (safe.includes(cell)) continue
+    for (const rival of g.order) {
+      if (ally(g, color, rival)) continue
+      const distance = (cell - 13 * rival + 52) % 52
+      if (distance >= 51) continue
+      let n = 0
+      for (const q of pawns[rival]) if (q === distance && ++n === 2) return false
+    }
+  }
+  return true
+}
 export const legal = (g: Game) =>
   g.phase !== 'move'
     ? []
@@ -129,9 +146,9 @@ export const legal = (g: Game) =>
         const c = moving(g),
           p = g.pawns[c][t]
         if (p < 0) return g.die === 6 || (g.rules.one && g.die === 1)
-        return p + g.die <= 56
+        return p + g.die <= 56 && canPass(g, g.pawns, c, p, g.die)
       })
-// An occupied square never blocks a move. Only the arriving side attacks,
+// An occupied destination never blocks landing. Only the arriving side attacks,
 // and only its pieces already on that square count as reinforcements.
 export function strength(g: Game, pawns: number[][], side: number, cell: number) {
   let n = 0

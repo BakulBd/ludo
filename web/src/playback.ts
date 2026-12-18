@@ -36,14 +36,7 @@ export class Playback {
     const latest = queued?.state ?? this.visible
     if (latest?.code === state.code && latest.v > state.v) return
     const g = state.game
-    if (
-      sync ||
-      !g?.last ||
-      latest?.game?.id !== g.id ||
-      latest.me !== state.me ||
-      g.controls?.awarded ||
-      g.controls?.swaps !== latest.game.controls?.swaps
-    ) {
+    if (sync || !g?.last || latest?.game?.id !== g.id || latest.me !== state.me || g.awarded) {
       this.reset()
       this.show(next, next.clock)
       return

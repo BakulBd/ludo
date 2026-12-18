@@ -14,7 +14,7 @@ These are the house rules for this game. The host selects the mode, seats and sw
 
 Red, yellow, green and blue start at ring indices 0, 13, 26 and 39. The 52-cell shared path is generated from one 13-coordinate quadrant. Yard progress is −1. Progress 0–50 follows the shared ring, 51–55 follows the five private cells and 56 finishes in the middle. Ring cells 0, 8, 13, 21, 26, 34, 39 and 47 are safe and marked by stars. Finishing requires an exact roll.
 
-You can pass or land on occupied cells. Sharing a star never captures. On any other shared track cell, only the arriving side attacks, and only when a piece lands. Moving away does not trigger a capture. Partners never capture each other.
+By default you can pass or land on occupied cells. The optional “Block passing over rival pairs” switch stops a move that would cross two or more pieces of a single rival color on a non-star ring cell. You can still land there, move off that cell, pass your own team or pass a star. This switch is independent of the capture rule. Sharing a star never captures. On any other shared track cell, only the arriving side attacks, and only when a piece lands. Moving away does not trigger a capture. Partners never capture each other.
 
 With the default pair rule, count the arriving piece and all friendly pieces already on the destination. In Teams both colors on a side count together. In Classic each rival color is evaluated separately. An equal or larger attacking group sends all of that rival’s pieces back to their own yards. Smaller groups share the cell and earn no capture bonus. For example, a single blue landing on two greens leaves three pieces on the square. A second blue arriving while the first is still there returns both greens. Three defenders require three attackers. Taking multiple pieces counts each captured piece and grants at most one bonus roll.
 
@@ -42,11 +42,15 @@ The board highlights every legal token. When there are multiple choices, match t
 
 ## Custom online matches
 
-The admin can change a live room from the console. A Custom badge stays beside the turn indicator for that match. Tap it to inspect the current odds for every color. Interventions appear in the activity log. A result awarded by an admin is labelled on the results screen and counted separately in the report.
+The admin can change a live room from the console. The rules and results identify a modified match. Socket updates, sync and acknowledgements omit all weights, administrative revisions and private statistics. Interventions appear in the activity log. A result awarded by an admin is labelled on the results screen and counted separately in the report.
 
-Each color starts with equal odds. Each of the six weights is an integer from 0 to 100. The chance of a face is its weight divided by the total. A row of zeroes is invalid. Zeroing a face can prevent entry or exact finishes. Reset the odds if play stalls. The server draws a cryptographically random ticket for the rolling color, including automatic rolls. Quick opening still has priority on the third attempt. A pending roll stays unchanged.
+Without a saved setting each player starts with equal odds. Each of the six weights is an integer from 0 to 100. The chance of a face is its weight divided by the total. A row of zeroes is invalid. Zeroing a face can prevent entry or exact finishes. Reset the odds if play stalls. The server draws a cryptographically random ticket for the rolling color, including automatic rolls. Quick opening still has priority on the third attempt. A pending roll stays unchanged.
 
-The admin may exchange two connected players before anyone ranks. The pawns, scores, dice settings, remaining time and pending roll stay with the colors. The players exchange control of those colors. Declaring a winner immediately ends a live match and replaces any provisional standings. Both partners win together in Teams. Completed results are final. A rematch keeps the current seating and restores standard dice settings.
+The admin may exchange two connected players before anyone ranks. The pawns, scores, remaining time and pending roll stay with the colors. Live weights and per-player statistics move with the player. The players exchange control of those colors. Declaring a winner immediately ends a live match and replaces any provisional standings. Both partners win together in Teams. Completed results are final. A rematch keeps the current seating and clears any live edits.
+
+**Future matches** applies to new online games including rematches. Personal settings override the server default. Removing a personal setting restores inheritance. A guest is identified by their browser session until it expires or is revoked. A Discord account uses a one-way identifier until removal. The saved table contains no display names or avatar URLs. Resetting future settings does not change a game in progress.
+
+**Player statistics** counts the actual die after quick opening, including blocked rolls and third sixes. Bonus counts moves granting an extra turn. Automatic rolls include missed deadlines and disconnected seats. Partner assists credit the actor. Player counters reset for a new match. The aggregate chart includes all online rolls since instrumentation began.
 
 ## Pass & play
 

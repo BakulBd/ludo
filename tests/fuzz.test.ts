@@ -31,7 +31,7 @@ const layouts: [Game['mode'], number[]][] = [
   ['classic', [0, 1, 2, 3]],
   ['teams', [0, 1, 2, 3]],
 ]
-const keys = ['pairs', 'ranked', 'quick', 'one', 'capture', 'finish', 'penalty'] as const
+const keys = ['blockade', 'pairs', 'ranked', 'quick', 'one', 'capture', 'finish', 'penalty'] as const
 
 function check(g: Game, now: number) {
   assert.ok(g.order.includes(g.turn), 'turn belongs to a player')
@@ -65,7 +65,7 @@ function check(g: Game, now: number) {
 
 test('random matches on every layout and rule set always finish consistently', () => {
   let games = 0
-  for (let mask = 0; mask < 128; mask++) {
+  for (let mask = 0; mask < 2 ** keys.length; mask++) {
     const rules: Rules = { ...defaults }
     keys.forEach((k, i) => (rules[k] = !!(mask & (1 << i))))
     for (const [mode, order] of layouts) {
@@ -90,5 +90,5 @@ test('random matches on every layout and rule set always finish consistently', (
       games++
     }
   }
-  assert.equal(games, 128 * layouts.length)
+  assert.equal(games, 2 ** keys.length * layouts.length)
 })

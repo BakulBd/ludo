@@ -32,7 +32,7 @@ Select **vs Computer** for an offline match against one to three computer player
 
 Open the production home page over HTTPS or localhost while online. Wait for **Ready to reopen offline** in Pass & play before disconnecting. Reopen the home address in the same browser and use Resume local. Clearing or evicting browser storage can remove the save or cached game. Local games run entirely on the device. Online rooms, network chat and admin reports require a connection. Both modes offer fullscreen with a compact focus view when browser fullscreen is unavailable.
 
-Quick opening, protected pairs and playing for remaining places are enabled by default. Switch off Quick opening for independent random rolls from the start in a standard match. A Custom badge on an online game opens the current odds for each color. See [rules](docs/RULES.md) for the exact policy.
+Quick opening, protected pairs and playing for remaining places are enabled by default. Switch off Quick opening for independent random rolls from the start in a standard match. The host can also block passing over rival pairs. Match rules and results identify modified games. The dice settings and private analytics are restricted to the administrator. See [rules](docs/RULES.md) for the exact policy.
 
 ## Run locally
 
@@ -58,7 +58,7 @@ printf '%s' "$PW" | node deploy/password.mjs
 unset PW
 ```
 
-Restart the process or recreate the container after changes. Admin uses a separate 8-hour HttpOnly session. It can show counts, room members, captures and results, search recent activity, change lobby seats, teams or host, remove guests, revoke a lobby guest's session, and close a room. Admins can also export a JSON report, pause new room creation, post a home announcement, lock or unlock a lobby, shuffle teams, set lobby rules, mute chat and reactions for a seat, and clear a room’s chat. Confirm the room and player before taking action. Closing a room ends it for everyone. Live match controls allow color exchanges, per-color dice weights and a declared winner. Changes are logged and shown to players. See [custom match rules](docs/RULES.md#custom-online-matches). Removing a guest does not ban new guests who know the link.
+Restart the process or recreate the container after changes. Admin uses a separate 8-hour HttpOnly session. It can show counts, room members, captures and results, search recent activity, change lobby seats, teams or host, remove guests, revoke a lobby guest's session, and close a room. Admins can also export a JSON report, pause new room creation, post a home announcement, lock or unlock a lobby, shuffle teams, set lobby rules, mute chat and reactions for a seat, and clear a room’s chat. Confirm the room and player before taking action. Closing a room ends it for everyone. Live match controls allow color exchanges, per-player dice weights and a declared winner. Use Future matches to save a server default or individual overrides. The admin report tracks actual rolls, moves, bonus turns, automatic rolls and missed moves. Changes are logged. See [custom match rules](docs/RULES.md#custom-online-matches). Removing a guest does not ban new guests who know the link.
 
 ## Deployment and data
 

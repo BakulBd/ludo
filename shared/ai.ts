@@ -1,4 +1,4 @@
-import { legal, preview, moving, index, safe, ally, strength, type Game } from './game.ts'
+import { legal, preview, moving, index, safe, ally, strength, canPass, type Game } from './game.ts'
 
 // Shared opponent brain for computer seats and disconnected players.
 // It sees only the public board and the current die. It never peeks at future rolls.
@@ -36,7 +36,9 @@ export function danger(g: Game, pawns: Board, c: number, cell: number) {
       // Yard pieces enter on their start cell, which is always safe, so only ring pieces threaten.
       if (!ring(q)) return
       const dist = (cell - index(d, q) + 52) % 52
-      if (q + dist <= 50) miss *= 1 - hit(dist)
+      if (!hit(dist) || q + dist > 50) return
+      if (canPass(g, pawns, d, q, Math.min(6, dist)) && (dist <= 6 || canPass(g, pawns, d, q + 6, dist - 6)))
+        miss *= 1 - hit(dist)
     })
   })
   return 1 - miss
@@ -74,7 +76,7 @@ function pressure(g: Game, pawns: Board, side: number) {
           const cell = index(d, q)
           if (safe.includes(cell)) return
           const dist = (cell - index(c, p) + 52) % 52
-          if (dist < 1 || dist > 6 || p + dist > 50) return
+          if (dist < 1 || dist > 6 || p + dist > 50 || !canPass(g, pawns, c, p, dist)) return
           if (!g.rules.pairs || strength(g, pawns, c, cell) + 1 >= strength(g, pawns, d, cell))
             n += worth(q) / 30
         })

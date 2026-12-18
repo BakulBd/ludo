@@ -1,7 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, scryptSync } from 'node:crypto'
-import { boot, group, origin } from './client.ts'
+import { boot, group, origin, client } from './client.ts'
 import { faceAt, totalWeight } from '../shared/odds.ts'
 import { defaults } from '../shared/game.ts'
 import type { Report } from '../shared/protocol.ts'
@@ -34,7 +37,9 @@ for (const team of [false, true])
       await h.cmd('rules', { rules: { ...defaults, quick: false } })
       await h.cmd('start')
       const g = h.v.game!
-      assert(!g.controls)
+      assert(!g.custom)
+      const received: string[] = []
+      for (const p of players) p.s.on('state', (v) => received.push(JSON.stringify(v)))
       const api = url + '/api/admin/'
       let cookie = ''
       const post = (path: string, data: object) =>
@@ -47,6 +52,12 @@ for (const team of [false, true])
         (await post('match', { code, match: g.id, revision, ...data })).status
       const odds = { cmd: 'odds', target: null, weights: [0, 0, 0, 0, 0, 1] }
       assert.equal(await send(0, odds), 401)
+      assert.equal((await fetch(api + 'report')).status, 401)
+      const adminReport = async (): Promise<Report> => {
+        const response = await fetch(api + 'report', { headers: { cookie } })
+        assert.match(response.headers.get('cache-control')!, /no-store/)
+        return response.json()
+      }
       const login = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
       cookie = login.headers.get('set-cookie')!.split(';')[0]
       for (const weights of [
@@ -81,19 +92,32 @@ for (const team of [false, true])
       assert.equal(opponent.v.me, g.turn)
       assert.equal(actor.v.me, old)
       assert.equal(opponent.v.game!.die, 4)
+      const swapped = (await adminReport()).rooms[0]
+      assert.deepEqual(swapped.game?.controls?.weights[old], [0, 0, 0, 1, 0, 0])
+      assert.deepEqual(swapped.game?.controls?.weights[g.turn], odds.weights)
+      assert.deepEqual(swapped.stats?.[old].faces, [0, 0, 0, 1, 0, 1])
+      assert.equal(swapped.stats?.[old].moves, 1)
+      assert.equal(swapped.stats?.[g.turn].moves, 0)
+      for (const p of players) {
+        const reply = await p.cmd('sync')
+        assert(reply.state?.game?.custom)
+        received.push(JSON.stringify(reply))
+      }
       assert.equal(await send(3, { ...odds, weights: null }), 200)
       await sync()
-      assert.deepEqual(h.v.game!.controls?.weights, [null, null, null, null])
+      assert.deepEqual((await adminReport()).rooms[0].game!.controls?.weights, [null, null, null, null])
       assert.equal(await send(4, { cmd: 'award', target: old }), 200)
       await sync()
       for (const p of players) {
         assert.equal(p.v.game!.winner, old)
         assert.equal(p.v.game!.phase, 'finished')
         assert.equal(p.v.game!.deadline, 0)
-        assert.equal(p.v.game!.controls?.awarded, true)
+        assert.equal(p.v.game!.awarded, true)
       }
       assert.equal(await send(5, { cmd: 'award', target: g.turn }), 409)
       const report: Report = await (await fetch(api + 'report', { headers: { cookie } })).json()
+      assert.deepEqual(report.faces, [0, 0, 0, 1, 0, 1])
+      assert.equal(report.moves, 1)
       assert.equal(report.finished, 1)
       assert.equal(report.custom, 1)
       assert.equal(report.awarded, 1)
@@ -105,7 +129,101 @@ for (const team of [false, true])
       }
       await sync()
       assert.notEqual(g.id, h.v.game!.id)
-      assert(!h.v.game!.controls)
+      assert(!h.v.game!.custom)
+      assert(received.length > players.length)
+      for (const packet of received)
+        assert.doesNotMatch(
+          packet,
+          /"(subjects|diceDefaults|weights|stats|controls|revision|swaps|uid|faces|partialStats)":/,
+        )
+      const rematch = (await adminReport()).rooms[0]
+      assert(!rematch.game?.controls)
+      assert(rematch.stats?.every((p) => p.moves === 0 && totalWeight(p.faces) === 0))
       assert.equal(await send(0, odds), 409)
     },
   )
+test('private defaults survive restarts, bind to guest sessions, and only change future matches', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'orbit-dice-'))
+  const file = join(dir, 'test.sqlite')
+  const password = randomUUID()
+  const hash = 'salt:' + scryptSync(password, 'salt', 32).toString('hex')
+  let now = Date.now()
+  const open = async () => {
+    process.env.ADMIN_HASH = hash
+    try {
+      return await boot(file, 900000, () => now)
+    } finally {
+      delete process.env.ADMIN_HASH
+    }
+  }
+  let app = await open()
+  t.after(async () => {
+    await app.close()
+    rmSync(dir, { force: true, recursive: true })
+  })
+  let cookie = ''
+  const post = (path: string, body: object) =>
+    fetch(app.url + '/api/admin/' + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin, cookie },
+      body: JSON.stringify(body),
+    })
+  const login = async () => {
+    const res = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
+    cookie = res.headers.get('set-cookie')!.split(';')[0]
+  }
+  const report = async (): Promise<Report> =>
+    (await fetch(app.url + '/api/admin/report', { headers: { cookie } })).json()
+  const [a, b] = await group(app.url, 2)
+  const global = { subject: 'global', id: null, weights: [0, 0, 0, 0, 0, 1] }
+  assert.equal((await post('defaults', global)).status, 401)
+  await login()
+  const subject = (await report()).rooms[0].subjects[a.v.me]!
+  const personal = { subject, id: null, weights: [0, 0, 1, 0, 0, 0] }
+  assert.equal((await post('defaults', { ...personal, subject: '0'.repeat(64) })).status, 409)
+  assert.equal((await post('defaults', { ...personal, weights: [0, 0, 0, 0, 0, 0] })).status, 400)
+  for (const entry of [global, personal]) {
+    assert.equal((await post('defaults', entry)).status, 200)
+    assert.equal((await post('defaults', entry)).status, 409)
+  }
+  const start = await a.cmd('start')
+  assert(start.state?.game?.custom)
+  assert.doesNotMatch(JSON.stringify(start), /subjects|weights|controls|diceDefaults|stats/)
+  const active = await report()
+  assert.deepEqual(active.rooms[0].game?.controls?.weights[a.v.me], personal.weights)
+  assert.deepEqual(active.rooms[0].game?.controls?.weights[b.v.me], global.weights)
+  assert.equal(active.custom, 1)
+  const actor = a.v.game!.turn === a.v.me ? a : b
+  await actor.cmd('sync')
+  const action = randomUUID()
+  assert.equal((await actor.cmd('roll', { action })).state?.game?.last?.die, actor === a ? 3 : 6)
+  await actor.cmd('roll', { action })
+  assert.equal(totalWeight((await report()).faces), 1)
+  await app.close()
+  app = await open()
+  await login()
+  const after = await report()
+  assert.deepEqual(after.diceDefaults, active.diceDefaults)
+  assert.equal(totalWeight(after.rooms[0].stats![actor.v.me].faces), 1)
+  const same = await client(app.url, a.cookie)
+  const other = await client(app.url)
+  const room = (await same.cmd('create', { name: 'Guest' })).state!
+  await other.cmd('join', { code: room.code, name: 'Guest' })
+  await same.cmd('sync')
+  assert(!(await same.cmd('start')).error)
+  const fresh = (await report()).rooms.find((r) => r.code === room.code)!
+  assert.deepEqual(fresh.game!.controls?.weights[same.v.me], personal.weights)
+  assert.deepEqual(fresh.game!.controls?.weights[other.v.me], global.weights)
+  assert(fresh.stats?.every((s) => !totalWeight(s.faces)))
+  for (const { subject, id } of after.diceDefaults) {
+    assert.equal((await post('defaults', { subject, id, weights: null })).status, 200)
+    assert.equal((await post('defaults', { subject, id, weights: null })).status, 409)
+  }
+  const reset = await report()
+  assert.equal(reset.diceDefaults.length, 0)
+  assert.deepEqual(reset.rooms.find((r) => r.code === room.code)!.game!.controls, fresh.game!.controls)
+  assert.equal((await post('defaults', personal)).status, 200)
+  now += 31 * 86400000
+  await login()
+  assert.deepEqual((await report()).diceDefaults, [])
+})

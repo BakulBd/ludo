@@ -337,3 +337,32 @@ test('classic first place stays fixed and all other places play out', () => {
   play(h)
   assert.equal(h.phase, 'finished')
 })
+test('optional blockade stops crossing, permits landing, ignores allies, stars and private lanes', () => {
+  for (const c of seats) {
+    const d = (c + 2) % 4
+    const at = (rollBy: number, blockAt = 5, at = 2) => {
+      const g = game([c, d])
+      g.rules.blockade = true
+      g.pawns[c][0] = at
+      const q = (blockAt + 26) % 52
+      g.pawns[d] = [q, q, -1, -1]
+      die(g, rollBy)
+      return g
+    }
+    assert.equal(at(4).last!.kind, 'blocked')
+    const land = at(3)
+    assert.deepEqual(legal(land), [0])
+    play(land)
+    assert.equal(land.captures[c], 0)
+    assert.equal(at(2, 5, 5).phase, 'move')
+    assert.equal(at(6, 8, 5).phase, 'move')
+    assert.equal(at(5, 1, 49).phase, 'move')
+    assert.equal(at(3, 50, 48).last!.kind, 'blocked')
+    const team = game([c, (c + 1) % 4, d, (c + 3) % 4], true)
+    team.rules.blockade = true
+    team.pawns[c][0] = 2
+    team.pawns[d] = [31, 31, -1, -1]
+    die(team, 4)
+    assert.deepEqual(legal(team), [0])
+  }
+})
