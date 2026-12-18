@@ -14,7 +14,7 @@ image=$(env_get IMAGE ghcr.io/bakulbd/ludo)
 previous=$(env_get TAG latest)
 valid_tag "$previous" || die 'Invalid currently installed tag'
 stage=$(mktemp -d "$home/.release.XXXXXX")
-box='' old_id='' installing=0
+box='' old_id='' hold='' installing=0
 # Perform all file replacements on the same filesystem. Keep the old compose
 # definition and tools around until the candidate has passed its health checks.
 install_tools() {
@@ -46,6 +46,7 @@ finish_deploy() {
     fi
     status=1
   fi
+  [[ -z $hold ]] || docker stop --timeout 10 "$hold" >/dev/null 2>&1
   [[ -z $box ]] || docker rm -v "$box" >/dev/null 2>&1
   rm -rf "$stage"
   exit "$status"
@@ -76,6 +77,11 @@ box=''
 # Do not touch the running release when the database backup fails.
 if [[ -n $running || -s $(env_get DATA_DIR ./data)/orbit.sqlite ]]; then
   "$home/bin/backup" || die 'Database backup failed. Deployment cancelled.'
+fi
+if [[ -n $running && -n $(env_get PROXY_CONTAINER) ]] &&
+   grep -q 'auth_request /__orbit_ready;' "$home/proxy/nginx.conf" 2>/dev/null; then
+  hold=$("$home/bin/hold" "$running")
+  say 'Ready to hold interrupted reads and WebSocket handshakes'
 fi
 installing=1
 install_tools "$stage/new"

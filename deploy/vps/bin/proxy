@@ -30,8 +30,20 @@ mounted=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/nginx/s
 sites=${mounted:-$(env_get PROXY_SITES_DIR)}
 has_cert() { in_proxy test -s "/etc/letsencrypt/live/$domain/fullchain.pem"; }
 
+# shellcheck disable=SC2016
+forward_game() {
+  printf '    proxy_pass $orbit_ludo;\n    proxy_http_version 1.1;\n'
+  printf '    proxy_set_header Host $host;\n'
+  printf '    proxy_set_header X-Forwarded-Proto $scheme;\n'
+  printf '    proxy_set_header X-Forwarded-For $remote_addr;\n'
+  printf '    proxy_set_header Upgrade $http_upgrade;\n'
+  printf '    proxy_set_header Connection $orbit_ludo_connection;\n'
+  printf '    proxy_read_timeout 90s;\n    proxy_buffering off;\n  }\n'
+}
+
 render() {
-  local tls=$1
+  local tls=$1 handover=0
+  if in_proxy nginx -V 2>&1 | grep -q -- --with-http_auth_request_module; then handover=1; fi
   # Self-contained on purpose: its own resolver, map and upstream variable, so it never depends
   # on the other app's configuration, and Nginx starts even while this app is stopped.
   # shellcheck disable=SC2016 # $host, $http_upgrade and friends are Nginx variables.
@@ -47,16 +59,30 @@ render() {
       printf '  ssl_certificate_key /etc/letsencrypt/live/%s/privkey.pem;\n' "$domain"
       printf '  add_header Strict-Transport-Security "max-age=31536000" always;\n'
     fi
-    printf '  resolver 127.0.0.11 valid=10s ipv6=off;\n'
+    printf '  resolver 127.0.0.11 valid=1s ipv6=off;\n  resolver_timeout 2s;\n'
     printf '  set $orbit_ludo http://orbit-ludo:3000;\n'
     printf '  location / {\n'
-    printf '    proxy_pass $orbit_ludo;\n    proxy_http_version 1.1;\n'
-    printf '    proxy_set_header Host $host;\n'
-    printf '    proxy_set_header X-Forwarded-Proto $scheme;\n'
-    printf '    proxy_set_header X-Forwarded-For $remote_addr;\n'
-    printf '    proxy_set_header Upgrade $http_upgrade;\n'
-    printf '    proxy_set_header Connection $orbit_ludo_connection;\n'
-    printf '    proxy_read_timeout 90s;\n    proxy_buffering off;\n  }\n}\n'
+    if ((handover)); then printf '    error_page 502 504 = @orbit_retry;\n'; fi
+    forward_game
+    if ((handover)); then
+      cat <<'NGINX'
+  # Only a failed upstream connection takes this path. Never replay a mutation.
+  location = /__orbit_ready {
+    internal;
+    set $orbit_wait http://orbit-ludo-wait:3001/ready;
+    proxy_pass $orbit_wait;
+    proxy_pass_request_body off;
+    proxy_pass_request_headers off;
+    proxy_set_header Content-Length "";
+    proxy_read_timeout 10s;
+  }
+  location @orbit_retry {
+    if ($request_method !~ ^(GET|HEAD)$) { return 503; }
+    auth_request /__orbit_ready;
+NGINX
+      forward_game
+    fi
+    printf '}\n'
   } >"$site"
   chmod 644 "$site"
 }

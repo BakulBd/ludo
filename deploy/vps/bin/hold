@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Temporary readiness endpoint for Nginx during a managed container replacement.
+# It gets no application credentials, player requests, database or published port.
+set -euo pipefail
+running=${1:?Expected the current game container ID}
+net=$(docker inspect --format '{{range $name,$network := .NetworkSettings.Networks}}{{range $network.Aliases}}{{if eq . "orbit-ludo"}}{{$name}}{{end}}{{end}}{{end}}' "$running")
+[[ -n $net ]] || { echo 'Missing the Orbit Ludo edge network' >&2; exit 1; }
+image=$(docker inspect --format '{{.Image}}' "$running")
+script=$(cat <<'JS'
+import { createServer } from 'node:http'
+import { setTimeout as wait } from 'node:timers/promises'
+
+// Many browser requests can fail together. Share a single readiness poll.
+let pending
+async function ready() {
+  const start = Date.now()
+  // Allow the proxy's one-second Docker DNS entry to expire.
+  await wait(1800)
+  do {
+    try {
+      const response = await fetch('http://orbit-ludo:3000/health', {
+        redirect: 'error', signal: AbortSignal.timeout(600)
+      })
+      if (response.ok && (await response.json()).ok === true) return true
+    } catch {}
+    await wait(150)
+  } while (Date.now() - start < 8300)
+  return false
+}
+const server = createServer(async (req, res) => {
+  if (req.url === '/live') return res.writeHead(204).end()
+  if (req.url !== '/ready') return res.writeHead(404).end()
+  pending ??= ready().finally(() => { pending = undefined })
+  res.writeHead(await pending ? 204 : 503).end()
+})
+server.maxConnections = 1024
+server.listen(3001)
+process.once('SIGTERM', () => server.close(() => process.exit(0)))
+setTimeout(() => process.exit(0), 300000).unref()
+JS
+)
+id=$(docker run --detach --rm --init --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory 96m --pids-limit 32 --network "$net" --network-alias orbit-ludo-wait \
+  --label io.cloudclone.ludo.role=handover --no-healthcheck --entrypoint node "$image" \
+  --input-type=module -e "$script")
+if ! docker exec "$id" node --input-type=module -e '
+  for(let attempt=0;attempt<20;attempt++) {
+    try { if((await fetch("http://127.0.0.1:3001/live")).ok) process.exit(0) } catch {}
+    await new Promise(r=>setTimeout(r,100))
+  }
+  process.exit(1)
+'; then
+  docker rm -f "$id" >/dev/null || true
+  exit 1
+fi
+echo "$id"

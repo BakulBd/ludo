@@ -48,7 +48,15 @@ The container listens on `127.0.0.1:5050` only. It runs read-only, without capab
 
 The SSH key only runs `bin/deploy`. The tool takes a lock, verifies the full commit against the image label and saves the current database before updating any live files. If the backup fails, deployment stops. It stages the Compose definition and scripts on the same filesystem. Startup, homepage or revision failure restores the previous tools, tag and local image. The live database stays in place. Keep schema changes backward compatible and use a verified backup for any manual data recovery.
 
-A single app container serves both clients. Container replacement can briefly interrupt sockets. The client reconnects and resumes the match. Running clients keep their loaded code. Reopen Discord to load a new Activity. Portal metadata and artwork are managed separately.
+A single game container serves both clients. Running clients keep their loaded code. Reopen Discord to load a new Activity. Portal metadata and artwork are managed separately.
+
+### Managed Nginx handover
+
+With the Docker proxy and Nginx's [auth request module](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html), a failed connection during replacement triggers one bounded retry for GET, HEAD and WebSocket handshakes. A temporary readiness container shares the edge network and polls the game. It receives a fixed internal request with no forwarded client headers or body. It has no host port, volume, game database or credentials. The deployment stops it on success or rollback. An independent five-minute timeout removes it if the deployment process disappears.
+
+The deployed proxy template enables this on new installations. For an older managed proxy, run `bin/proxy apply` once after upgrading the tools and verify the resulting `proxy/nginx.conf` contains `auth_request /__orbit_ready`. The current VPS has this setting. The temporary process only runs for deployments with that setting. CI stops a disposable game under Nginx to exercise this path before promotion.
+
+Established sockets can disconnect and resume. POST requests are never replayed by this fallback. A long outage can still fail a read. The single game process remains the only database writer.
 
 Run `EXPECT_REVISION=$(git rev-parse HEAD) node deploy/verify-discord.mjs` from the deployed checkout using Node 24. The live check verifies HTTPS, legal links, the OAuth route, framing, WebSocket upgrades, the expected commit and matching SHA-256 hashes for JS and CSS including the Discord SDK chunk. CI retries transient network failures. External check failures mark the run failed for investigation. They do not automatically revert a locally healthy game during a Discord outage.
 
