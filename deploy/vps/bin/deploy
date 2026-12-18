@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Deploy one image tag with an automatic rollback.
-# CI runs it as the forced command of its SSH key: `ssh root@HOST sha-1a2b3c4`, sending a
-# short-lived registry token on stdin. An operator can run `bin/deploy TAG` directly.
+# The forced SSH command accepts only an Orbit Ludo image tag.
 set -euo pipefail
 umask 077
 # shellcheck source=lib.sh
@@ -10,47 +8,95 @@ cd "$home"
 exec 9>"$home/.deploy.lock"
 flock -w 600 9 || die 'Another deploy is still running'
 tag=${1:-${SSH_ORIGINAL_COMMAND:-}}
-[[ $tag =~ ^(sha-[0-9a-f]{7,40}|v[0-9]+\.[0-9]+\.[0-9]+|latest)$ ]] || die "Refusing tag '$tag'"
+valid_tag() { [[ $1 =~ ^(sha-[0-9a-f]{7,40}|v[0-9]+\.[0-9]+\.[0-9]+|latest)$ ]]; }
+valid_tag "$tag" || die 'Refusing invalid release tag'
 image=$(env_get IMAGE ghcr.io/bakulbd/ludo)
 previous=$(env_get TAG latest)
-# Registry credentials live only for this run, in a private temporary Docker config.
+valid_tag "$previous" || die 'Invalid currently installed tag'
+stage=$(mktemp -d "$home/.release.XXXXXX")
+box='' old_id='' installing=0
+# Perform all file replacements on the same filesystem. Keep the old compose
+# definition and tools around until the candidate has passed its health checks.
+install_tools() {
+  local source=$1 f b
+  for f in "$source"/bin/*; do
+    b=$(basename "$f")
+    install -m 700 "$f" "$stage/next-script"
+    mv "$stage/next-script" "$home/bin/$b"
+  done
+  for b in compose.yaml env.example; do
+    install -m 600 "$source/$b" "$stage/next-file"
+    mv "$stage/next-file" "$home/$b"
+  done
+}
+finish_deploy() {
+  local status=$?
+  trap - EXIT INT TERM HUP
+  set +e
+  if (( installing )); then
+    say "Deployment interrupted or unhealthy. Rolling back to $previous"
+    install_tools "$stage/old"
+    # A weekly rebuild can reuse a commit tag. Restore its exact old local image.
+    if [[ -n $old_id ]]; then docker tag "$old_id" "$image:$previous"; fi
+    env_set TAG "$previous"
+    if compose up -d --no-build --wait --wait-timeout 120 && healthy 20; then
+      say "Rolled back to $previous"
+    else
+      say 'Rollback is unhealthy. Check bin/status and the last database backup.'
+    fi
+    status=1
+  fi
+  [[ -z $box ]] || docker rm -v "$box" >/dev/null 2>&1
+  rm -rf "$stage"
+  exit "$status"
+}
+trap finish_deploy EXIT
+trap 'exit 130' INT TERM HUP
 if [[ ! -t 0 ]] && IFS= read -r -t 5 token && [[ -n $token ]]; then
-  DOCKER_CONFIG=$(mktemp -d)
-  export DOCKER_CONFIG
-  trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+  export DOCKER_CONFIG="$stage/registry"
+  mkdir -m 700 "$DOCKER_CONFIG"
   printf '%s' "$token" | docker login ghcr.io -u ci --password-stdin >/dev/null
+  unset token
 fi
 say "Deploying $image:$tag (current: $previous)"
+running=$(compose ps -q --status running game)
+if [[ -n $running ]]; then old_id=$(docker inspect --format '{{.Image}}' "$running"); fi
 [[ -n ${ORBIT_NO_PULL:-} ]] || docker pull -q "$image:$tag" >/dev/null
-# Refresh compose.yaml and these scripts from the image, so tooling ships with the code.
-stage=$(mktemp -d)
+if [[ $tag =~ ^sha-([0-9a-f]{40})$ ]]; then
+  expected=${BASH_REMATCH[1]}
+  actual=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image:$tag")
+  [[ $actual == "$expected" ]] || die 'Image revision does not match the requested commit'
+fi
+mkdir "$stage/old" "$stage/new"
+cp -a bin compose.yaml env.example "$stage/old/"
 box=$(docker create "$image:$tag")
-docker cp -q "$box:/app/deploy/vps/." "$stage"
-docker rm "$box" >/dev/null
-install -m 600 "$stage/compose.yaml" "$home/compose.yaml.next"
-mv "$home/compose.yaml.next" "$home/compose.yaml"
-for f in "$stage"/bin/*; do
-  install -m 700 "$f" "$home/bin/.$(basename "$f").next"
-  mv "$home/bin/.$(basename "$f").next" "$home/bin/$(basename "$f")"
-done
-install -m 600 "$stage/env.example" "$home/env.example"
-rm -rf "$stage"
-if [[ -n $(compose ps -q --status running game 2>/dev/null) ]]; then
-  "$home/bin/backup" || say 'Backup skipped'
+docker cp -q "$box:/app/deploy/vps/." "$stage/new/"
+docker rm -v "$box" >/dev/null
+box=''
+# Do not touch the running release when the database backup fails.
+if [[ -n $running || -s $(env_get DATA_DIR ./data)/orbit.sqlite ]]; then
+  "$home/bin/backup" || die 'Database backup failed. Deployment cancelled.'
 fi
+installing=1
+install_tools "$stage/new"
 env_set TAG "$tag"
-if compose up -d --wait --wait-timeout 120 && healthy 20; then
-  say "Live: $tag"
-  [[ -z $(env_get PROXY_CONTAINER) ]] || "$home/bin/proxy" ensure || say 'Proxy site check failed. See: bin/proxy apply'
-else
-  say "Health check failed. Rolling back to $previous"
-  env_set TAG "$previous"
-  compose up -d --wait --wait-timeout 120 || true
-  if healthy 20; then say "Rolled back to $previous"; else say 'Rollback is unhealthy too. See: bin/status'; fi
-  exit 1
+compose config -q
+compose up -d --no-build --wait --wait-timeout 120
+healthy 20
+if [[ -n ${expected:-} ]]; then
+  compose exec -T game node --input-type=module -e '
+    const response = await fetch("http://127.0.0.1:3000/health",{ signal: AbortSignal.timeout(5000) })
+    const status = await response.json()
+    if (!status.ok || status.revision !== process.argv[1]) process.exit(1)
+  ' "$expected"
 fi
-# Keep only the live and previous images of this app.
-docker image ls "$image" --format '{{.Tag}}' | while read -r t; do
-  [[ $t == "$tag" || $t == "$previous" ]] || docker image rm "$image:$t" >/dev/null 2>&1 || true
-done
-docker image prune -f --filter "label=org.opencontainers.image.title=Orbit Ludo" >/dev/null 2>&1 || true
+installing=0
+say "Live: $tag"
+[[ -z $(env_get PROXY_CONTAINER) ]] || "$home/bin/proxy" ensure || say 'Proxy site check failed. See: bin/proxy apply'
+# Retain the live and previous releases. Avoid pruning unrelated images or tags.
+if [[ $previous != "$tag" ]]; then
+  docker image ls "$image" --format '{{.Tag}}' | while read -r t; do
+    [[ $t =~ ^sha-[0-9a-f]{7,40}$ && $t != "$tag" && $t != "$previous" ]] || continue
+    docker image rm "$image:$t" >/dev/null 2>&1 || true
+  done
+fi

@@ -1,6 +1,6 @@
 # Deploying Orbit Ludo with CI/CD
 
-One self-contained folder on the VPS, `/opt/orbit-ludo`. GitHub Actions tests every push, publishes an image to GHCR and deploys `main` with a health check and automatic rollback. Other sites on the server are not touched.
+One self-contained folder on the VPS, `/opt/orbit-ludo`. GitHub Actions tests pull requests and pushes to main, publishes an image to GHCR and deploys `main` with a health check and automatic rollback. Other sites on the server are not touched.
 
 ## Layout on the VPS
 
@@ -37,15 +37,22 @@ The container listens on `127.0.0.1:5050` only. It runs read-only, without capab
    - Variable `DEPLOY`: `true`, to switch deployment on. Add required reviewers to the `production` environment if every release should be approved.
 6. Set the admin password once: `/opt/orbit-ludo/bin/password`.
 
-## What happens on every push
+## From main to both game clients
 
-| Job | Runs on | Does |
+| Job | Runs on | Checks |
 | --- | --- | --- |
-| test | every push and pull request | lint, type check, all unit and integration tests, production build, bundled-server smoke test, two browser flows (online room, offline vs Computer) |
-| image | main and the weekly schedule | builds `linux/amd64` and `linux/arm64` with layer cache, pushes `sha-<commit>` and `latest` |
-| deploy | main, when `DEPLOY` is `true` | SSH with the restricted key runs `bin/deploy sha-<commit>`, then checks `https://ludo.cloudclone.io/health` |
+| test | Pull requests, main pushes, manual runs and weekly rebuilds | Deployment scripts, Compose, lint, type checking, unit and integration tests, client build, bundled server and private routes |
+| browser | Alongside test | Independent Playwright jobs for online play and recovery, Discord Activity and local play |
+| image | Main after all test jobs pass | Publish Linux amd64 and arm64 to GHCR with the full commit tag. Pull the amd64 image by digest, test with an isolated database, simulate a failed backup and a crashing upgrade, then promote to `latest` only if the commit is still on top of main. |
+| deploy | Current main with `DEPLOY=true` | Recheck main after any production approval. Deploy via restricted SSH and verify the live website and the actual Discord Activity proxy. |
 
-`bin/deploy` takes a lock, pulls the image, refreshes `compose.yaml` and `bin/` from the image, backs up the database, starts the new version and waits for `/health` and `/`. If either fails it restores the previous tag and the job fails. The CI key cannot open a shell, forward ports or run anything else. A weekly rebuild picks up Alpine and Node patches. Dependabot proposes action, npm and base-image updates.
+The SSH key only runs `bin/deploy`. The tool takes a lock, verifies the full commit against the image label and saves the current database before updating any live files. If the backup fails, deployment stops. It stages the Compose definition and scripts on the same filesystem. Startup, homepage or revision failure restores the previous tools, tag and local image. The live database stays in place. Keep schema changes backward compatible and use a verified backup for any manual data recovery.
+
+A single app container serves both clients. Container replacement can briefly interrupt sockets. The client reconnects and resumes the match. Running clients keep their loaded code. Reopen Discord to load a new Activity. Portal metadata and artwork are managed separately.
+
+Run `EXPECT_REVISION=$(git rev-parse HEAD) node deploy/verify-discord.mjs` from the deployed checkout using Node 24. The live check verifies HTTPS, legal links, the OAuth route, framing, WebSocket upgrades, the expected commit and matching SHA-256 hashes for JS and CSS including the Discord SDK chunk. CI retries transient network failures. External check failures mark the run failed for investigation. They do not automatically revert a locally healthy game during a Discord outage.
+
+Weekly rebuilds pick up Alpine and Node patches. Dependabot proposes action, npm and base-image updates.
 
 ## Next to an app whose Nginx container owns ports 80 and 443
 
@@ -70,7 +77,7 @@ cd /opt/orbit-ludo
 bin/status                         # tag, health, memory, disk, recent logs
 bin/backup                         # online SQLite backup into backups/
 bin/restore backups/FILE.sqlite    # takes a fresh backup first
-bin/deploy sha-1a2b3c4             # roll back or forward to any published tag
+bin/deploy sha-c2fbb42            # example only, use a published tag
 bin/password                       # change the admin password
 ```
 

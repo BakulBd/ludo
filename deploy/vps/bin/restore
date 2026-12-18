@@ -7,14 +7,15 @@ umask 077
 source_file=$(readlink -f "${1:?Usage: bin/restore backups/FILE.sqlite}")
 test -s "$source_file" || die "No such backup: $1"
 cd "$home"
+data=$(env_get DATA_DIR ./data)
 # Stage the selected snapshot before backup rotation can remove it.
-cp "$source_file" data/restore.sqlite
+cp "$source_file" "$data/restore.sqlite"
 say 'Saving a pre-restore backup'
 "$home/bin/backup"
-chown 1000:1000 data/restore.sqlite 2>/dev/null || true
+chown 1000:1000 "$data/restore.sqlite" 2>/dev/null || true
 compose stop game
 compose run --rm --no-deps game node deploy/backup.mjs restore
-rm -f data/restore.sqlite
+rm -f "$data/restore.sqlite"
 compose up -d --wait
 healthy || die 'Restored, but the health check failed. See: bin/status'
 say 'Restore complete'

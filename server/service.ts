@@ -373,7 +373,10 @@ export function service(
     res.set('X-Robots-Tag', 'noindex, nofollow')
     next()
   })
-  app.get('/health', (_req, res) => res.json({ ok: !!db.prepare('SELECT 1').get() }))
+  const revision = /^[a-f0-9]{40}$/.test(process.env.REVISION ?? '') ? process.env.REVISION : 'local'
+  app.get('/health', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({ ok: !!db.prepare('SELECT 1').get(), revision })
+  })
   publicPages(app)
   const discord = discordRoutes(app, origin, clock, allow, discordConfig)
   app.use('/api', (req, res, next) => {

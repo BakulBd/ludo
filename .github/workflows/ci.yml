@@ -26,25 +26,50 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Validate deployment scripts
+        run: |
+          for file in deploy/*.sh deploy/vps/install.sh deploy/vps/bin/*; do bash -n "$file"; done
+          for file in deploy/*.mjs; do node --check "$file"; done
+          docker compose config -q
+          docker compose -f deploy/vps/compose.yaml config -q
       - run: npm run lint
       - run: npm test
       - run: npm run build
       - run: npm run bundle
       - name: Smoke test the bundled server
         run: |
+          export REVISION="$GITHUB_SHA" EXPECT_REVISION="$GITHUB_SHA"
           PORT=5050 ORIGIN=https://ludo.cloudclone.io DB_PATH="$RUNNER_TEMP/smoke.sqlite" TRUST_PROXY=1 \
             ADMIN_HASH="ci:$(printf '0%.0s' {1..64})" node dist/server.mjs &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:5050/health >/dev/null && break; sleep 1; done
           node tests/smoke.mjs
-      - name: Browser flows (online room and offline vs Computer)
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [online, discord, local]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Playwright — ${{ matrix.suite }}
         run: |
-          node tests/flow.ts
-          node tests/recovery-browser.ts
-          npm run test:discord
-          node tests/local-browser.ts
+          case "${{ matrix.suite }}" in
+            online) npm run flow && npm run test:recovery ;;
+            discord) npm run test:discord ;;
+            local) npm run test:local ;;
+          esac
   image:
-    needs: test
-    if: github.event_name != 'pull_request'
+    needs: [test, browser]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -52,10 +77,16 @@ jobs:
       packages: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      current: ${{ steps.head.outputs.current }}
     steps:
       - uses: actions/checkout@v7
       - id: tag
-        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "tag=sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -64,6 +95,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
+        id: build
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -71,12 +103,33 @@ jobs:
           build-args: REVISION=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
-            ${{ env.IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Stage the published image and check the exact release
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          EXPECT_REVISION: ${{ github.sha }}
+        run: |
+          docker pull --platform linux/amd64 "$IMAGE@$DIGEST"
+          bash deploy/test-image.sh "$IMAGE@$DIGEST"
+          bash deploy/test-rollback.sh "$IMAGE@$DIGEST"
+      - name: Promote only the current main revision
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo 'A newer revision is queued. Leaving production unchanged.'
+            echo 'current=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+          echo 'current=true' >> "$GITHUB_OUTPUT"
   deploy:
     needs: image
-    if: github.ref == 'refs/heads/main' && vars.DEPLOY == 'true'
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY == 'true' && needs.image.outputs.current == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
@@ -89,7 +142,19 @@ jobs:
       contents: read
       packages: read
     steps:
-      # The key only runs /opt/orbit-ludo/bin/deploy. The job token on stdin lets the VPS pull
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check main again after any environment approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [[ "$head" == "$GITHUB_SHA" ]] || { echo "Refusing to deploy a superseded commit"; exit 1; }
+      # The key only runs the app's bin/deploy. The job token on stdin lets the VPS pull
       # the image and expires when this job ends, so no registry secret is stored on the server.
       - name: Deploy ${{ needs.image.outputs.tag }}
         env:
@@ -100,12 +165,23 @@ jobs:
           TAG: ${{ needs.image.outputs.tag }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          umask 077
           install -m 700 -d ~/.ssh
+          trap 'rm -f ~/.ssh/deploy' EXIT
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           printf '%s\n' "$TOKEN" | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=20 "$USER_NAME@$HOST" "$TAG"
-      - name: Public health check
+            -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$USER_NAME@$HOST" "$TAG"
+      - name: Verify live game, Discord proxy, WSS and matching client files
+        env:
+          EXPECT_REVISION: ${{ github.sha }}
         run: |
-          for _ in $(seq 1 12); do curl -fsS https://ludo.cloudclone.io/health && exit 0; sleep 5; done
+          for delay in 0 4 8 16 32; do
+            sleep "$delay"
+            if node deploy/verify-discord.mjs; then
+              echo "Web and Discord verified at \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "::error::Production or Discord proxy checks failed. Inspect both services before rollback."
           exit 1

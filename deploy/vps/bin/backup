@@ -11,11 +11,11 @@ flock -w 60 8 || die 'Another backup is running'
 if [[ -n $(compose ps -q --status running game) ]]; then
   compose exec -T game node deploy/backup.mjs >/dev/null
 else
-  test -s data/orbit.sqlite || die 'No game database found'
+  test -s "$(env_get DATA_DIR ./data)/orbit.sqlite" || die 'No game database found'
   compose run -T --rm --no-deps game node deploy/backup.mjs >/dev/null
 fi
 target="backups/orbit-$(date -u +%Y%m%d-%H%M%S)-$$.sqlite"
-mv data/backup.sqlite "$target"
+mv "$(env_get DATA_DIR ./data)/backup.sqlite" "$target"
 chmod 600 "$target"
 test -s "$target" || die "Empty backup $target"
 keep=$(env_get BACKUP_KEEP 14)

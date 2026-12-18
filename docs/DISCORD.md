@@ -4,7 +4,9 @@
 
 ## প্রোডাকশন সেটিংস
 
-১৮ ডিসেম্বর ২০২৬ তারিখে [প্রোডাকশন ডিপ্লয়](https://github.com/BakulBd/ludo/actions/runs/50342577787) সম্পন্ন হয়েছে। অ্যাপের রিলিজ `c2fbb42`। সার্ভারে আগের সুস্থ রিলিজ `sha-f5b8ada` রাখা হয়েছে। ওয়েব ও Discord একই সার্ভার ও রুম ব্যবহার করে।
+১৮ ডিসেম্বর ২০২৬ তারিখে [প্রথম Discord রিলিজ](https://github.com/BakulBd/ludo/actions/runs/50342577787) প্রকাশিত হয়েছে। Developer Portal-এ অ্যাপের Verification সম্পন্ন হয়েছে। [Discovery](https://discord.com/developers/applications/1583509243405795360/discovery/status) প্রকাশ করতে যোগ্য Community Support Server নির্বাচন ও মালিকের নীতিতে সম্মতি বাকি।
+
+`main` থেকে [CI/CD](DEPLOY.md) একই বিল্ড ওয়েব ও Discord Activity-তে প্রকাশ করে। চলতি খেলার মাঝখানে পেজ নিজে থেকে রিলোড হয় না। Discord Activity আবার খুললে নতুন কোড লোড হয়। Portal-এর আইকন, ট্যাগ, বিবরণ বা নীতির সেটিং বদলাতে হলে আলাদাভাবে Portal-এ সংরক্ষণ করতে হয়।
 
 | সেটিং | সংরক্ষিত মান |
 | --- | --- |
@@ -18,6 +20,27 @@
 | Rich Presence | `orbit_ludo` অ্যাসেট ও আমন্ত্রণের কভার |
 
 সরাসরি HTTPS, দুই origin-এর WSS upgrade, Discord-এর আসল প্রক্সি দিয়ে পেজ ও Engine.IO সংযোগ যাচাই করা হয়েছে। একটি স্থানীয় পরীক্ষার parent দিয়ে আসল প্রক্সি থেকে SDK চালু করে অনুমতি বাতিলের পথও পরীক্ষা করা হয়েছে। সত্যিকারের দুই Discord অ্যাকাউন্টে অনুমোদন, নেটিভ আমন্ত্রণ ও প্রোফাইলের অবস্থা আলাদা করে পরীক্ষা করতে হবে। অ্যাপের মালিকের ব্যক্তিগত পরিচয় যাচাই এবং ঘোষণায় সম্মতি কোনো স্বয়ংক্রিয় পরীক্ষার অংশ নয়।
+
+## Discovery প্রোফাইলের খসড়া
+
+[Discovery Settings](https://discord.com/developers/applications/1583509243405795360/discovery/settings) পাতায় সার্ভার নির্বাচন করে সংরক্ষণ করুন। ভাষা English, US। লিংক হিসেবে [Play Orbit Ludo](https://ludo.cloudclone.io/), [Source code](https://github.com/BakulBd/ludo), [Support](https://www.bakul.tech/contact) ও [প্রচ্ছদ](https://ludo.cloudclone.io/preview.jpg) ব্যবহার করা যায়।
+
+**Summary**
+
+Play 3D Ludo with 2–4 friends in Discord. Choose Classic or 2v2, share a private link with browser players, and return to your seat if you disconnect.
+
+**Expanded description**
+
+```markdown
+## Bring friends to the same board
+Start Orbit Ludo in a Discord channel and join the same table automatically. Invite friends from the lobby, or share a private link with someone playing on the web. No separate game account is required.
+
+## Choose your match
+Play Classic with two to four players or pair up for 2v2. Tap the die when your turn lights up, then tap a highlighted piece. The lobby shows the rules before you start.
+
+## Stay in the game
+Use room chat and reactions, switch between 3D and 2D, or play in English or বাংলা. If you lose your connection during a match, a bot can take your turns until you rejoin. Keep the room link private.
+```
 
 ## অ্যাপের তথ্য
 
@@ -87,8 +110,8 @@ Privacy এবং Terms পাতায় ওয়েব ও Activity, প্রো�
 1. [VPS গাইড](VPS-BN.md) অথবা [পরিচালিত ইনস্টলেশন](DEPLOY.md) অনুযায়ী বর্তমান ইনস্টলেশন চিহ্নিত করুন। একই ডোমেইনের জন্য দ্বিতীয় প্রোডাকশন স্ট্যাক চালাবেন না। আলাদা staging project, port, data ও HTTPS hostname দিয়ে প্রথম পরীক্ষা করুন। স্থানীয় পরীক্ষায় আলাদা Compose project, TLS ও Nginx ব্যবহার করা হয়েছে। প্রোডাকশনের আগে VPS-এও আলাদা অস্থায়ী কনটেইনার ও ডেটাবেস দিয়ে পরীক্ষা করা হয়েছে।
 2. চালু সংস্করণের image tag ও Compose কপি রাখুন। এই পরিচালিত সার্ভারে `cd ~/orbit-ludo && bin/backup`, ম্যানুয়াল ইনস্টলে `bash deploy/backup.sh` ব্যবহার করুন। ম্যানুয়াল ও পরিচালিত সেটআপে ডেটার অবস্থান আলাদা।
 3. ম্যানুয়াল প্যাকেজে `sha256sum -c SHA256SUMS` মিলিয়ে খালি ডিরেক্টরিতে extract করুন। আগের project name, volume, port ও গোপন সেটিং বজায় রেখে `bash deploy/start.sh` চালান। আগে থেকেই পরিচালিত VPS হলে অনুমোদনের পর CI-এর নির্দিষ্ট build tag দিয়ে `bin/deploy sha-<commit>` ব্যবহার করুন। মূল শাখায় push করার আগে DEPLOY সেটিং দেখুন।
-4. ডিপ্লয়ের পর Node 24 থাকা যেকোনো বিশ্বাসযোগ্য মেশিন থেকে `node deploy/verify-discord.mjs` চালান। staging-এর জন্য শেষে `https://staging-hostname` দিন। পরীক্ষা public pages, HTTPS, iframe policy, OAuth route configuration ও দুটি WSS origin দেখে। আসল OAuth ও Discord proxy আলাদাভাবে যাচাই করুন।
-5. ফেরাতে হলে প্রথমে Activity launch বন্ধ করুন। আগের Portal mapping ফিরিয়ে দিন। এই রিলিজ থেকে আগের পরিচালিত সংস্করণে ফিরতে একই অ্যাপ ডিরেক্টরিতে `ORBIT_NO_PULL=1 bin/deploy sha-f5b8ada` (স্থানীয় ইমেজ থাকলে) অথবা `bin/deploy sha-<previous>` অথবা আগের ম্যানুয়াল Compose ডিরেক্টরি থেকে একই project/volume রেখে `TAG=previous-tag docker compose up -d --no-build --wait` চালান। আগের image tag বসান। প্রয়োজনে পুরোনো আর্কাইভ থেকে image লোড করুন। ডেটা volume সরাবেন না। নতুন সংস্করণে নতুন টেবিল প্রয়োজন হয় না। ডেটা ক্ষতিগ্রস্ত হলেই ব্যাকআপ restore নিয়ে সিদ্ধান্ত নিন। পুরোনো সার্ভারে Discord খেলোয়াড় পুনঃসংযোগ করতে পারবেন না।
+4. ডিপ্লয়ের পর Node 24 থাকা যেকোনো বিশ্বাসযোগ্য মেশিন থেকে `node deploy/verify-discord.mjs` চালান। staging-এর জন্য শেষে `https://staging-hostname` দিন। প্রোডাকশনে এই পরীক্ষা Discord প্রক্সি দিয়ে WSS, ওয়েব ও Activity-র রিলিজ নম্বর এবং JS ও CSS ফাইলের SHA-256 মিলিয়ে দেখে। প্রত্যাশিত কমিট নির্দিষ্ট করতে `EXPECT_REVISION=$(git rev-parse HEAD) node deploy/verify-discord.mjs` চালান। আসল OAuth ও আমন্ত্রণ দুই অ্যাকাউন্টে আলাদাভাবে যাচাই করুন।
+5. ফেরাতে হলে আগের সফল ডিপ্লয়ের ট্যাগ দেখুন। Discord সমর্থনসহ আগের সংস্করণে ফিরতে একই অ্যাপ ডিরেক্টরিতে উদাহরণস্বরূপ `ORBIT_NO_PULL=1 bin/deploy sha-c2fbb42` (স্থানীয় ইমেজ থাকলে) অথবা `bin/deploy sha-<previous>` অথবা আগের ম্যানুয়াল Compose ডিরেক্টরি থেকে একই project/volume রেখে `TAG=previous-tag docker compose up -d --no-build --wait` চালান। আগের image tag বসান। প্রয়োজনে পুরোনো আর্কাইভ থেকে image লোড করুন। ডেটা volume সরাবেন না। নতুন সংস্করণে নতুন টেবিল প্রয়োজন হয় না। ডেটা ক্ষতিগ্রস্ত হলেই ব্যাকআপ restore নিয়ে সিদ্ধান্ত নিন। Discord সমর্থনবিহীন সার্ভারে Discord খেলোয়াড় পুনঃসংযোগ করতে পারবেন না।
 
 ## ব্যক্তিগত সার্ভারে মালিকের চূড়ান্ত পরীক্ষা
 

@@ -3,7 +3,11 @@ import { io } from 'socket.io-client'
 import { randomUUID } from 'node:crypto'
 const base = 'http://127.0.0.1:' + (process.env.APP_PORT || 5050),
   origin = 'https://' + (process.env.DOMAIN || 'ludo.cloudclone.io')
-assert.equal((await (await fetch(base + '/health')).json()).ok, true)
+const health = await fetch(base + '/health')
+assert.equal(health.headers.get('cache-control'), 'no-store')
+const { ok, revision } = await health.json()
+assert.equal(ok, true)
+if (process.env.EXPECT_REVISION) assert.equal(revision, process.env.EXPECT_REVISION)
 const root = 'https://ludo.cloudclone.io/'
 const home = await fetch(base)
 assert.equal(home.headers.get('x-robots-tag'), null)

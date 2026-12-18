@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes, createHash } from 'node:crypto'
 import { get } from 'node:https'
+import { compareReleases } from './check-assets.mjs'
 const origin = 'https://ludo.cloudclone.io'
 const base = new URL(process.argv[2] || origin)
 assert.equal(base.protocol, 'https:')
@@ -43,13 +44,15 @@ assert.equal(
   r.status === 503 ? 'Configure the Discord environment variables' : 'Unexpected exchange status ' + r.status,
 )
 console.log('HTTPS, public links, frame policy and exchange configuration passed')
-const key = randomBytes(16).toString('base64')
-const expected = createHash('sha1')
-  .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
-  .digest('base64')
-for (const source of [origin, 'https://' + application + '.discordsays.com']) {
+const proxy = 'https://' + application + '.discordsays.com'
+async function upgrade(target, source) {
+  const key = randomBytes(16).toString('base64')
+  const expected = createHash('sha1')
+    .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+    .digest('base64')
+
   await new Promise((resolve, reject) => {
-    const req = get(new URL('/socket.io/?EIO=4&transport=websocket', base), {
+    const req = get(new URL('/socket.io/?EIO=4&transport=websocket', target), {
       headers: {
         Origin: source,
         Connection: 'Upgrade',
@@ -71,4 +74,10 @@ for (const source of [origin, 'https://' + application + '.discordsays.com']) {
     })
   })
 }
-console.log('Both WSS origins upgraded. Test a real account and invitation inside Discord before release.')
+await Promise.all([upgrade(base, origin), upgrade(base, proxy)])
+console.log('Both direct WSS origins upgraded')
+if (base.origin === origin) {
+  const result = await compareReleases(origin, proxy, process.env.EXPECT_REVISION)
+  await upgrade(proxy, proxy)
+  console.log('Real Discord proxy WSS passed. Matching release and SHA-256 assets', result)
+}
