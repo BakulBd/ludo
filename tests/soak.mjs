@@ -32,7 +32,11 @@ if (process.send) {
   db.close()
   process.send({ port: app.http.address().port })
   const monitor = setInterval(() => {
-    if (process.connected) process.send?.({ rss: process.memoryUsage().rss }, () => {})
+    if (process.connected)
+      process.send?.(
+        { rss: Math.max(process.memoryUsage.rss(), process.resourceUsage().maxRSS * 1024) },
+        () => {},
+      )
   }, 1000)
   monitor.unref()
   process.on('disconnect', async () => {
@@ -44,6 +48,9 @@ if (process.send) {
   const n = Number(process.argv[2] ?? 80),
     seconds = Number(process.argv[3] ?? 1800)
   assert([80, 160, 320].includes(n) && seconds >= 10)
+  // Match the deployed Compose budget at high concurrency. Also exercise
+  // the original smaller installation at the 80-connection tier.
+  const limitMiB = n === 80 ? 256 : 384
   const dir = mkdtempSync(tmpdir() + '/orbit-soak-')
   const password = randomUUID()
   const child = fork(new URL(import.meta.url), [], {
@@ -51,7 +58,7 @@ if (process.send) {
       DB_PATH: dir + '/test.sqlite',
       ADMIN_HASH: 'test:' + scryptSync(password, 'test', 32).toString('hex'),
     },
-    execArgv: ['--max-old-space-size=160'],
+    execArgv: ['--max-old-space-size=112', '--max-semi-space-size=4'],
   })
   const clients = []
   let peak = 0,
@@ -177,11 +184,16 @@ if (process.send) {
         actions: timings.map((t) => t.length),
         p95: timings.map(p95),
         peakMiB: peak / 1048576,
+        limitMiB,
+        sparePct: 100 * (1 - peak / 1048576 / limitMiB),
         searches,
         rejoined,
       }),
     )
-    assert(peak > 0 && peak < 192 * 1048576, 'At least 25% of 256 MiB should remain free')
+    assert(
+      peak > 0 && peak <= 0.75 * limitMiB * 1048576,
+      'At least 25% of the server budget must remain free',
+    )
     assert(searches > 0 && rejoined === rooms.length && timings.every((t) => t.length > 0))
   } finally {
     for (const c of clients) c.socket.disconnect()

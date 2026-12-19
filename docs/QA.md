@@ -80,3 +80,9 @@ Keep four pieces as the default. Compare two consecutive full seven-day windows 
 Before expanding an experiment, test with two independent Discord accounts on iOS, Android and desktop, including cancellation, locked and full rooms, follow links, reconnect, spectator privacy and return to the original seat. Record the time from invite to seat for ten new users. The target is nine within 20 seconds without prompting. Measure a 15-minute session per hardware tier. Record battery, heat, stalls and audio offset. Compare 100 remote moves under each network profile. Do not publish player data or screenshots from private rooms.
 
 For discovery, record date, locale, country, signed-in state and search surface for the same queries each week. Check Discord Apps, App Directory and the web separately for “Orbit Ludo”, “ludo” and “লুডু”. Use Search Console impressions and clicks only for an authorized property. Results on a single account are an observation, not a ranking guarantee.
+
+## Runtime memory and load validation
+
+The first 30-minute baseline at revision 8da31b3 used 176.5, 196.2 and 265.5 MiB peak process RSS at 80, 160 and 320 connections. The last two exceeded the 192 MiB target for the original 256 MiB deployment. The high-concurrency profile reserves 384 MiB and keeps the same 25% spare requirement. The 80-client check still uses the original 256 MiB budget. Tests include the OS process high-water mark and the SQLite reader in RSS. The loopback generator runs outside this process. These are process budgets, not measurements of the Docker file cache or a promise of Internet latency.
+
+The runtime uses 112 MiB for V8 old space and 4 MiB per semi-space to leave room for buffers, workers and SQLite. Run the extended workflow on the candidate commit and check the absolute peak, free fraction, both p95 values and all reconnect acknowledgements. The smaller 256 MiB deployment should not be used to plan capacity for 320 concurrent connections.

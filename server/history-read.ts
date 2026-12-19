@@ -64,6 +64,10 @@ export function reader(db: DatabaseSync) {
   const chatCount = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
   const version = db.prepare('PRAGMA data_version')
   const totalsMemo = new Map<number, { until: number; version: unknown; totals: ArchivePage['totals'] }>()
+  const codeMatch = db.prepare('SELECT 1 FROM match_history WHERE code=? AND updated>? LIMIT 1')
+  // Only combinations of fixed clauses are cached. Search strings, codes and
+  // other user values remain bound parameters and never become cache keys.
+  const queries = new Map<string, ReturnType<DatabaseSync['prepare']>>()
   function lookup(data: Search) {
     const { q, mode, state, before, days, player } = data
     const at = clock() - days * 86400000
@@ -78,11 +82,7 @@ export function reader(db: DatabaseSync) {
       params.push(mode)
     }
     const code = q?.toUpperCase()
-    if (
-      code &&
-      /^[A-Z2-9]{6}$/.test(code) &&
-      db.prepare('SELECT 1 FROM match_history WHERE code=? AND updated>? LIMIT 1').get(code, at)
-    ) {
+    if (code && /^[A-Z2-9]{6}$/.test(code) && codeMatch.get(code, at)) {
       criteria.push('h.code=?')
       params.push(code)
     } else if (q) {
@@ -97,15 +97,15 @@ export function reader(db: DatabaseSync) {
       )
       params.push(cutoff(), player, cutoff(), cutoff())
     }
-    const rows = db
-      .prepare(
-        'SELECT ' +
-          fields +
-          ' FROM match_history h WHERE ' +
-          criteria.join(' AND ') +
-          ' ORDER BY h.id DESC LIMIT 21',
+    const clause = criteria.join(' AND ')
+    let statement = queries.get(clause)
+    if (!statement) {
+      statement = db.prepare(
+        'SELECT ' + fields + ' FROM match_history h WHERE ' + clause + ' ORDER BY h.id DESC LIMIT 21',
       )
-      .all(...params)
+      queries.set(clause, statement)
+    }
+    const rows = statement.all(...params)
     const rev = version.get()!.data_version
     let entry = totalsMemo.get(days)
     if (!db.location() || !entry || entry.version !== rev || entry.until <= clock()) {

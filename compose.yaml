@@ -24,6 +24,7 @@ services:
     volumes:
       - game_data:/data
     read_only: true
+    mem_limit: ${MEM_LIMIT:-384m}
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     logging:

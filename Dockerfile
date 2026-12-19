@@ -33,4 +33,4 @@ USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=4s --start-period=8s --retries=3 CMD ["node","-e","fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 # A heap cap keeps memory predictable next to other apps on the same VPS.
-CMD ["node","--max-old-space-size=160","server.mjs"]
+CMD ["node","--max-old-space-size=112","--max-semi-space-size=4","server.mjs"]

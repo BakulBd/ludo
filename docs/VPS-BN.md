@@ -50,7 +50,7 @@ VPS-এ লগইন করে চালান।
 ```bash
 cd ~/orbit-ludo
 chmod 600 .env
-sha256sum -c SHA256SUMS &&
+sha256sum --check --ignore-missing SHA256SUMS &&
 tar -xzf orbit-ludo-vps.tar.gz &&
 bash deploy/start.sh &&
 curl -fsS http://127.0.0.1:5050/health
@@ -178,7 +178,7 @@ bash deploy/backup.sh || exit 1
 previous=$(docker compose images -q game)
 test -n "$previous" && docker image tag "$previous" orbit-ludo:rollback || exit 1
 cd ~/orbit-next &&
-sha256sum -c SHA256SUMS && tar -xzf orbit-ludo-vps.tar.gz &&
+sha256sum --check --ignore-missing SHA256SUMS && tar -xzf orbit-ludo-vps.tar.gz &&
 cp -p ~/orbit-ludo/.env .env &&
 bash deploy/start.sh &&
 curl -fsS https://ludo.cloudclone.io/health
@@ -231,3 +231,7 @@ TAG=rollback docker compose up -d --no-build --wait
 - তথ্য মুছতে আগে আবেদনকারীর পরিচয় যাচাই করুন। চলতি ঘর বন্ধ বা মেয়াদ শেষ হওয়ার পর History থেকে খেলোয়াড় বেছে Erase player records চাপুন। একই পরিচয়ের সংরক্ষিত ম্যাচ ও চ্যাট থেকে ব্যক্তিগত তথ্য সরবে। নাম মিলে গেলেই একই ব্যক্তি ধরে নেবেন না।
 - মুছে ফেলার রসিদ সাত দিন `data/orbit.sqlite.deletions` ফাইলে থাকে। পুরোনো ব্যাকআপ ফেরানোর সময় সর্বশেষ রসিদের ফাইলটি অবশ্যই রাখুন। অন্য সার্ভারে নিলে গেম থামিয়ে সর্বশেষ রসিদও নিন। পুরোনো ডেটাবেস থেকে এই ফাইল প্রতিস্থাপন করবেন না।
 - `bin/drill` সর্বশেষ ২৪ ঘণ্টার ব্যাকআপ আলাদা কনটেইনারে চালিয়ে স্বাস্থ্য, মেয়াদ ও অখণ্ডতা পরীক্ষা করে। লাইভ ডেটাবেস অপরিবর্তিত থাকে। ব্যাকআপ না থাকলে আগে `bin/backup` চালান।
+
+### সার্ভারের মেমোরি
+
+কনটেইনারের স্বাভাবিক সীমা ৩৮৪ MiB। আগে বসানো সার্ভারে ব্যক্তিগত কনফিগে ২৫৬ MiB লেখা থাকলে আপডেটেও সেটি বহাল থাকবে। বড় রুমের চাপ সামলাতে সার্ভারের খালি মেমোরি দেখে পরের ডিপ্লয়ের আগে `.env` ফাইলে `MEM_LIMIT=384m` দিন। এই সীমায় সব মেমোরি অগ্রিম দখল হয় না।

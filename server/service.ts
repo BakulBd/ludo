@@ -645,10 +645,11 @@ export function service(
   db.exec(`CREATE TABLE IF NOT EXISTS activity(stamp INTEGER,code TEXT,activity TEXT,details TEXT);
  CREATE TABLE IF NOT EXISTS totals(key TEXT PRIMARY KEY,n INTEGER);`)
   const add = db.prepare('INSERT INTO totals VALUES(?,?) ON CONFLICT(key) DO UPDATE SET n=n+excluded.n')
+  const addActivity = db.prepare('INSERT INTO activity VALUES(?,?,?,?)')
   function record(r: RecordRoom, old?: RecordRoom) {
     const event = (key: string, details: string) => {
       add.run(key, 1)
-      db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(clock(), r.code, key, details)
+      addActivity.run(clock(), r.code, key, details)
       db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
     }
     if (!old) event('created', r.mode)
@@ -727,7 +728,7 @@ export function service(
     adminEvent,
   )
   function adminEvent(code: string, details: string) {
-    db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(clock(), code, 'admin', details)
+    addActivity.run(clock(), code, 'admin', details)
     db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
   }
   function adminRoom(r: RecordRoom): AdminRoom {
