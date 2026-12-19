@@ -1081,8 +1081,10 @@ function App() {
       document.title = baseTitle
     }
   }, [mine, local, g?.phase, opt.bn])
+  const codeCopied = l('Room code copied', 'রুম কোড কপি হয়েছে')
+  const linkCopied = l('Link copied', 'লিংক কপি হয়েছে')
   const copy = async (text: string) => {
-    if (await writeClipboard(text)) toast(l('Copied!', 'কপি হয়েছে'))
+    if (await writeClipboard(text)) toast(text === r?.code ? codeCopied : linkCopied)
     else {
       setNotice('')
       setManual(text)
@@ -1152,12 +1154,12 @@ function App() {
   const skill = (k: number) => [l('Easy', 'সহজ'), l('Normal', 'মাঝারি'), l('Hard', 'কঠিন')][k]
   const ruleText = (u: Rules) =>
     [
-      ...(u.quick ? [l('A 6 within your first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')] : []),
+      ...(u.quick ? [l('A 6 in your first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')] : []),
       l('Enter on ', 'গুটি বের হবে ') + (u.one ? l('1 or 6', '১ বা ৬ পেলে') : l('6', '৬ পেলে')),
       l('Exact finish', 'ঠিক দানে ঘরে ঢুকুন'),
       l('Safe stars', 'তারায় নিরাপদ'),
       u.pairs
-        ? l('Land on pairs · Match their numbers to capture', 'জোড়ার ঘরে ওঠা যায়। কাটতে সমান গুটি লাগবে')
+        ? l('Land on pairs · Use two to capture a pair', 'জোড়ার ঘরে ওঠা যায়। জোড়া কাটতে দুই গুটি লাগে')
         : l('Capture entire enemy stacks', 'একসঙ্গে থাকা সব প্রতিপক্ষের গুটি কাটা যাবে'),
       ...(u.blockade
         ? [
@@ -1520,13 +1522,13 @@ function App() {
     </nav>
   )
   const seatTools = r && !g && (
-    <div className="seatTools">
+    <div className="seatTools" aria-live="polite">
       {host ? (
         <>
           <ArrowRightLeft size={16} />
           {swap === undefined
             ? l('Tap seats to swap', 'আসন বদলাতে চাপুন')
-            : l('Choose another seat', 'অন্য আসন বাছুন')}
+            : l('Choose a second seat', 'দ্বিতীয় আসন বাছুন')}
           {team && (
             <button disabled={countOnline < 4} onClick={() => act('shuffle')}>
               <Shuffle />
@@ -1931,7 +1933,16 @@ function App() {
         ) : !g ? (
           <main className="lobby panel">
             <div className="lobbySeats">
-              <h2>{l('Room lobby', 'খেলার রুম')}</h2>
+              <h2>
+                {l('Room lobby', 'খেলার রুম')}{' '}
+                <span className="lobbyCount" role="status" aria-live="polite" aria-atomic="true">
+                  <UsersRound size={15} aria-hidden="true" />
+                  <span aria-hidden="true">{countOnline}/4</span>
+                  <span className="lobbyCountText">
+                    {l(countOnline + ' of 4 players connected', '৪ জনের মধ্যে ' + countOnline + ' জন অনলাইনে')}
+                  </span>
+                </span>
+              </h2>
               {watching ? (
                 <div className="observerLine">
                   <Eye size={18} />
@@ -1983,13 +1994,13 @@ function App() {
               <div className="invite">
                 <button title={l('Copy code', 'কোড কপি')} onClick={() => copy(r.code)}>
                   {r.code}
-                  <Copy />
+                  {notice === codeCopied ? <Check className="copyDone" /> : <Copy />}
                 </button>
                 <button
                   aria-label={l('Copy link', 'লিংক কপি')}
                   onClick={() => copy(watching ? viewerLink : invite)}
                 >
-                  <Link2 />
+                  {notice === linkCopied ? <Check className="copyDone" /> : <Link2 />}
                   {l('Copy link', 'লিংক কপি')}
                 </button>
                 {icon(l('Share', 'শেয়ার'), <Share2 />, share)}
@@ -2015,10 +2026,12 @@ function App() {
                     <button
                       key={i}
                       aria-pressed={swap === i}
+                      title={(p?.name || l('Open seat', 'ফাঁকা আসন')) + ' · ' + color(i)}
+                      data-mine={(i === me && !!p && !watching) || undefined}
                       className={'seat c' + i + (swap === i ? ' swapping' : '') + (!p ? ' emptySeat' : '')}
-                      disabled={!host}
+                      disabled={!host || busy}
                       onClick={() =>
-                        swap === undefined
+                        swap === undefined || (swap !== i && !p && !r.players[swap])
                           ? setSwap(i)
                           : swap === i
                             ? setSwap(undefined)
@@ -2028,7 +2041,7 @@ function App() {
                       {p ? <Avatar i={p.avatar} photo={p.photo} /> : <Plus />}
                       <span>
                         <b>
-                          {p?.host && <Crown size={15} />}
+                          {p?.host && <Crown size={15} aria-label={l('Host', 'হোস্ট')} />}
                           {p ? p.name : l('Open seat', 'ফাঁকা আসন')}
                         </b>
                         <small>

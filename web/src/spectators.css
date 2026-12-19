@@ -389,3 +389,52 @@ dialog button > svg:not(.avatar) {
   border-left: 2px solid #90afff;
   color: #d3dcff;
 }
+
+.lobbyCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+  margin-inline-start: 0.35em;
+  color: #8bf7d1;
+  background: linear-gradient(135deg, #22675f66, #18585d3d);
+  border: 1px solid #75edcc52;
+  font:
+    700 14px/1.1 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  border-radius: 999px;
+  padding: 4px 9px;
+}
+.lobbyCountText {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 305px), (orientation: landscape) and (max-height: 425px) {
+  .lobbyCount {
+    display: none;
+  }
+}
+
+.lobby .invite .copyDone {
+  color: #80ffcf;
+  stroke-width: 3;
+}
+.lobby .seat[data-mine]:not(.swapping) {
+  background: linear-gradient(125deg, color-mix(in srgb, var(--c) 19%, #171836), #10132e);
+  border-color: color-mix(in srgb, var(--c) 72%, #242749);
+}
+.lobby .seat:enabled:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .lobby .seat:enabled:not(.swapping):hover {
+    border-color: var(--c);
+    filter: brightness(1.15);
+  }
+}

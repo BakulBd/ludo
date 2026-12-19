@@ -1,3 +1,8 @@
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { week, type ArchivePage, type RoundDetail } from '../shared/history.ts'
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { scryptSync, randomUUID } from 'node:crypto'
@@ -36,11 +41,11 @@ test('sources use exact domains, known campaign tags and a private fallback', ()
   assert.deepEqual(webSource({ source: 'Facebook', method: 'activity' }), direct)
 })
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, file = ':memory:', startTime = Date.now()) {
   const password = randomUUID()
-  let now = Date.now()
+  let now = startTime
   process.env.ADMIN_HASH = 'salt:' + scryptSync(password, 'salt', 32).toString('hex')
-  const { url, close } = await boot(':memory:', 900000, () => now)
+  const { url, close } = await boot(file, 900000, () => now)
   delete process.env.ADMIN_HASH
   t.after(close)
   let cookie = ''
@@ -72,7 +77,7 @@ async function setup(t: TestContext) {
     ).status
   }
   const get = (path: string) => fetch(url + '/api/admin/' + path, { headers: { cookie } })
-  return { url, report, manage, renew, post, get, add: (ms: number) => (now += ms), now: () => now }
+  return { url, close, report, manage, renew, post, get, add: (ms: number) => (now += ms), now: () => now }
 }
 test('room joins count once, follow seats across swaps, expire from reports and stay out of public replies', async (t) => {
   const f = await setup(t)
@@ -319,4 +324,119 @@ test('moderation history pages without gaps, handles literal search text and iso
   assert.equal((await f.post('delete-message', { id: '1' })).status, 400)
   assert.equal((await f.post('delete-message', { id: cursor })).status, 200)
   assert.deepEqual(await get(query + '&before=' + cursor), older)
+})
+
+test('private history separates rematches, resolves a player across rounds and expires each entry', async (t) => {
+  const f = await setup(t)
+  const a = await client(f.url, undefined, undefined, { source: 'Google', method: 'referrer' })
+  const b = await client(f.url)
+  const { code } = (await a.cmd('create', { name: 'অর্ণব', avatar: 3 })).state!
+  await b.cmd('join', { code, name: 'Alice' })
+  await a.cmd('sync')
+  assert(!(await a.cmd('chat', { body: 'before kick off' })).error)
+  assert.equal(await f.manage('start'), 200)
+  const first = (await a.cmd('sync')).state!
+  const g = first.game!
+  assert.doesNotMatch(JSON.stringify(first), /historyId|match_players|arrival|sender/)
+  assert.equal((await fetch(f.url + '/api/admin/history')).status, 401)
+  assert.equal((await fetch(f.url + '/api/admin/history/detail?id=1')).status, 401)
+  assert.equal((await f.get('history?days=8')).status, 400)
+  assert.equal((await f.get('history/detail?id=0')).status, 400)
+  const actor = g.turn === a.v.me ? a : b
+  f.add(3500)
+  await actor.cmd('sync')
+  assert(!(await actor.cmd('roll')).error)
+  const getPage = async (q = ''): Promise<ArchivePage> => (await f.get('history' + q)).json()
+  const detail = async (id: number): Promise<RoundDetail> => (await f.get('history/detail?id=' + id)).json()
+  const chats = async (id: number) => (await f.get('chat?round=' + id)).json()
+  const live = await getPage('?q=Google&state=playing')
+  assert.equal(live.items.length, 1)
+  const id = live.items[0].id
+  assert.equal((await detail(id)).actions.length, 1)
+  assert.equal((await detail(id)).actions[0].action.by, g.turn)
+  assert.equal((await chats(id)).items[0].body, 'before kick off')
+  assert.match((await f.get('history')).headers.get('cache-control')!, /no-store/)
+  f.add(4000)
+  assert.equal(
+    (await f.post('match', { code, match: g.id, cmd: 'award', target: g.order[0], revision: 0 })).status,
+    200,
+  )
+  f.add(6500)
+  for (const p of [a, b]) {
+    await p.cmd('sync')
+    assert(!(await p.cmd('rematch')).error)
+  }
+  await b.cmd('sync')
+  assert.notEqual(b.v.game?.id, g.id)
+  assert(!(await b.cmd('chat', { body: 'second round' })).error)
+  assert.equal(await f.manage('close'), 200)
+  const row = await detail(id)
+  assert.equal(row.game!.id, g.id)
+  assert(row.row.awarded)
+  assert.equal(row.row.winner, g.order[0])
+  assert.equal(row.row.status, 'finished')
+  const page = await getPage('?player=' + row.row.players[0].id)
+  assert.equal(page.items.length, 2)
+  assert.deepEqual(page.totals, { players: 2, matches: 2, finished: 1, messages: 2 })
+  const second = page.items[0]
+  assert.equal(second.status, 'closed')
+  assert.equal(second.messages, 1)
+  assert.equal((await chats(second.id)).items[0].body, 'second round')
+  assert.equal((await chats(id)).items.length, 1)
+  assert.equal((await getPage('?q=alice&state=finished&mode=classic')).items.length, 1)
+  assert.equal((await getPage('?mode=teams')).items.length, 0)
+  assert.doesNotMatch(
+    JSON.stringify([page, row, await chats(id)]),
+    /"(uid|person|sender|portrait|channel|weights|controls|ticket|subjects)":/,
+  )
+  const del = (await chats(second.id)).items[0].id
+  assert.equal((await f.post('delete-message', { id: del })).status, 200)
+  assert.equal((await detail(second.id)).row.messages, 0)
+  f.add(week - 14000)
+  await f.renew()
+  assert.equal((await chats(id)).items.length, 0)
+  assert.equal((await detail(id)).actions.length, 1)
+  f.add(7500)
+  assert.equal((await f.get('history/detail?id=' + id)).status, 404)
+  assert.equal((await getPage()).items.length, 1)
+  f.add(6500)
+  assert.deepEqual((await getPage()).items, [])
+  assert.deepEqual((await f.report()).history, [])
+})
+
+test('history and chat survive WAL restart without duplicate turns and purge on boot', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'orbit-history-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'game.sqlite')
+  const f = await setup(t, file)
+  const a = await client(f.url),
+    b = await client(f.url)
+  const { code } = (await a.cmd('create', { name: 'Host' })).state!
+  await b.cmd('join', { code, name: 'Guest' })
+  await b.cmd('chat', { body: 'saved' })
+  assert.equal(await f.manage('start'), 200)
+  f.add(4100)
+  await a.cmd('sync')
+  const whose = a.v.game!.turn === a.v.me ? a : b
+  await whose.cmd('sync')
+  assert(!(await whose.cmd('roll')).error)
+  const item = (await (await f.get('history')).json()).items[0]
+  await f.close()
+  const next = await setup(t, file, f.now() + 900)
+  const read = await (await next.get('history/detail?id=' + item.id)).json()
+  assert.equal(read.actions.length, 1)
+  assert.equal(read.row.messages, 1)
+  assert.equal(read.row.players.length, 2)
+  assert.equal(await next.manage('close'), 200)
+  await next.close()
+  const after = await setup(t, file, next.now() + week)
+  assert.equal((await (await after.get('history')).json()).items.length, 0)
+  await after.close()
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    for (const table of ['match_history', 'match_actions', 'match_players', 'messages', 'activity'])
+      assert.equal(db.prepare('SELECT COUNT(*) as total FROM ' + table).get()?.total, 0, table)
+  } finally {
+    db.close()
+  }
 })

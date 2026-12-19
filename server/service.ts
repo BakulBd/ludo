@@ -1,4 +1,6 @@
 import { spectators } from './spectators.ts'
+import { matchHistory } from './history.ts'
+import { week } from '../shared/history.ts'
 import { adminWatch } from './admin-watch.ts'
 import { webSource, type Arrival } from '../shared/source.ts'
 import { monitor } from './monitor.ts'
@@ -118,6 +120,7 @@ type Guest = Player & {
 export type RecordRoom = Omit<Room, 'players' | 'game'> & {
   game: ManagedGame | null
   adminPause?: boolean
+  historyId?: number
   stats?: PlayerStats[]
   partialStats?: boolean
   instance?: string
@@ -437,12 +440,9 @@ export function service(
     for (const row of db.prepare('SELECT code,body FROM rooms').all())
       label.run(row.code, JSON.parse(String(row.body)).channel)
   }
-  const retentionChat = 7 * 86400000
+  const retentionChat = week
   const cleanChat = db.prepare('DELETE FROM messages WHERE stamp<=?')
   cleanChat.run(clock() - retentionChat)
-  const chat = db.prepare(
-    'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender,room_code) VALUES(?,?,?,?,?,?,?,?)',
-  )
   const history = db.prepare(
     'SELECT id,stamp,name,avatar,body,sender,sender=? AS mine FROM messages WHERE channel=? AND stamp>? AND id<? ORDER BY id DESC LIMIT 60',
   )
@@ -483,6 +483,7 @@ export function service(
     trimTraffic.run(day() - 29)
     profiles.clean()
     cleanChat.run(clock() - retentionChat)
+    archive.clean()
     for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
     db.prepare('DELETE FROM guests WHERE expires<=?').run(clock())
   }, 60000)
@@ -774,6 +775,10 @@ export function service(
       discord: !!r.instance,
     }
   }
+  const archive = matchHistory(app, db, clock, hash)
+  const chat = db.prepare(
+    'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender,room_code,round_id) VALUES(?,?,?,?,?,?,?,?,?)',
+  )
   const watch = adminWatch(app, {
     db,
     clock,
@@ -833,7 +838,9 @@ export function service(
       diceDefaults: profiles.list(),
       rooms: all.map(adminRoom),
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
-      history: db.prepare('SELECT * FROM activity ORDER BY rowid DESC LIMIT 200').all(),
+      history: db
+        .prepare('SELECT * FROM activity WHERE stamp>? ORDER BY rowid DESC LIMIT 200')
+        .all(clock() - week),
     })
   })
   // Revisions track only interventions. Ordinary rolls don't invalidate a form,
@@ -1098,8 +1105,16 @@ export function service(
   )
   const receipt = db.prepare('INSERT INTO receipts VALUES(?,?,?)')
   const seen = db.prepare('SELECT code FROM receipts WHERE uid=? AND action=?')
-  function remove(code: string) {
-    db.prepare('DELETE FROM rooms WHERE code=?').run(code)
+  function remove(code: string, record = rooms.get(code)) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      archive.finish(record?.historyId, record?.expires)
+      db.prepare('DELETE FROM rooms WHERE code=?').run(code)
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
     clearTimeout(timers.get(code))
     timers.delete(code)
     const instance = rooms.get(code)?.instance
@@ -1134,6 +1149,7 @@ export function service(
   // No awaits between lookup, validation and commit. Publish only after durable commit.
   function persist(r: RecordRoom, restart = false) {
     if (!restart) record(r, rooms.get(r.code))
+    archive.save(r, publicGame(r.game), rooms.get(r.code), restart)
     upsert.run(r.code, snapshot(r))
   }
   function commit(
@@ -1176,11 +1192,25 @@ export function service(
       if (locate(r, s.data.uid) < 0) {
         s.leave(r.code)
         s.emit('gone', r.code)
-      } else
+      } else {
+        const identity: ReturnType<typeof discord.lookup> = s.data.activity
+        const id = r.historyId
+        if (identity && id && s.data.loggedRound !== id) {
+          s.data.loggedRound = id
+          const update = () => archive.identify(id, identity.uid, identity.seat)
+          try {
+            update()
+          } catch {
+            console.error('Player archive unavailable')
+          }
+          if (identity.resolved && identity.seat.serverStatus === 'pending')
+            void identity.resolved.then(update).catch(() => console.error('Server name unavailable'))
+        }
         s.emit('state', {
           state: seatedView(r, s.data.uid, s.data.activity?.instance),
           time: clock(),
         })
+      }
     }
     if (!r.players.some((p) => p && !p.left) && (!r.game || r.game.phase === 'finished')) remove(r.code)
   }
@@ -1216,7 +1246,7 @@ export function service(
     const r: RecordRoom = JSON.parse(String(row.body)),
       now = clock()
     if (r.expires && r.expires <= now) {
-      remove(r.code)
+      remove(r.code, r)
       continue
     }
     r.channel ??= randomUUID()
@@ -1545,6 +1575,7 @@ export function service(
               body,
               hash(r.channel + uid),
               code,
+              r.historyId ?? null,
             )
             if (inserted.changes) {
               watch.push(r, {

@@ -63,18 +63,20 @@ async function boot(t: TestContext, file = ':memory:', mode = 'signed') {
     cookie = login.headers.get('set-cookie')!.split(';')[0]
     assert.equal((await post('manage', { code, v, cmd, a: 0, b: 0 })).status, 200)
   }
+  async function adminGet(path: string) {
+    const login = await fetch(url + '/api/admin/login', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ username: process.env.ADMIN_USERNAME || 'Bakul', password }),
+    })
+    const cookie = login.headers.get('set-cookie')!.split(';')[0]
+    return (await fetch(url + '/api/admin/' + path, { headers: { cookie } })).json()
+  }
   return {
     url,
     signed,
-    async report(): Promise<Report> {
-      const login = await fetch(url + '/api/admin/login', {
-        method: 'POST',
-        headers: { origin, 'content-type': 'application/json' },
-        body: JSON.stringify({ username: process.env.ADMIN_USERNAME || 'Bakul', password }),
-      })
-      const cookie = login.headers.get('set-cookie')!.split(';')[0]
-      return (await fetch(url + '/api/admin/report', { headers: { cookie } })).json()
-    },
+    adminGet,
+    report: (): Promise<Report> => adminGet('report'),
     exchange,
     access,
     user,
@@ -253,6 +255,20 @@ test('only the verified launch server is displayed and authorization is respecte
   assert.equal(links[b.v.me]?.discord?.serverStatus, 'permission')
   assert(!links[b.v.me]?.discord?.serverName)
   assert.doesNotMatch(JSON.stringify(report), /Other server|No scope|channelId|channelName/)
+  await a.cmd('chat', { body: 'hello from the game' })
+  const result = await f.adminGet('history?q=Ludo%20Club')
+  assert.equal(result.items.length, 1)
+  const row = result.items[0]
+  assert.equal(row.players.find((p: { seat: number }) => p.seat === a.v.me).server, 'Ludo Club')
+  assert.equal(row.players.find((p: { seat: number }) => p.seat === b.v.me).server, null)
+  const handle = '@' + links[a.v.me]!.discord!.username
+  const chat = await f.adminGet('chat?round=' + row.id + '&q=' + encodeURIComponent(handle))
+  assert.equal(chat.items[0].name, handle)
+  assert.equal((await f.adminGet('chat?q=' + encodeURIComponent(handle))).items.length, 1)
+  assert.doesNotMatch(
+    JSON.stringify([result, chat]),
+    /Other server|No scope|channelId|channelName|serverId|userId|Sofia|avatars\/101|ticket|accessToken/,
+  )
 })
 test('a mismatched guild or 429 leaves the seat usable and never misattributes the server', async (t) => {
   const f = await boot(t)

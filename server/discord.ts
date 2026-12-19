@@ -52,6 +52,7 @@ const instanceSchema = z.object({
   location: z.object({ channel_id: snowflake.nullish(), guild_id: snowflake.nullish() }).nullish(),
 })
 type Identity = {
+  resolved?: Promise<void>
   seat: DiscordSeat
   uid: string
   instance: string
@@ -279,8 +280,12 @@ export function discordRoutes(
             .join(''),
           serverStatus: !guild ? 'outside' : scopes.includes('guilds') ? 'pending' : 'permission',
         }
-        if (guild && seat.serverStatus === 'pending') void resolveServer(seat, guild, token.access_token)
+        const resolved =
+          guild && seat.serverStatus === 'pending'
+            ? resolveServer(seat, guild, token.access_token)
+            : undefined
         sessions.set(hash(ticket), {
+          resolved,
           seat,
           uid,
           instance: pseudonym(JSON.stringify([applicationId, channel, instance])),

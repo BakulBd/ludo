@@ -1,4 +1,5 @@
 import {
+  History,
   Eye,
   RefreshCw,
   Download,
@@ -22,6 +23,7 @@ import {
   Network,
 } from 'lucide-react'
 import './admin.css'
+import { MatchHistory } from './admin-history.tsx'
 import { ChatArchive, Watch, moderation } from './admin-watch.tsx'
 import { Sources, SeatSource, playerSearch } from './admin-sources.tsx'
 import { playerCsv } from './admin-export.ts'
@@ -982,6 +984,17 @@ export default function Admin() {
                 <Dices size={16} />
                 {l('Dice settings', 'পাশার সেটিংস')}
               </button>
+              <button
+                className="openHistory"
+                onClick={() => {
+                  const panel = document.getElementById('match-history')
+                  panel?.setAttribute('open', '')
+                  panel?.scrollIntoView({ block: 'start' })
+                }}
+              >
+                <History size={16} />
+                {l('History', 'ইতিহাস')}
+              </button>
             </nav>
             <div className="stats topStats">
               {stat?.slice(0, 3).map(statCell)}
@@ -1031,6 +1044,7 @@ export default function Admin() {
                 )}
               </small>
             </details>
+            <MatchHistory l={l} refresh={update} now={data.health.at} />
             <ChatArchive l={l} refresh={update} />
             <div className="roomSearch" id="find-room">
               <input

@@ -18,7 +18,7 @@ tar -cf - .dockerignore .env.example .gitignore .prettierrc Dockerfile compose.y
   web/index.html web/worker.js web/vite.config.ts web/public/*.{svg,jpg,txt,xml,css} web/src/*.{ts,tsx,css,rs,wasm} web/src/audio/*.mp3 \
   deploy/*.{mjs,sh} deploy/Caddyfile deploy/nginx.conf \
   deploy/vps/{compose.yaml,env.example,install.sh} deploy/vps/bin/{backup,deploy,hold,lib.sh,password,proxy,restore,status,uninstall} \
-  docs/*.md docs/discord/*.{png,mp4} docs/screenshots/*.png docs/capture-preview.mp4 | tar -xf - -C "$temp"
+  docs/*.md docs/discord/*.{png,mp4,gif} docs/screenshots/*.png docs/capture-preview.mp4 | tar -xf - -C "$temp"
 # This archive is for manual installation. Keep CI setup in its own guide.
 sed -i '2,/^ডোমেইন /{ /^ডোমেইন /!d; }' "$temp/docs/VPS-BN.md"
 if [[ "$tag" != local ]]; then

@@ -8,7 +8,7 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 function bengaliPage(html: string) {
   const title = 'বন্ধুদের সঙ্গে ফ্রি অনলাইন লুডু খেলুন | Orbit Ludo'
   const desc =
-    'ব্যক্তিগত রুমে ২–৪ জন মিলে থ্রিডি লুডু খেলুন। দল বেঁধে, কম্পিউটারের সঙ্গে বা একই ফোনে অফলাইনেও খেলতে পারবেন। নিবন্ধন লাগে না, বিজ্ঞাপনও নেই।'
+    'ওয়েব বা Discord-এ ব্যক্তিগত রুমে ২–৪ জন মিলে থ্রিডি লুডু খেলুন। দল বেঁধে, কম্পিউটারের সঙ্গে বা এক ফোনে অফলাইনেও খেলুন। নিবন্ধন লাগে না, বিজ্ঞাপনও নেই।'
   const alt = 'মহাকাশের পটভূমিতে চার রঙের গুটি আর পাশাসহ Orbit Ludo বোর্ড'
   const url = 'https://ludo.cloudclone.io/bn'
   const local = html
@@ -34,6 +34,7 @@ function bengaliPage(html: string) {
       const data = JSON.parse(json)
       const game = data['@graph'].find((entry: { '@type': string }) => entry['@type'] === 'VideoGame')
       Object.assign(game, { description: desc, url })
+      game.softwareHelp.url = 'https://ludo.cloudclone.io/discord?lang=bn'
       return open + JSON.stringify(data) + '</script>'
     })
     .replace(

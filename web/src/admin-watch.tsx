@@ -18,7 +18,7 @@ type Shared = { l: Label; refresh: () => void }
 export const moderation = new EventTarget()
 const none: ChatPage = { items: [], more: false }
 
-function useMessages({ l, refresh }: Shared, room = '') {
+function useMessages({ l, refresh }: Shared, room = '', round?: number) {
   const [page, set] = useState(none)
   const [pending, load] = useState(false)
   const [issue, alert] = useState(false)
@@ -85,6 +85,7 @@ function useMessages({ l, refresh }: Shared, room = '') {
     load(true)
     alert(false)
     const params = new URLSearchParams(room)
+    if (round) params.set('round', String(round))
     if (older && page.items.length) params.set('before', String(page.items.at(-1)!.id))
     if (query) params.set('q', query)
     try {
@@ -204,10 +205,10 @@ function useMessages({ l, refresh }: Shared, room = '') {
   return { list, read, reset, append, discard, pending }
 }
 
-function ArchiveList(props: Shared) {
+export function ArchiveList(props: Shared & { round?: number }) {
   const { l } = props
   const [query, search] = useState('')
-  const { read, list, pending, discard } = useMessages(props)
+  const { read, list, pending, discard } = useMessages(props, '', props.round)
   const reload = useEffectEvent(() => {
     void read()
   })
@@ -237,7 +238,11 @@ function ArchiveList(props: Shared) {
           maxLength={80}
           onChange={(e) => search(e.target.value)}
           aria-label={l('Search room messages', 'রুমের বার্তা খুঁজুন')}
-          placeholder={l('Room code, saved name or message', 'রুম কোড, সংরক্ষিত নাম বা বার্তা')}
+          placeholder={
+            props.round
+              ? l('Name or message', 'নাম বা বার্তা')
+              : l('Room code, saved name or message', 'রুম কোড, সংরক্ষিত নাম বা বার্তা')
+          }
         />
         <button className="back" disabled={pending}>
           {query ? <Search size={17} /> : <RefreshCw size={17} />}
@@ -260,7 +265,7 @@ export function ChatArchive(props: Shared) {
 
 type Frame = { state: View; offset: number; clock: number }
 type Step = { action: Action; name: string }
-function line(a: Action, l: Label) {
+export function line(a: Action, l: Label) {
   if (a.kind === 'third') return l('Third six', 'তৃতীয় ছয়')
   if (a.kind === 'blocked') return l('No move', 'চাল নেই')
   if (a.kind === 'roll') return l('Rolled', 'দান')

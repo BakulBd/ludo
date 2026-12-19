@@ -44,15 +44,15 @@ export function publicPages(app: Express) {
       [
         l('Room sources', 'রুমে আসার উৎস'),
         l(
-          'For each seat the game records a broad source label, how you joined and the time of entry. The web app checks the referring site or a campaign tag and keeps the label for this tab. It sends no full referrer address or search terms for this feature. The room keeps this information while the seat exists. We retain daily source totals for 30 UTC days.',
-          'প্রতিটি আসনের জন্য রুমে আসার উৎসের নাম, পদ্ধতি ও যোগদানের সময় রাখা হয়। ওয়েব অ্যাপ রেফারার বা ক্যাম্পেইন ট্যাগ থেকে উৎসের নাম নিয়ে এই ট্যাবে রাখে। এই সুবিধার জন্য রেফারারের পুরো ঠিকানা বা সার্চের শব্দ পাঠানো হয় না। আসন থাকা পর্যন্ত রুমে তথ্য থাকে। দৈনিক মোট সংখ্যা ৩০ দিন রাখা হয়, UTC হিসাবে।',
+          'For each seat the game records a broad source label, how you joined and the time of entry. The web app checks the referring site or a campaign tag and keeps the label for this tab. It sends no full referrer address or search terms for this feature. The seat and its match record include these details. We retain daily source totals for 30 UTC days.',
+          'প্রতিটি আসনের জন্য রুমে আসার উৎসের নাম, পদ্ধতি ও যোগদানের সময় রাখা হয়। ওয়েব অ্যাপ রেফারার বা ক্যাম্পেইন ট্যাগ থেকে উৎসের নাম নিয়ে এই ট্যাবে রাখে। এই সুবিধার জন্য রেফারারের পুরো ঠিকানা বা সার্চের শব্দ পাঠানো হয় না। আসন ও ম্যাচের রেকর্ডে এই তথ্য থাকে। দৈনিক মোট সংখ্যা ৩০ দিন রাখা হয়, UTC হিসাবে।',
         ),
       ],
       [
         l('Discord Activity', 'Discord Activity'),
         l(
-          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. When you join another room by code, the Activity tab temporarily remembers an opaque seat or spectator reference so you can reload. Your Discord name and avatar path stay in server memory. Your device may cache the picture for an hour. Administrators can see a connected player’s Discord username and user ID. With the optional guilds permission, we check the launch server against Discord and show its name and ID to administrators. Other server names are discarded. We do not request channel names or private messages. Reports for moderation can include usernames and server names. The game database does not store OAuth tokens, Discord account IDs or server IDs.',
-          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। কোড দিয়ে অন্য রুমে যোগ দিলে রিলোডের পর ফিরে আসার জন্য Activity ট্যাবে আসন বা দর্শকের একটি অস্থায়ী চিহ্ন রাখা হয়। Discord-এর নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। অ্যাডমিন সংযুক্ত খেলোয়াড়ের Discord ইউজারনেম ও ইউজার আইডি দেখতে পারেন। ঐচ্ছিক guilds অনুমতি পেলে যে সার্ভার থেকে খেলা খুলেছেন সেটি Discord-এর মাধ্যমে যাচাই করে অ্যাডমিনকে তার নাম ও আইডি দেখাই। অন্য সার্ভারের তথ্য বাদ দিই। চ্যানেলের নাম বা ব্যক্তিগত বার্তা চাওয়া হয় না। পরিচালনার রিপোর্টে ইউজারনেম ও সার্ভারের নাম থাকতে পারে। গেমের ডেটাবেসে OAuth টোকেন, Discord অ্যাকাউন্ট বা সার্ভারের আইডি রাখা হয় না।',
+          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. When you join another room by code, the Activity tab temporarily remembers an opaque seat or spectator reference so you can reload. Your Discord display name and avatar path stay in server memory. The match record includes your username and the verified launch server name when available. Your device may cache the picture for an hour. Administrators can see a connected player’s Discord username and user ID. With the optional guilds permission, we check the launch server against Discord and show its name and ID to administrators. Other server names are discarded. We do not request channel names or private messages. Reports for moderation can include usernames and server names. The game database does not store OAuth tokens, Discord account IDs or server IDs.',
+          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। কোড দিয়ে অন্য রুমে যোগ দিলে রিলোডের পর ফিরে আসার জন্য Activity ট্যাবে আসন বা দর্শকের একটি অস্থায়ী চিহ্ন রাখা হয়। Discord-এর প্রদর্শিত নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ম্যাচের রেকর্ডে ইউজারনেম এবং অনুমতি পেলে যে সার্ভার থেকে খেলছেন তার যাচাইকৃত নাম থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। অ্যাডমিন সংযুক্ত খেলোয়াড়ের Discord ইউজারনেম ও ইউজার আইডি দেখতে পারেন। ঐচ্ছিক guilds অনুমতি পেলে যে সার্ভার থেকে খেলা খুলেছেন সেটি Discord-এর মাধ্যমে যাচাই করে অ্যাডমিনকে তার নাম ও আইডি দেখাই। অন্য সার্ভারের তথ্য বাদ দিই। চ্যানেলের নাম বা ব্যক্তিগত বার্তা চাওয়া হয় না। পরিচালনার রিপোর্টে ইউজারনেম ও সার্ভারের নাম থাকতে পারে। গেমের ডেটাবেসে OAuth টোকেন, Discord অ্যাকাউন্ট বা সার্ভারের আইডি রাখা হয় না।',
         ),
       ],
       [
@@ -65,8 +65,8 @@ export function publicPages(app: Express) {
       [
         l('How long data stays', 'কতদিন তথ্য থাকে'),
         l(
-          'Room chat is available for up to seven days. The server removes older messages during cleanup. A room normally expires 15 minutes after everyone disconnects. The activity log keeps up to 2,000 recent entries, which may include guest names and results. Aggregate statistics may remain. A saved match preference uses a one-way identifier. It lasts until the browser guest session expires or, for Discord, until cleared by an administrator or through a deletion request. Restricted backups can contain older records until rotated. The managed deployment keeps the latest 14 backups by default.',
-          'রুমের চ্যাট সর্বোচ্চ সাত দিন দেখা যায়। নিয়মিত পরিষ্কারের সময় সার্ভার পুরোনো বার্তা মুছে দেয়। সবাই চলে যাওয়ার সাধারণত ১৫ মিনিট পর রুমের মেয়াদ শেষ হয়। সর্বশেষ ২,০০০টি ঘটনার লগে অতিথির নাম ও ফলাফল থাকতে পারে। মোট পরিসংখ্যান রাখা হতে পারে। ভবিষ্যৎ খেলার সেটিংস একমুখী পরিচয়চিহ্ন দিয়ে রাখা হয়। ব্রাউজারে অতিথির সেশনের মেয়াদ শেষ হলে তা মুছে যায়। Discord-এর ক্ষেত্রে অ্যাডমিন মুছলে বা মুছে ফেলার অনুরোধ কার্যকর হলে তা মুছে যায়। সুরক্ষিত ব্যাকআপে পুরোনো রেকর্ড থাকতে পারে। পরিচালিত সার্ভারে ডিফল্টভাবে সর্বশেষ ১৪টি ব্যাকআপ থাকে।',
+          'Administrators can review online games for seven days after a match ends or an unfinished room closes. Records include guest nicknames, avatar choices, room sources, seats, results and statistics. A one-way identifier links games played with the same guest session or Discord account. Each move and in-game message expires seven days after it was made. The server cleans up expired records every minute and on startup. Offline games stay on your device. A room normally expires 15 minutes after everyone disconnects. The activity log keeps up to 2,000 entries from the last seven days, which may include guest names and results. Aggregate statistics may remain. A saved match preference uses a one-way identifier. It lasts until the browser guest session expires or, for Discord, until cleared by an administrator or through a deletion request. Restricted backups can contain older records until rotated. The managed deployment keeps the latest 14 backups by default.',
+          'অনলাইন ম্যাচ শেষ হলে বা অসমাপ্ত রুম বন্ধ হলে পরবর্তী সাত দিন অ্যাডমিন তার রেকর্ড দেখতে পারেন। এতে অতিথির ডাকনাম, বেছে নেওয়া ছবি, আসার উৎস, আসন, ফল ও পরিসংখ্যান থাকে। একই অতিথি সেশন বা Discord অ্যাকাউন্টের খেলাগুলো একমুখী পরিচয়চিহ্ন দিয়ে মেলানো হয়। প্রতিটি চাল ও গেমের বার্তার মেয়াদ সেই সময় থেকে সাত দিন। সার্ভার প্রতি মিনিটে এবং চালু হওয়ার সময় মেয়াদোত্তীর্ণ রেকর্ড মুছে দেয়। অফলাইন খেলা আপনার ডিভাইসেই থাকে। সবাই চলে যাওয়ার সাধারণত ১৫ মিনিট পর রুমের মেয়াদ শেষ হয়। গত সাত দিনের সর্বশেষ ২,০০০টি ঘটনার লগে অতিথির নাম ও ফলাফল থাকতে পারে। মোট পরিসংখ্যান রাখা হতে পারে। ভবিষ্যৎ খেলার সেটিংস একমুখী পরিচয়চিহ্ন দিয়ে রাখা হয়। ব্রাউজারে অতিথির সেশনের মেয়াদ শেষ হলে তা মুছে যায়। Discord-এর ক্ষেত্রে অ্যাডমিন মুছলে বা মুছে ফেলার অনুরোধ কার্যকর হলে তা মুছে যায়। সুরক্ষিত ব্যাকআপে পুরোনো রেকর্ড থাকতে পারে। পরিচালিত সার্ভারে ডিফল্টভাবে সর্বশেষ ১৪টি ব্যাকআপ থাকে।',
         ),
       ],
       [
@@ -161,15 +161,15 @@ export function publicPages(app: Express) {
         )
       : path === '/privacy'
         ? l(
-            'See how Orbit Ludo handles Discord profiles, guest sessions, private room chat and seven-day chat retention. Learn how to request deletion.',
-            'Orbit Ludo কীভাবে Discord প্রোফাইল, অতিথির তথ্য ও ব্যক্তিগত চ্যাট ব্যবহার করে, সাত দিন পর চ্যাট মুছে দেয় এবং তথ্য মোছার অনুরোধ নেয় তা জানুন।',
+            'See how Orbit Ludo handles Discord profiles, guest sessions and seven days of online match history and room chat. Learn how to request deletion.',
+            'Orbit Ludo কীভাবে Discord প্রোফাইল, অতিথির তথ্য, সাত দিনের অনলাইন ম্যাচ ও চ্যাটের ইতিহাস রাখে এবং তথ্য মোছার অনুরোধ নেয় তা জানুন।',
           )
         : l(
             'Read the rules for playing Orbit Ludo on the web and Discord, including private invites, fair play, chat and reporting abuse.',
             'ওয়েব ও Discord-এ Orbit Ludo খেলার নিয়ম, ব্যক্তিগত আমন্ত্রণ, চ্যাট, ন্যায্য খেলা ও অভিযোগ জানানোর পদ্ধতি পড়ুন।',
           )
     const socialTitle = how
-      ? l('Play 3D Ludo on Discord with Friends', 'Discord-এ বন্ধুদের সঙ্গে থ্রিডি লুডু খেলুন')
+      ? l('Play Free 3D Ludo on Discord with Friends', 'Discord-এ বন্ধুদের সঙ্গে থ্রিডি লুডু খেলুন')
       : title
     const imageAlt = l(
       'Orbit Ludo board with four colors of pieces and a die in space',

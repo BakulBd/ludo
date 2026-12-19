@@ -1,10 +1,20 @@
 # Orbit Ludo
 
+[Play online](https://ludo.cloudclone.io/) · [Launch on Discord](https://discord.com/activities/1583509243405795360) · [বাংলায় খেলুন](https://ludo.cloudclone.io/bn) · [Game rules](docs/RULES.md)
+
+[![Orbit Ludo gameplay with a rolling die and a capture on the four-colour board](docs/discord/preview.gif)](https://ludo.cloudclone.io/)
+
 Play on a private link in English or বাংলা. A host creates a room and sends the invitation. Guests can change their suggested name and avatar before joining. Tap the highlighted die on your turn. Tap a highlighted piece to move it. Enable Preview before moving in Settings to inspect a route and confirm by tapping its destination or Move. Large buttons offer one choice per distinct move, including stacked pieces. You can tap any legal piece directly. Disable Auto-move a single choice to play forced moves yourself.
 
-![Orbit Ludo](web/public/preview.jpg)
+<details>
+<summary>See three capture animations</summary>
 
-[Watch three captures with sound](docs/capture-preview.mp4) · [Impact](docs/screenshots/capture-strike.png) · [Landing](docs/screenshots/capture-bounce.png)
+![Three pieces hop across the board and send opponents back to their yards](docs/discord/captures.gif)
+
+
+[Watch three captures with sound](docs/capture-preview.mp4) · [Impact](docs/screenshots/capture-strike.png) · [Landing](docs/screenshots/capture-bounce.png) · [Static preview](web/public/preview.jpg)
+
+</details>
 
 Short captures knock the other piece into a single tumble. A move of four or more squares gives it a higher double flip. Captured stacks fan out into their own sockets. By default, one attacker can share a cell with two rivals. A second friendly piece landing there takes both. Larger groups follow the same rule. The same server clock drives the motion and the next decision. Reduce motion keeps every move visible as a gentle slide, with no jumps or flips. Mute stops queued sounds.
 
@@ -64,6 +74,8 @@ On the web or in a Discord Activity, use **Join by code** or **Join Room** and s
 
 **Spectate & chat** opens a read-only 3D or 2D board and room feed in the dashboard. The authenticated event stream has its own session and never appears as a player or changes room lifetime. The admin can start a ready lobby, pause for up to 60 seconds, resume, reset a decision clock, mute all seats and remove messages. **Room messages** searches up to seven days of in-game chat by saved name, room code or text, including closed rooms. It excludes Discord messages. Chat bodies are omitted from reports and moderation logs.
 
+**Match history** covers the last 1, 3 or 7 days of online play. Search by room code, guest, Discord username, verified launch server or source. Choose a player’s history icon to find their games using the same guest session or Discord account. Each rematch has its own record. The player list, board, statistics and results stay available for seven days after finish or closure. Each recorded turn and message expires after seven days. Removing a message also removes it from the match view. Messages from before the upgrade remain in **Room messages** until expiry. Earlier moves cannot be reconstructed. Offline games stay on the device.
+
 The source dashboard counts new seats by day over 30 UTC days. Reconnecting a seat does not add another arrival. Browser referrers and tagged links are hints. Direct includes unreported sources. The server verifies Discord accounts. The live admin directory shows the Discord handle and user ID. With permission, it matches only the verified launch guild and supports filtering by server. Numeric IDs stay out of the CSV. Channel names are never requested. Keep exported player reports private.
 
 The server panel shows the admin HTTPS round trip, median and P95 of current WebSocket replies, CPU, memory, event loop utilization and peak connections. Expand a player’s ping to see the fastest tab in that room, the last 12 samples, average, jitter and timeouts. Measurements stay in memory and stop refreshing shortly after the dashboard stops polling. Use the slow connection, Discord and team filters to narrow rooms. Players CSV includes all seats in matching rooms. Keep downloads private. Changes are logged. See [custom match rules](docs/RULES.md#custom-online-matches). Removing a guest does not ban new guests who know the link.
@@ -78,7 +90,7 @@ One Node process serves the compiled UI and same-origin Socket.IO with a persist
 - server/service.ts serializes operations without awaiting between lookup and commit. It uses schema validation, origin checks, rate limits and a per-guest receipt lookup before version checks. SQLite WAL with synchronous FULL stores a snapshot and action receipt atomically. Never scale this process horizontally against the same database.
 - shared/ai.ts scores each legal move for progress, captures, threats from rival pieces up to twelve cells behind, safety and pressure on rivals. It sees only the board and the current die. Computer seats use it at the chosen level. server/bot.ts plays the Hard level for disconnected and timed-out players. Disconnected players can return using their guest cookie. Cookies last 30 days. Clearing cookies or switching devices loses seat access. All-offline matches suspend for 15 minutes by default. Lobby seats expire after 60 seconds. Rooms, timers and receipts are cleaned together.
 - Administrators and room members, including later lobby arrivals, can see room chat in the lobby, during play and on the result screen. Tap the turn indicator to return from chat. An unsent draft stays in memory until you leave the room, close the tab or reload. New messages include a room-specific sender hash in SQLite for private attribution. Clients only see whether the message is theirs. The server upgrades older tables on startup and leaves earlier messages unattributed. Chat records use a private room generation ID, expire after seven days and are purged on startup and every minute. Room expiration can remove access earlier. A new room with the same short code cannot read old chat. The admin report does not include chat. Local backups have their own retention. Keep them private and rotate them.
-- The activity log retains up to 2,000 room events with display names. The console shows the latest 200 and aggregate counters. Session counts include unexpired guest cookies, while online counts cover seated connections.
+- The activity log retains up to 2,000 room events with display names from the last seven days. The console shows the latest 200 and aggregate counters. Session counts include unexpired guest cookies, while online counts cover seated connections.
 - web/src/scene.tsx, models.ts and dice.tsx implement the 3D view. The same geometry map powers the SVG fallback. Finished pieces stay in their own colour’s triangle. Choose **View board** in the standings to see the last position and **Results** to return. The board uses a shared enamel texture, baked neck shading, layered contact shadows and faceted stars. WebGL scales the pixel ratio with the visible board size. It stops supersampling beyond 1792 pixels per side (1024 on low graphics) without dropping below CSS resolution. Demand rendering, shared meshes, instanced cells, capped device pixel ratio and low graphics limit GPU work. Reactions mix four [bundled recordings](docs/AUDIO.md) with synthesized Web Audio cues after interaction. Settings and nicknames stay in local storage.
 - Vite precompresses the hashed JS and CSS with Brotli and gzip. Express selects the best supported encoding and keeps an uncompressed fallback. A fresh home navigation tries the server for up to 2.2 seconds before using the installed shell. The landing page has canonical metadata, Open Graph and social preview tags, a 1200×630 cover created from the game, JSON-LD and a sitemap. Private routes send noindex headers. Search ranking and external sharing caches depend on third parties.
 
