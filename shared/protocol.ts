@@ -165,7 +165,9 @@ export type AdminRoom = Omit<View, 'game'> & {
   expires: number
   autoAt: number
 }
+export type Role = 'viewer' | 'moderator' | 'owner'
 export type Report = {
+  role: Role
   health: ServerHealth
   traffic: { day: number; source: import('./source.ts').Source; n: number }[]
   policy: Policy

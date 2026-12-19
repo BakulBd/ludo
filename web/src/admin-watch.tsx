@@ -478,7 +478,9 @@ export function Watch({
                   <span key={i} className={'c' + i} data-active={seat === i}>
                     <i />
                     <b>{r.players[i]?.name}</b>
-                    <small>{g.pawns[i].filter((n) => n === 56).length}/4</small>
+                    <small>
+                      {g.pawns[i].filter((n) => n === 56).length}/{g.pawns[i].length}
+                    </small>
                   </span>
                 ))}
               </div>

@@ -84,6 +84,11 @@ try {
       await p.screenshot({ path: 'docs/screenshots/final-ranked.png' })
     }
     await p.locator('.resultsButton').tap()
+    if (mode === 'duel') {
+      const download = p.waitForEvent('download', { timeout: 7500 })
+      await p.locator('.shareResult').click()
+      assert.equal((await download).suggestedFilename(), 'orbit-ludo.png')
+    }
     await p.locator('.result .gold').tap()
     await p.waitForSelector('.match')
     assert.equal(await p.locator('.flat [data-home]').count(), 0)

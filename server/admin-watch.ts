@@ -1,3 +1,4 @@
+import type { archiveQueue } from './archive-queue.ts'
 import type { Express, Response } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
@@ -6,6 +7,8 @@ import type { AdminRoom, ChatEntry, WatchEvent } from '../shared/protocol.ts'
 
 type Stream = { res: Response; session: string; channel: string }
 type Options = {
+  onDelete: (key: string) => void
+  queue: ReturnType<typeof archiveQueue>
   db: DatabaseSync
   clock: () => number
   retention: number
@@ -21,7 +24,7 @@ type Options = {
 // Socket.IO rooms, take seats, change turn deadlines or keep empty rooms alive.
 export function adminWatch(
   app: Express,
-  { db, clock, retention, rooms, authorized, project, hash, removed, audit }: Options,
+  { db, queue, onDelete, clock, retention, rooms, authorized, project, hash, removed, audit }: Options,
 ) {
   const streams = new Set<Stream>()
   function close(s: Stream) {
@@ -51,34 +54,13 @@ export function adminWatch(
       }
   }
   const fields = 'id,channel,stamp,room_code,name,avatar,body,sender'
-  const messagesWithUser = `SELECT m.id,m.channel,m.stamp,m.room_code,coalesce('@'||p.username,m.name) AS name,m.avatar,m.body,m.sender
-    FROM messages m LEFT JOIN match_history h ON h.id=m.round_id AND h.updated>?
-    LEFT JOIN match_players p ON p.parent=h.id AND p.sender=m.sender AND (p.departed IS NULL OR p.departed>?)
-    WHERE m.stamp>? AND m.id<?`
-  const latest = ' ORDER BY m.id DESC LIMIT 51'
-  const archive = db.prepare(messagesWithUser + latest)
-  const search = db.prepare(
-    messagesWithUser +
-      " AND instr(lower(coalesce(m.room_code,'')||' '||m.name||' '||coalesce('@'||p.username,'')||' '||m.body),lower(?))>0" +
-      latest,
-  )
   const recent = db.prepare(
     'SELECT ' + fields + ' FROM messages WHERE stamp>? AND id<? AND channel=? ORDER BY id DESC LIMIT 51',
   )
-  const matchMessages = db.prepare(
-    messagesWithUser +
-      " AND m.round_id=? AND h.id IS NOT NULL AND instr(lower(m.name||' '||coalesce('@'||p.username,'')||' '||m.body),lower(?))>0" +
-      latest,
-  )
-  function read(before: number, room?: RecordRoom, query?: string, round?: number) {
-    const cutoff = clock() - retention
-    const rows = round
-      ? matchMessages.all(cutoff, cutoff, cutoff, before, round, query ?? '')
-      : room
-        ? recent.all(cutoff, before, room.channel)
-        : query
-          ? search.all(cutoff, cutoff, cutoff, before, query)
-          : archive.all(cutoff, cutoff, cutoff, before)
+  function read(before: number, room: RecordRoom) {
+    return format(recent.all(clock() - retention, before, room.channel), room)
+  }
+  function format(rows: ReturnType<typeof recent.all>, room?: RecordRoom, round?: number) {
     const list: ChatEntry[] = rows.slice(0, 50).map((row) => {
       const code = String(row.room_code ?? room?.code ?? '')
       const candidate = room ?? rooms.get(code)
@@ -129,17 +111,21 @@ export function adminWatch(
     round: z.coerce.number().int().positive().optional(),
     ...roomQuery.partial().shape,
   })
-  app.get('/api/admin/chat', (req, res) => {
+  app.get('/api/admin/chat', async (req, res) => {
     const parsed = page.safeParse(req.query)
     if (!parsed.success) return res.sendStatus(400)
     const { code, room, before = Number.MAX_SAFE_INTEGER, q } = parsed.data
     if (parsed.data.round && (code || room)) return res.sendStatus(400)
-    if (!code && !room) return res.json(read(before, undefined, q, parsed.data.round))
+    if (!code && !room) {
+      const rows = await queue.search({ kind: 'chat', at: clock(), before, q, round: parsed.data.round })
+      if (!Array.isArray(rows)) return res.sendStatus(503)
+      return res.json(format(rows, undefined, parsed.data.round))
+    }
     const r = code && room && lookup({ code, room })
     if (!r) return res.sendStatus(404)
     res.json(read(before, r))
   })
-  const byId = db.prepare('SELECT room_code, channel FROM messages WHERE id=? AND stamp>?')
+  const byId = db.prepare('SELECT room_code, channel, receipt FROM messages WHERE id=? AND stamp>?')
   const erase = db.prepare('DELETE FROM messages WHERE id=?')
   app.post('/api/admin/delete-message', (req, res) => {
     const parsed = z.strictObject({ id: z.int().positive() }).safeParse(req.body)
@@ -148,6 +134,7 @@ export function adminWatch(
     const row = byId.get(id, clock() - retention)
     if (!row) return res.sendStatus(404)
     const r = [...rooms.values()].find((candidate) => candidate.channel === row.channel)
+    if (row.receipt) onDelete(String(row.receipt))
     erase.run(id)
     audit(r?.code ?? String(row.room_code ?? 'Orbit'), 'Delete message · #' + id)
     if (r) {

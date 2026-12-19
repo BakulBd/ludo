@@ -1,3 +1,4 @@
+import { Pips, type DiceProps } from './pips.tsx'
 import {
   Component,
   lazy,
@@ -493,4 +494,13 @@ export const Board = memo(
     a.hero === b.hero &&
     a.onPaint === b.onPaint,
 )
-export const Dice = memo(lazy(() => import('./dice.tsx')))
+const SolidDie = lazy(() => import('./dice.tsx'))
+export const Dice = memo(function Dice(props: DiceProps) {
+  if (props.flat || !available()) return <Pips {...props} />
+  return (
+    <Suspense fallback={<Pips {...props} />}>
+      {' '}
+      <SolidDie {...props} />{' '}
+    </Suspense>
+  )
+})

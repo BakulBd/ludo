@@ -27,9 +27,18 @@ assert((await (await fetch(base + '/robots.txt')).text()).includes('Sitemap: ' +
 const sitemap = await (await fetch(base + '/sitemap.xml')).text()
 assert.deepEqual(
   [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]),
-  ['', 'bn', 'discord', 'discord?lang=bn', 'terms', 'terms?lang=bn', 'privacy', 'privacy?lang=bn'].map(
-    (p) => root + p,
-  ),
+  [
+    '',
+    'bn',
+    'discord',
+    'discord?lang=bn',
+    'terms',
+    'terms?lang=bn',
+    'privacy',
+    'privacy?lang=bn',
+    'guide',
+    'guide?lang=bn',
+  ].map((p) => root + p),
 )
 for (const [, canonical] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) {
   const url = new URL(canonical)

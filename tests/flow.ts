@@ -55,6 +55,13 @@ try {
   const admin = await browser.newPage({ viewport: { width: 320, height: 568 } })
   admin.setDefaultTimeout(9000)
   admin.on('dialog', (d) => d.accept())
+  admin.on('response', async (response) => {
+    if (response.status() === 428) {
+      await admin.locator('.elevate input').fill(password)
+      await admin.locator('.elevate select').selectOption('testing')
+      await admin.locator('.elevate button[type=submit]').click()
+    }
+  })
   await admin.goto(url + '/admin')
   await admin.locator('[name=username]').fill(process.env.ADMIN_USERNAME || 'Bakul')
   await admin.locator('[name=password]').fill(password)

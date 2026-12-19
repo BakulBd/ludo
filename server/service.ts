@@ -1,3 +1,7 @@
+import { outcomes, cohort, type Cohort } from './outcomes.ts'
+import { erasure } from './erasure.ts'
+import { adminAuth } from './admin-auth.ts'
+import crypto from 'node:crypto'
 import { spectators } from './spectators.ts'
 import { matchHistory } from './history.ts'
 import { week } from '../shared/history.ts'
@@ -13,13 +17,13 @@ import express from 'express'
 import { createServer } from 'node:http'
 import type { Socket } from 'node:net'
 import { DatabaseSync } from 'node:sqlite'
-import { randomInt, randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto'
+import { randomInt, randomBytes, randomUUID, createHash } from 'node:crypto'
 import { mkdirSync, existsSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { parseCookie, stringifySetCookie } from 'cookie'
 import { Server } from 'socket.io'
 import { z } from 'zod'
-import { chance, faceAt, totalWeight } from '../shared/odds.ts'
+import { playableWeights, chance, faceAt, totalWeight } from '../shared/odds.ts'
 import { colors, seats, start, defaults, move, roll, legal, moving } from '../shared/game.ts'
 import {
   alphabet,
@@ -91,6 +95,7 @@ const schema = z.strictObject({
     .optional(),
   rules: z
     .strictObject({
+      sprint: z.boolean().optional(),
       pairs: z.boolean(),
       blockade: z.boolean().optional(),
       ranked: z.boolean(),
@@ -121,6 +126,7 @@ export type RecordRoom = Omit<Room, 'players' | 'game'> & {
   game: ManagedGame | null
   adminPause?: boolean
   historyId?: number
+  cohort?: Cohort
   stats?: PlayerStats[]
   partialStats?: boolean
   instance?: string
@@ -342,7 +348,7 @@ function begin(r: RecordRoom, now: number) {
 }
 function draw(g: ManagedGame) {
   const row = g.controls?.weights[g.turn]
-  return row ? faceAt(row, randomInt(totalWeight(row))) : randomInt(1, 7)
+  return row ? faceAt(row, crypto.randomInt(totalWeight(row))) : randomInt(1, 7)
 }
 function apply(r: RecordRoom, i: number, q: Request, now: number) {
   const g = r.game
@@ -366,7 +372,7 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
   if (g) {
     if (q.cmd === 'rematch' && g.phase === 'finished') {
       // reconcile() starts the match once every player still at the table has voted.
-      r.players[i]!.vote = true
+      r.players[i]!.vote = q.open !== false
       return
     }
     if (g.turn !== i || r.paused || now >= g.deadline) fail('turn')
@@ -473,6 +479,7 @@ export function service(
     return ++l.n <= n
   }
   const day = () => Math.floor(clock() / 86400000)
+  const counts = outcomes(db, day)
   db.exec('CREATE TABLE IF NOT EXISTS traffic(day INTEGER,source TEXT,n INTEGER,PRIMARY KEY(day,source))')
   const track = db.prepare('INSERT INTO traffic VALUES(?,?,1) ON CONFLICT(day,source) DO UPDATE SET n=n+1')
   const recentTraffic = db.prepare('SELECT * FROM traffic WHERE day>=? AND day<=? ORDER BY day DESC,n DESC')
@@ -484,6 +491,8 @@ export function service(
     profiles.clean()
     cleanChat.run(clock() - retentionChat)
     archive.clean()
+    erased.clean()
+    counts.clean()
     for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
     db.prepare('DELETE FROM guests WHERE expires<=?').run(clock())
   }, 60000)
@@ -708,53 +717,15 @@ export function service(
           .join(' + ') + (g.controls?.awarded ? ' · Admin' : g.controls ? ' · Custom' : ''),
       )
   }
-  const [salt, digest] = (process.env.ADMIN_HASH || '').split(':'),
-    admins = new Map<string, number>()
-  app.get('/admin', (_req, res) => res.sendFile(resolve('web/dist/index.html')))
-  app.use('/api/admin', express.json({ limit: '2kb' }), (req, res, next) => {
-    res.set('Cache-Control', 'private, no-store')
-    if (!salt || !digest || !/^[a-f0-9]{64}$/.test(digest)) return res.sendStatus(503)
-    if (req.method === 'POST' && req.headers.origin !== origin) return res.sendStatus(403)
-    const session = hash(parseCookie(req.headers.cookie || '').orbit_admin || '')
-    if (req.path === '/login' && req.method === 'POST') {
-      if (!allow('login' + req.ip, 6)) return res.sendStatus(429)
-      if (
-        typeof req.body?.password !== 'string' ||
-        req.body.username !== (process.env.ADMIN_USERNAME || 'Bakul')
-      )
-        return res.sendStatus(401)
-      scrypt(req.body.password, salt, 32, (err, key) => {
-        if (err || !timingSafeEqual(key, Buffer.from(digest, 'hex'))) return res.sendStatus(401)
-        const value = randomBytes(32).toString('base64url')
-        for (const [key, expiry] of admins) if (expiry < clock()) admins.delete(key)
-        admins.set(hash(value), clock() + 28800000)
-        res.set(
-          'Set-Cookie',
-          stringifySetCookie({
-            name: 'orbit_admin',
-            value,
-            path: '/api/admin',
-            sameSite: 'strict',
-            httpOnly: true,
-            secure: origin.startsWith('https:'),
-            maxAge: 28800,
-          }),
-        )
-        res.json({ ok: true })
-      })
-      return
-    }
-    if (req.path === '/status') return res.json({ authenticated: (admins.get(session) || 0) > clock() })
-    if ((admins.get(session) || 0) <= clock()) return res.sendStatus(401)
-    if (req.path === '/logout') {
-      admins.delete(session)
-      watch.logout(session)
-      res.clearCookie('orbit_admin', { path: '/api/admin' })
-      return res.json({ ok: true })
-    }
-    res.locals.session = session
-    next()
-  })
+  const authorized = adminAuth(
+    app,
+    origin,
+    clock,
+    hash,
+    allow,
+    (session) => watch.logout(session),
+    adminEvent,
+  )
   function adminEvent(code: string, details: string) {
     db.prepare('INSERT INTO activity VALUES(?,?,?,?)').run(clock(), code, 'admin', details)
     db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
@@ -776,16 +747,19 @@ export function service(
     }
   }
   const archive = matchHistory(app, db, clock, hash)
+  const erased = erasure(app, db, clock, hash, rooms)
   const chat = db.prepare(
     'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender,room_code,round_id) VALUES(?,?,?,?,?,?,?,?,?)',
   )
   const watch = adminWatch(app, {
+    queue: archive.queue,
+    onDelete: erased.message,
     db,
     clock,
     retention: retentionChat,
     rooms,
     hash,
-    authorized: (session) => (admins.get(session) ?? 0) > clock(),
+    authorized,
     project: adminRoom,
     audit: adminEvent,
     removed: (code, id) => io.to(code).emit('removeChat', { code, id }),
@@ -801,6 +775,7 @@ export function service(
     io.emit('policy', policy)
     res.json({ ok: true })
   })
+  app.get('/api/admin/outcomes', (_req, res) => res.json(counts.report()))
   app.get('/api/admin/ping', (_req, res) => res.status(204).end())
   app.get('/api/admin/report', (_req, res) => {
     const totals = Object.fromEntries(
@@ -810,7 +785,10 @@ export function service(
         .map((a) => [a.key, a.n]),
     )
     const all = [...rooms.values()]
+    const role = res.locals.role
+    const owner = role === 'owner'
     res.json({
+      role,
       created: 0,
       joins: 0,
       teams: 0,
@@ -835,12 +813,27 @@ export function service(
         .prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
         .get(clock() - retentionChat)!.n,
       guests: db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n,
-      diceDefaults: profiles.list(),
-      rooms: all.map(adminRoom),
+      diceDefaults: owner ? profiles.list() : [],
+      rooms: owner
+        ? all.map(adminRoom)
+        : role === 'moderator'
+          ? all.map((r) => ({
+              ...seatedView(r, ''),
+              subjects: [],
+              arrivals: [],
+              links: [],
+              watch: '',
+              expires: r.expires,
+              autoAt: 0,
+              discord: !!r.instance,
+            }))
+          : [],
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
-      history: db
-        .prepare('SELECT * FROM activity WHERE stamp>? ORDER BY rowid DESC LIMIT 200')
-        .all(clock() - week),
+      history: !owner
+        ? []
+        : db
+            .prepare('SELECT * FROM activity WHERE stamp>? ORDER BY rowid DESC LIMIT 200')
+            .all(clock() - week),
     })
   })
   // Revisions track only interventions. Ordinary rolls don't invalidate a form,
@@ -855,7 +848,7 @@ export function service(
       z.array(z.int().min(0).max(100)).length(6),
       z.strictObject({ tenths: z.array(z.int().min(0).max(1000)).length(6) }).transform((w) => w.tenths),
     ])
-    .refine((row) => totalWeight(row) > 0)
+    .refine(playableWeights)
   const defaultEdit = z.strictObject({
     subject: z.union([z.literal('global'), z.string().regex(/^[0-9a-f]{64}$/)]),
     id: z.uuid().nullable(),
@@ -1053,7 +1046,7 @@ export function service(
       io.in(code).socketsLeave(code)
       remove(code)
     } else if (cmd === 'clear') {
-      db.prepare('DELETE FROM messages WHERE channel=?').run(r.channel)
+      erased.clear(r.channel)
       io.to(code).emit('clearChat', code)
       watch.push(r, { kind: 'clear' })
     } else if (cmd === 'mute') {
@@ -1148,7 +1141,10 @@ export function service(
   }
   // No awaits between lookup, validation and commit. Publish only after durable commit.
   function persist(r: RecordRoom, restart = false) {
-    if (!restart) record(r, rooms.get(r.code))
+    if (!restart) {
+      record(r, rooms.get(r.code))
+      counts.record(r, rooms.get(r.code))
+    }
     archive.save(r, publicGame(r.game), rooms.get(r.code), restart)
     upsert.run(r.code, snapshot(r))
   }
@@ -1255,6 +1251,14 @@ export function service(
     r.rules.ranked ??= false
     if (r.game) {
       r.game.ranks ??= []
+      if (
+        r.game.controls &&
+        r.game.phase !== 'finished' &&
+        r.game.controls.weights.some((w) => w && !playableWeights(w))
+      ) {
+        delete r.game.controls
+        adminEvent(r.code, 'Restored playable dice')
+      }
       r.game.rules.pairs ??= false
       r.game.rules.ranked ??= false
       r.game.opening ??= [3, 3, 3, 3]
@@ -1292,6 +1296,22 @@ export function service(
       )
       s.once('disconnect', () => clearTimeout(expiry))
     }
+    s.on('invitation', (code: unknown) => {
+      if (typeof code !== 'string' || !s.rooms.has(code) || !allow('invitation' + uid, 10)) return
+      const r = rooms.get(code)
+      if (!r?.cohort || r.cohort.invite || locate(r, uid) < 0 || r.game) return
+      const copy = structuredClone(r)
+      copy.cohort!.invite = true
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        counts.invite(copy.cohort!)
+        upsert.run(code, snapshot(copy))
+        db.exec('COMMIT')
+        r.cohort.invite = true
+      } catch {
+        db.exec('ROLLBACK')
+      }
+    })
     s.on('command', (data: unknown, ack: (r: Reply) => void) => {
       if (typeof ack !== 'function') return
       let code = ''
@@ -1449,6 +1469,7 @@ export function service(
           ? {
               code,
               instance: identity?.instance,
+              cohort: cohort(day(), !!identity, s.handshake.auth?.context),
               channel: randomUUID(),
               v: 0,
               mode: 'classic',
@@ -1566,10 +1587,12 @@ export function service(
             if (!allow('chat' + uid, 7, 6000)) return reply('slow')
             const { avatar, name, portrait } = r.players[i]!,
               body = q.body
+            const key = hash(r.channel + uid + q.action)
+            if (erased.blocked(key)) return ack({ time: now })
             const inserted = chat.run(
               r.channel,
               now,
-              hash(r.channel + uid + q.action),
+              key,
               archivedName(r.players[i]!),
               avatar,
               body,
@@ -1696,9 +1719,11 @@ export function service(
     metrics.close()
     try {
       await io.close()
+      await archive.queue.close()
     } finally {
       clearTimeout(drain)
       timers.forEach(clearTimeout)
+      erased.close()
       db.close()
     }
   }

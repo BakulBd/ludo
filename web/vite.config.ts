@@ -41,7 +41,7 @@ function bengaliPage(html: string) {
       /<h1>Orbit Ludo<\/h1>[\s\S]+?<\/nav>/,
       `<h1>Orbit Ludo</h1><p>${desc}</p>
       <p>খেলা শুরু করতে জাভাস্ক্রিপ্ট চালু করুন।</p>
-      <nav><a href="/discord?lang=bn">Discord-এ খেলুন</a> <a href="/privacy?lang=bn">গোপনীয়তা</a> <a href="/terms?lang=bn">শর্ত</a></nav>`,
+      <nav><a href="/guide?lang=bn">খেলার নিয়ম</a> <a href="/discord?lang=bn">Discord-এ খেলুন</a> <a href="/privacy?lang=bn">গোপনীয়তা</a> <a href="/terms?lang=bn">শর্ত</a></nav>`,
     )
   if (!local.includes('property="og:url" content="' + url + '"') || !local.includes('<html lang="bn"'))
     throw Error('Missing Bengali game metadata')
@@ -54,7 +54,7 @@ export default defineConfig({
       '/api': 'http://localhost:3000',
       '/preview.mp4': 'http://localhost:3000',
       '/orbit_ludo.png': 'http://localhost:3000',
-      '^/(privacy|terms|discord)([/?]|$)': 'http://localhost:3000',
+      '^/(privacy|terms|discord|guide)([/?]|$)': 'http://localhost:3000',
       '/portraits': 'http://localhost:3000',
       '/socket.io': { target: 'http://localhost:3000', ws: true },
     },

@@ -1,3 +1,4 @@
+import { playableWeights } from '../shared/odds.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ManagedGame, DiceDefault } from '../shared/protocol.ts'
@@ -29,6 +30,14 @@ export function diceDefaults(db: DatabaseSync, clock: () => number) {
   })
   const clean = () => sweep.run(clock())
   clean()
+  for (const row of read.all(clock())) {
+    try {
+      if (playableWeights(decode(row).weights)) continue
+    } catch {
+      /* Corrupt profile */
+    }
+    remove.run(String(row.subject))
+  }
   return {
     clean,
     list: () => read.all(clock()).map(decode),
@@ -51,6 +60,7 @@ export function diceDefaults(db: DatabaseSync, clock: () => number) {
       person?: { uid: string; portrait?: string },
     ) {
       const now = clock()
+      if (weights && !playableWeights(weights)) return false
       const previous = get.get(key, now)
       if ((previous?.id ?? null) !== id) return false
       if (!weights) {

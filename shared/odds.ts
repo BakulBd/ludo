@@ -36,3 +36,10 @@ export const weightInput = (weights: number[]) =>
   weights.some((n) => n > 100) ? weights.map((n) => n / 10) : weights
 export const weightPayload = (weights: number[] | null) =>
   !weights || weights.every(Number.isInteger) ? weights : { tenths: weights.map((n) => Math.round(n * 10)) }
+
+// No face can be starved. Compare integer tickets without rounding displayed percentages.
+export const playableWeights = (row: unknown): row is number[] =>
+  Array.isArray(row) &&
+  row.length === 6 &&
+  row.every((n) => Number.isInteger(n) && n >= 1 && n <= 1000) &&
+  row.every((n) => n * 100 >= totalWeight(row))

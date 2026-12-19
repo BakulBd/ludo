@@ -28,7 +28,7 @@ import { Board } from './board.tsx'
 import './admin-history.css'
 
 type Label = (en: string, bn: string) => string
-type Props = { l: Label; refresh: () => void; now: number }
+type Props = { erase: (player: PastPlayer) => void; l: Label; refresh: () => void; now: number }
 function when(time: number, l: Label) {
   return new Date(time).toLocaleString(l('en-GB', 'bn-BD'), {
     day: 'numeric',
@@ -108,6 +108,7 @@ function Tabs({
   choose,
   l,
   refresh,
+  erase,
   now,
 }: { detail: RoundDetail; choose: (p: PastPlayer) => void } & Props) {
   const { row, game, rules } = detail
@@ -221,6 +222,11 @@ function Tabs({
                       <History size={17} />
                     </button>
                   </div>
+                  {!!row.ended && (
+                    <button className="eraseHistory" onClick={() => erase(p)}>
+                      {l('Erase player records', 'খেলোয়াড়ের তথ্য মুছুন')}
+                    </button>
+                  )}
                   <small>
                     {p.arrival?.source || l('Unknown', 'অজানা')}
                     {p.arrival &&

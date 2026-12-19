@@ -765,6 +765,7 @@ a:focus-visible {
 }
 .resultActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 12px;
@@ -2030,5 +2031,32 @@ dialog[open] {
   .app.activityLaunch p {
     font-size: 14px;
     line-height: 1.25;
+  }
+}
+
+.result .shareResult {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  min-height: 42px;
+  background: #ffffff0e;
+  border: 1px solid #ffffff30;
+  border-radius: 50%;
+  color: #ffda8c;
+}
+.result .shareResult:hover {
+  background: #ffffff25;
+}
+.result .shareStatus {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+}
+@media (max-width: 440px) {
+  .result .resultActions {
+    gap: 6px;
+  }
+  .result .resultActions .back {
+    padding-inline: 6px;
   }
 }

@@ -5,7 +5,7 @@ const contact = 'https://www.bakul.tech/contact'
 type Section = [title: string, body: string]
 export function publicPages(app: Express) {
   // Static copy only. Never interpolate a Host header, invite, query value or user data.
-  app.get(['/terms', '/privacy', '/discord'], (req, res) => {
+  app.get(['/terms', '/privacy', '/discord', '/guide'], (req, res) => {
     const bn = req.query.lang === 'bn'
     const l = (en: string, bengali: string) => (bn ? bengali : en)
     const lang = bn ? '?lang=bn' : ''
@@ -27,6 +27,13 @@ export function publicPages(app: Express) {
       ),
     ]
     const privacy: Section[] = [
+      [
+        l('Service counts and deletion', 'সমষ্টিগত হিসাব ও তথ্য মোছা'),
+        l(
+          'We keep daily counts for game starts, invite use, outcomes and rematches for up to 90 days. These counts have no player IDs or messages. After a deletion, a separate record of opaque deletion keys lasts up to seven days so restoring a backup does not bring the content back.',
+          'খেলা শুরু, আমন্ত্রণের ব্যবহার, ফল ও রিম্যাচের দৈনিক মোট সংখ্যা ৯০ দিন পর্যন্ত রাখা হয়। এই হিসাবে খেলোয়াড়ের আইডি বা বার্তা থাকে না। ব্যাকআপ ফেরালে মোছা তথ্য যেন ফিরে না আসে, সে জন্য তথ্যবিহীন শনাক্তকরণ কী আলাদাভাবে সাত দিন পর্যন্ত রাখা হয়।',
+        ),
+      ],
       [
         l('On your device', 'আপনার ডিভাইসে'),
         l(
@@ -148,26 +155,71 @@ export function publicPages(app: Express) {
     ]
     const path = req.path.replace(/\/$/, '').toLowerCase()
     const how = path === '/discord'
-    const title = how
-      ? l('Play on Discord', 'Discord-এ খেলুন')
-      : path === '/privacy'
-        ? l('Privacy Policy', 'গোপনীয়তা নীতি')
-        : l('Terms of Service', 'ব্যবহারের শর্ত')
-    const sections = how ? guide : path === '/privacy' ? privacy : terms
-    const desc = how
+    const rules = path === '/guide'
+    const play: Section[] = [
+      [
+        l('How do I invite friends?', 'বন্ধুদের কীভাবে ডাকব?'),
+        l(
+          'Choose Create Room, pick a nickname and copy the private link next to the room code. A friend can open it or paste the six-character code into Join Room. Wait for their color to appear, then start. A watch link opens a spectator seat without chat.',
+          'রুম খুলে নাম বেছে নিন। রুম কোডের পাশে লিংক কপি করে বন্ধুকে দিন। তিনি লিংক খুলে অথবা যোগ দেওয়ার ঘরে ছয় অক্ষরের কোড দিয়ে বসতে পারবেন। তাঁর রং দেখা গেলে শুরু করুন। দেখার লিংকে দর্শক চ্যাট পান না।',
+        ),
+      ],
+      [
+        l('Can I land on two pieces?', 'জোড়া গুটির ঘরে ওঠা যায়?'),
+        l(
+          'Yes. With the default pair rule, a single blue piece may land beside two green pieces. It cannot capture them alone. If a second blue piece lands there, both green pieces return to their yard. A star is always safe. Blocking passage over pairs is a separate option.',
+          'হ্যাঁ। সাধারণ নিয়মে দুটি সবুজ গুটির পাশে একটি নীল গুটি উঠতে পারে। একা সে জোড়া কাটতে পারবে না। সেখানে দ্বিতীয় নীল গুটি এলে দুটি সবুজ গুটি কাটা পড়বে। তারার ঘরে কাটা যায় না। জোড়া টপকানো বন্ধ করা আলাদা নিয়ম।',
+        ),
+      ],
+      [
+        l('How do teams and Sprint work?', 'দল ও দ্রুত ম্যাচের নিয়ম কী?'),
+        l(
+          'Opposite colors are partners. Your pieces count together in a capture and cannot capture each other. After finishing, you move your partner’s pieces. Each color starts with four pieces, or two if Sprint is on. In Classic, Play for all places keeps the table open after first place.',
+          'মুখোমুখি দুই রং এক দল। সঙ্গীর গুটি কাটা যায় না। প্রতিপক্ষের গুটি কাটার সময় দুজনের গুটি একসঙ্গে গোনা হয়। নিজের গুটি শেষ করে সঙ্গীর গুটি চালান। প্রতি রঙের চারটি গুটি, দ্রুত ম্যাচে দুটি। ক্লাসিকে সবার স্থান নির্ধারণ চালু থাকলে প্রথম জন জেতার পরও খেলা চলবে।',
+        ),
+      ],
+      [
+        l('What if the Discord invite fails?', 'Discord আমন্ত্রণ কাজ না করলে?'),
+        l(
+          'Open Orbit Ludo in the same Discord Activity. Use Invite Friends in the lobby, or Join by Code to reach a different table. If a room is full, ask for a watch link. If disconnected, return with the same account. On the web, reopen the same browser profile.',
+          'একই Discord Activity থেকে Orbit Ludo খুলুন। লবি থেকে বন্ধুদের ডাকুন বা অন্য টেবিলের কোড দিয়ে যোগ দিন। আসন পূর্ণ হলে দেখার লিংক নিন। সংযোগ হারালে একই অ্যাকাউন্ট বা ওয়েবে একই ব্রাউজার প্রোফাইল ব্যবহার করুন।',
+        ),
+      ],
+      [
+        l('Playing on one phone', 'এক ফোনে খেলা'),
+        l(
+          'Choose local play before passing the phone around. Switch on the 2D board for a lighter download. For offline play, wait for the offline indicator before disconnecting.',
+          'এক ফোনে খেলার জন্য স্থানীয় খেলা বাছুন। কম ডেটা খরচ করতে ২ডি বোর্ড চালু করুন। ইন্টারনেট বন্ধ করার আগে অফলাইনে খেলার প্রস্তুতি শেষ হওয়া পর্যন্ত অপেক্ষা করুন।',
+        ),
+      ],
+    ]
+    const title = rules
+      ? l('How to play Ludo with friends', 'বন্ধুদের সঙ্গে লুডু খেলার নিয়ম')
+      : how
+        ? l('Play on Discord', 'Discord-এ খেলুন')
+        : path === '/privacy'
+          ? l('Privacy Policy', 'গোপনীয়তা নীতি')
+          : l('Terms of Service', 'ব্যবহারের শর্ত')
+    const sections = rules ? play : how ? guide : path === '/privacy' ? privacy : terms
+    const desc = rules
       ? l(
-          'Play free 3D Ludo with friends in Discord. Start a private Classic or 2v2 match, invite web players or watch live. No extra signup or ads.',
-          'Discord-এ ২–৪ জন মিলে ব্যক্তিগত রুমে থ্রিডি লুডু খেলুন। ক্লাসিক বা দুই দলের ম্যাচ বেছে নিন। বন্ধুরা ওয়েব থেকে যোগ দিতে বা সরাসরি খেলা দেখতে পারবেন।',
+          'Learn how to start a private Ludo game, capture pairs, play 2v2, reconnect and invite friends on Discord. Includes an example and Sprint rules.',
+          'বন্ধুদের নিয়ে লুডু খেলা, জোড়া কাটা, দলীয় ম্যাচ, দ্রুত খেলা, পুনরায় যোগদান ও Discord আমন্ত্রণের নিয়ম উদাহরণসহ জেনে নিন।',
         )
-      : path === '/privacy'
+      : how
         ? l(
-            'See how Orbit Ludo handles Discord profiles, guest sessions and seven days of online match history and room chat. Learn how to request deletion.',
-            'Orbit Ludo কীভাবে Discord প্রোফাইল, অতিথির তথ্য, সাত দিনের অনলাইন ম্যাচ ও চ্যাটের ইতিহাস রাখে এবং তথ্য মোছার অনুরোধ নেয় তা জানুন।',
+            'Play free 3D Ludo with friends in Discord. Start a private Classic or 2v2 match, invite web players or watch live. No extra signup or ads.',
+            'Discord-এ ২–৪ জন মিলে ব্যক্তিগত রুমে থ্রিডি লুডু খেলুন। ক্লাসিক বা দুই দলের ম্যাচ বেছে নিন। বন্ধুরা ওয়েব থেকে যোগ দিতে বা সরাসরি খেলা দেখতে পারবেন।',
           )
-        : l(
-            'Read the rules for playing Orbit Ludo on the web and Discord, including private invites, fair play, chat and reporting abuse.',
-            'ওয়েব ও Discord-এ Orbit Ludo খেলার নিয়ম, ব্যক্তিগত আমন্ত্রণ, চ্যাট, ন্যায্য খেলা ও অভিযোগ জানানোর পদ্ধতি পড়ুন।',
-          )
+        : path === '/privacy'
+          ? l(
+              'See how Orbit Ludo handles Discord profiles, guest sessions and seven days of online match history and room chat. Learn how to request deletion.',
+              'Orbit Ludo কীভাবে Discord প্রোফাইল, অতিথির তথ্য, সাত দিনের অনলাইন ম্যাচ ও চ্যাটের ইতিহাস রাখে এবং তথ্য মোছার অনুরোধ নেয় তা জানুন।',
+            )
+          : l(
+              'Read the rules for playing Orbit Ludo on the web and Discord, including private invites, fair play, chat and reporting abuse.',
+              'ওয়েব ও Discord-এ Orbit Ludo খেলার নিয়ম, ব্যক্তিগত আমন্ত্রণ, চ্যাট, ন্যায্য খেলা ও অভিযোগ জানানোর পদ্ধতি পড়ুন।',
+            )
     const socialTitle = how
       ? l('Play Free 3D Ludo on Discord with Friends', 'Discord-এ বন্ধুদের সঙ্গে থ্রিডি লুডু খেলুন')
       : title
@@ -211,6 +263,6 @@ export function publicPages(app: Express) {
 <body><header><a href="${bn ? '/bn' : '/'}"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a><a lang="${bn ? 'en' : 'bn'}" href="${path + (bn ? '' : '?lang=bn')}">${l('বাংলা', 'English')}</a></header>
 <main>${how ? `<video class="cover" width="640" height="360" muted controls playsinline preload="none" poster="/preview.jpg" aria-label="${l('Orbit Ludo gameplay preview', 'Orbit Ludo খেলার এক ঝলক')}" src="/preview.mp4"></video>` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">${l('Play on Discord', 'Discord-এ খেলুন')} ↗</a><a class="install" href="${installLink}">${l('Add to Discord', 'Discord-এ যোগ করুন')}</a></div>` : `<small>${path === '/privacy' ? l('Effective 19 December 2026', 'কার্যকর ১৯ ডিসেম্বর ২০২৬') : l('Effective 18 December 2026', 'কার্যকর ১৮ ডিসেম্বর ২০২৬')}</small>`}
 ${sections.map(([heading, copy], i) => `<section><h2><span aria-hidden="true">0${i + 1}</span>${heading}</h2><p>${copy}</p></section>`).join('')}
-</main><nav><a href="${bn ? '/bn' : '/'}">${l('Play on web', 'ওয়েবে খেলুন')}</a><a href="/discord${lang}">Discord</a><a href="/privacy${lang}">${l('Privacy', 'গোপনীয়তা')}</a><a href="/terms${lang}">${l('Terms', 'শর্ত')}</a></nav></body></html>`)
+</main><nav><a href="${bn ? '/bn' : '/'}">${l('Play on web', 'ওয়েবে খেলুন')}</a><a href="/guide${lang}">${l('How to play', 'খেলার নিয়ম')}</a><a href="/discord${lang}">Discord</a><a href="/privacy${lang}">${l('Privacy', 'গোপনীয়তা')}</a><a href="/terms${lang}">${l('Terms', 'শর্ত')}</a></nav></body></html>`)
   })
 }

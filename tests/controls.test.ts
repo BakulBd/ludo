@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,6 +61,7 @@ for (const team of [false, true])
       const h = players[0]
       const { code } = h.v
       await h.cmd('rules', { rules: { ...defaults, quick: false } })
+      t.mock.method(crypto, 'randomInt', () => 50)
       await h.cmd('start')
       const g = h.v.game!
       assert(!('custom' in g))
@@ -75,7 +77,7 @@ for (const team of [false, true])
         })
       const send = async (revision: number, data: object) =>
         (await post('match', { code, match: g.id, revision, ...data })).status
-      const odds = { cmd: 'odds', target: null, weights: [0, 0, 0, 0, 0, 1] }
+      const odds = { cmd: 'odds', target: null, weights: [1, 1, 1, 1, 1, 95] }
       assert.equal(await send(0, odds), 401)
       assert.equal((await fetch(api + 'report')).status, 401)
       const adminReport = async (): Promise<Report> => {
@@ -85,7 +87,12 @@ for (const team of [false, true])
       }
       const login = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
       cookie = login.headers.get('set-cookie')!.split(';')[0]
+      assert.equal((await post('reauth', { password, reason: 'testing' })).status, 200)
       for (const weights of [
+        [0, 0, 0, 0, 0, 1],
+        [1, 1, 1, 1, 1, 0],
+        [0, 1, 0, 1, 0, 1],
+        [1, 1, 1, 1, 1, 96],
         [0, 0, 0, 0, 0, 0],
         [1, 2, 3],
         [-1, 0, 1, 2, 3, 4],
@@ -111,7 +118,7 @@ for (const team of [false, true])
       await sync()
       const actor = players.find((p) => p.v.me === g.turn)!
       assert.equal((await actor.cmd('roll')).state!.game!.die, 6)
-      assert.equal(await send(1, { ...odds, target: g.turn, weights: [0, 0, 0, 1, 0, 0] }), 200)
+      assert.equal(await send(1, { ...odds, target: g.turn, weights: [1, 1, 1, 95, 1, 1] }), 200)
       await sync()
       assert.equal(actor.v.game!.die, 6, 'pending die survives')
       now = actor.v.game!.ready
@@ -126,7 +133,7 @@ for (const team of [false, true])
       assert.equal(actor.v.me, old)
       assert.equal(opponent.v.game!.die, 4)
       const swapped = (await adminReport()).rooms[0]
-      assert.deepEqual(swapped.game?.controls?.weights[old], [0, 0, 0, 1, 0, 0])
+      assert.deepEqual(swapped.game?.controls?.weights[old], [1, 1, 1, 95, 1, 1])
       assert.deepEqual(swapped.game?.controls?.weights[g.turn], odds.weights)
       assert.deepEqual(swapped.stats?.[old].faces, [0, 0, 0, 1, 0, 1])
       assert.equal(swapped.stats?.[old].moves, 1)
@@ -154,7 +161,11 @@ for (const team of [false, true])
       assert.equal(report.finished, 1)
       assert.equal(report.custom, 1)
       assert.equal(report.awarded, 1)
-      assert.equal(report.history.filter((e) => e.activity === 'admin').length, 5)
+      assert.equal(
+        report.history.filter((e) => e.activity === 'admin' && !e.details.startsWith('owner ·')).length,
+        5,
+      )
+      assert.equal(report.history.filter((e) => e.details === 'owner · match · testing').length, 5)
       assert.match(report.history.find((e) => e.activity === 'finished')!.details, /Admin/)
       for (const p of players) {
         await p.cmd('sync')
@@ -204,21 +215,23 @@ test('private defaults survive restarts, bind to guest sessions, and only change
   const login = async () => {
     const res = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
     cookie = res.headers.get('set-cookie')!.split(';')[0]
+    assert.equal((await post('reauth', { password, reason: 'testing' })).status, 200)
   }
   const report = async (): Promise<Report> =>
     (await fetch(app.url + '/api/admin/report', { headers: { cookie } })).json()
   const [a, b] = await group(app.url, 2)
-  const global = { subject: 'global', id: null, weights: [0, 0, 0, 0, 0, 1] }
+  const global = { subject: 'global', id: null, weights: [1, 1, 1, 1, 1, 95] }
   assert.equal((await post('defaults', global)).status, 401)
   await login()
   const subject = (await report()).rooms[0].subjects[a.v.me]!
-  const personal = { subject, id: null, weights: [0, 0, 1, 0, 0, 0] }
+  const personal = { subject, id: null, weights: [1, 1, 95, 1, 1, 1] }
   assert.equal((await post('defaults', { ...personal, subject: '0'.repeat(64) })).status, 409)
   assert.equal((await post('defaults', { ...personal, weights: [0, 0, 0, 0, 0, 0] })).status, 400)
   for (const entry of [global, personal]) {
     assert.equal((await post('defaults', entry)).status, 200)
     assert.equal((await post('defaults', entry)).status, 409)
   }
+  t.mock.method(crypto, 'randomInt', () => 50)
   const start = await a.cmd('start')
   assert(!('custom' in start.state!.game!))
   assert.doesNotMatch(JSON.stringify(start), /subjects|weights|controls|diceDefaults|stats/)

@@ -1,3 +1,5 @@
+import { ResultShare } from './result-share.tsx'
+import { LobbyRules } from './lobby-rules.tsx'
 import { InviteLink, writeClipboard, shareLink } from './invite.tsx'
 import { webLanding } from './source.ts'
 import { Playback } from './playback.ts'
@@ -32,7 +34,6 @@ import {
   Crown,
   Shuffle,
   Check,
-  ChevronDown,
   ArrowLeft,
   Globe2,
   Dices,
@@ -47,7 +48,18 @@ import {
   Bot,
   WifiOff,
 } from 'lucide-react'
-import { colors, marks, seats, legal, count, progress, moving, ally, type Rules } from '../../shared/game.ts'
+import {
+  goal,
+  colors,
+  marks,
+  seats,
+  legal,
+  count,
+  progress,
+  moving,
+  ally,
+  type Rules,
+} from '../../shared/game.ts'
 import {
   normalize,
   alphabet,
@@ -102,6 +114,21 @@ function storedSettings() {
     return JSON.parse(readSetting('settings') || '{}')
   } catch {
     return {}
+  }
+}
+function context() {
+  let guide = false
+  try {
+    const url = new URL(document.referrer)
+    guide = url.origin === location.origin && url.pathname === '/guide'
+  } catch {
+    /* Direct open */
+  }
+  return {
+    guide,
+    lang: document.documentElement.lang === 'bn' ? 'bn' : 'en',
+    device: matchMedia('(pointer:coarse)').matches ? 'mobile' : 'desktop',
+    qa: navigator.webdriver,
   }
 }
 const baseTitle = document.title
@@ -209,7 +236,7 @@ const prefs = {
   preview: false,
   vibrate: false,
   low: false,
-  flat: false,
+  flat: !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
 }
 type Pref = keyof typeof prefs
 function App() {
@@ -275,6 +302,22 @@ function App() {
   const [policy, setPolicy] = useState<Policy>({ accepting: true, notice: '' })
   const [saved, setSaved] = useState(loadLocal)
   const [offlineReady, cacheReady] = useState(false)
+  useEffect(() => {
+    if (embedded || !import.meta.env.PROD || !('serviceWorker' in navigator)) return
+    let live = true
+    const worker = navigator.serviceWorker
+    const url = opt.flat ? '/sw.js?lite=1' : '/sw.js'
+    void worker
+      .register(url)
+      .then(() => worker.ready)
+      .then(() => {
+        if (live) cacheReady(true)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [opt.flat])
   const [r, setRoom] = useState<View | undefined>(() =>
       !embedded && location.hash === '#play' && !initial ? saved : undefined,
     ),
@@ -406,6 +449,34 @@ function App() {
       }),
   )
   useEffect(() => () => playback.reset(), [playback])
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has('diagnostics')) return
+    const spans: number[] = []
+    let frame = 0,
+      last = 0
+    function sample(now: number) {
+      const g = current.current?.game
+      if (!document.hidden && g && g.ready > Date.now() + offset.current) {
+        if (last) {
+          spans.push(now - last)
+          if (spans.length > 2048) spans.shift()
+        }
+        last = now
+      } else last = 0
+      frame = requestAnimationFrame(sample)
+    }
+    frame = requestAnimationFrame(sample)
+    const host = window as Window & { orbitDiagnostics?: () => unknown }
+    host.orbitDiagnostics = () => ({
+      ...playback.stats.summary(),
+      activeFrames: spans.length,
+      frameP95: spans.toSorted((a, b) => a - b)[Math.ceil(0.95 * spans.length) - 1] ?? 0,
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      delete host.orbitDiagnostics
+    }
+  }, [playback])
   const now = tick + offset.current,
     ready = !!g && now >= g.ready,
     done = g?.phase === 'finished' && ready
@@ -515,7 +586,7 @@ function App() {
   function receive({ state, time }: Reply, sync = false) {
     if (!state || (current.current?.code === state.code && current.current.v > state.v)) return
     if (sync) showViewers(state.viewers ?? 0)
-    playback.receive(state, time, sync || document.hidden)
+    playback.receive(state, time, sync, document.hidden)
   }
   function presentRoom(state: View, motionClock: number, serverClock: number) {
     const old = current.current
@@ -713,11 +784,11 @@ function App() {
           activity ??= new (await import('./discord.ts')).Activity()
           const ticket = await activity.access(renewActivity)
           renewActivity = false
-          socket.auth = { ticket }
+          socket.auth = { ticket, context: context() }
           socket.connect()
           return
         }
-        socket.auth = { landing }
+        socket.auth = { landing, context: context() }
         const matches = await fetchMatches(bootstrap)
         setResume(matches)
         if (
@@ -929,13 +1000,6 @@ function App() {
     window.addEventListener('pointerdown', unlock)
     window.addEventListener('touchend', unlock)
     window.addEventListener('keydown', unlock)
-    if (!embedded && import.meta.env.PROD && 'serviceWorker' in navigator) {
-      void navigator.serviceWorker
-        .register('/sw.js')
-        .then(() => navigator.serviceWorker.ready)
-        .then(() => cacheReady(true))
-        .catch(() => {})
-    }
     window.addEventListener('orbit-retry', () => {
       blocked = false
       renewing = false
@@ -1083,7 +1147,11 @@ function App() {
   }, [mine, local, g?.phase, opt.bn])
   const codeCopied = l('Room code copied', 'রুম কোড কপি হয়েছে')
   const linkCopied = l('Link copied', 'লিংক কপি হয়েছে')
+  function noteInvite() {
+    if (r && !g && !watching && socket.connected) socket.emit('invitation', r.code)
+  }
   const copy = async (text: string) => {
+    if (r && (text === r.code || text === invite)) noteInvite()
     if (await writeClipboard(text)) toast(text === r?.code ? codeCopied : linkCopied)
     else {
       setNotice('')
@@ -1094,6 +1162,7 @@ function App() {
   const viewerLink = invite + '?watch=1'
   const external = embedded ? async (url: string) => !!(await activity?.open(url)) : undefined
   const share = async () => {
+    noteInvite()
     const url = watching ? viewerLink : invite
     if (!(await shareLink(url))) setModal(watching ? 'audience' : 'links')
   }
@@ -1154,6 +1223,7 @@ function App() {
   const skill = (k: number) => [l('Easy', 'সহজ'), l('Normal', 'মাঝারি'), l('Hard', 'কঠিন')][k]
   const ruleText = (u: Rules) =>
     [
+      ...(u.sprint ? [l('Sprint · 2 pieces', 'দ্রুত ম্যাচ · ২ গুটি')] : []),
       ...(u.quick ? [l('A 6 in your first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')] : []),
       l('Enter on ', 'গুটি বের হবে ') + (u.one ? l('1 or 6', '১ বা ৬ পেলে') : l('6', '৬ পেলে')),
       l('Exact finish', 'ঠিক দানে ঘরে ঢুকুন'),
@@ -1223,6 +1293,7 @@ function App() {
     ['flat', l('2D board', '২ডি বোর্ড')],
   ]
   const advanced: [keyof Rules, string][] = [
+    ['sprint', l('Sprint · 2 pieces per player', 'দ্রুত ম্যাচ · জনপ্রতি ২ গুটি')],
     ['pairs', l('Match stack size to capture', 'কাটতে অন্তত সমান গুটি লাগবে')],
     ['blockade', l('Block passing over rival pairs', 'প্রতিপক্ষের জোড়া টপকানো বন্ধ')],
     ['ranked', l('Play for all places', 'সবার স্থান নির্ধারণ করুন')],
@@ -1293,13 +1364,15 @@ function App() {
           const active = i === displayed && !result && g.phase !== 'finished'
           const status = result
             ? g.captures[i] + l(' captures', 'টি কেটেছেন')
-            : player.bot !== undefined
-              ? l('CPU · ', 'সিপিইউ · ') + skill(player.bot)
-              : !player.online
-                ? active && !r.paused
-                  ? l('Bot playing', 'বট খেলছে')
-                  : l('Offline', 'অফলাইন')
-                : ''
+            : g.ranks.includes(i)
+              ? l('Finished', 'শেষ')
+              : player.bot !== undefined
+                ? l('CPU · ', 'সিপিইউ · ') + skill(player.bot)
+                : !player.online
+                  ? active && !r.paused
+                    ? l('Bot playing', 'বট খেলছে')
+                    : l('Offline', 'অফলাইন')
+                  : ''
           const teamName = team ? (i % 2 ? 'B' : 'A') : ''
           return (
             <div
@@ -1347,14 +1420,19 @@ function App() {
                 <small>
                   {marks[i]} <span className="seatColor">{color(i)}</span>
                   {team && ' · ' + teamName}
-                  {fixed && !result && <span className="tableCount"> · {count(g, i)}/4</span>}
+                  {fixed && !result && (
+                    <span className="tableCount">
+                      {' '}
+                      · {count(g, i)}/{goal(g.rules)}
+                    </span>
+                  )}
                   {status && <span className={result ? '' : 'statusDetail'}>{' · ' + status}</span>}
                 </small>
               </div>
               <strong className="homeTotal">
-                {count(g, i)}/4
+                {count(g, i)}/{goal(g.rules)}
                 <span className="homeDots" aria-hidden="true">
-                  {[0, 1, 2, 3].map((n) => (
+                  {seats.slice(0, goal(g.rules)).map((n) => (
                     <i key={n} className={n < count(g, i) ? 'filled' : ''} />
                   ))}
                 </span>
@@ -1542,43 +1620,11 @@ function App() {
     </div>
   )
   const lobbyRules = r && !g && (
-    <>
-      <b>{l('How we play', 'যেভাবে খেলব')}</b>
-      <p className="summary">
-        {ruleText(r.rules)}
-        {team && l(' · Finish four, then help your partner.', ' · চারটি ঘরে নিলে সঙ্গীর গুটি চালান।')}
-      </p>
-      {host && (
-        <details>
-          <summary>
-            {l('Advanced settings', 'অতিরিক্ত সেটিংস')} <ChevronDown />
-          </summary>
-          {advanced
-            .filter(([k]) => k !== 'ranked' || !team)
-            .map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  type="checkbox"
-                  checked={!!r.rules[key]}
-                  onChange={() => act('rules', { rules: { ...r.rules, [key]: !r.rules[key] } })}
-                />
-              </label>
-            ))}
-          <label>
-            {l('Turn timer', 'চালের সময়')}
-            <select
-              value={r.rules.seconds}
-              onChange={(e) => act('rules', { rules: { ...r.rules, seconds: +e.target.value } })}
-            >
-              {[15, 30, 60].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-        </details>
-      )}
-    </>
+    <LobbyRules
+      {...{ r, team, host: !!host, advanced, l }}
+      summary={ruleText(r.rules)}
+      update={(rules) => act('rules', { rules })}
+    />
   )
   const spectate = (target?: string) => void act('spectate', { code: target, fromCode: r?.code })
   const watchLabel = l('Watch match', 'খেলা দেখুন')
@@ -1954,6 +2000,7 @@ function App() {
                     className="discordInvite"
                     disabled={!!r.locked || r.players.every(Boolean) || !online}
                     onClick={async () => {
+                      noteInvite()
                       if (!r.activityRoom || !(await activity?.invite())) setManual(invite)
                     }}
                   >
@@ -1992,7 +2039,11 @@ function App() {
               )}
               {r.locked && <small>{l('Lobby locked', 'লবি লক করা আছে')}</small>}
               <div className="invite">
-                <button title={l('Copy code', 'কোড কপি')} onClick={() => copy(r.code)}>
+                <button
+                  title={l('Copy code', 'কোড কপি')}
+                  aria-label={r.code + ' · ' + l('Copy code', 'কোড কপি')}
+                  onClick={() => copy(r.code)}
+                >
                   {r.code}
                   {notice === codeCopied ? <Check className="copyDone" /> : <Copy />}
                 </button>
@@ -2001,7 +2052,7 @@ function App() {
                   onClick={() => copy(watching ? viewerLink : invite)}
                 >
                   {notice === linkCopied ? <Check className="copyDone" /> : <Link2 />}
-                  {l('Copy link', 'লিংক কপি')}
+                  {notice === linkCopied ? l('Copied!', 'কপি হয়েছে') : l('Copy link', 'লিংক কপি')}
                 </button>
                 {icon(l('Share', 'শেয়ার'), <Share2 />, share)}
               </div>
@@ -2154,7 +2205,10 @@ function App() {
                     <span key={i}>
                       <b className={'c' + i}>{marks[i]}</b>
                       <b className={'c' + (i + 2)}>{marks[i + 2]}</b>
-                      {l('Team', 'দল')} {i ? 'B' : 'A'} <strong>{count(g, i) + count(g, i + 2)}/8</strong>
+                      {l('Team', 'দল')} {i ? 'B' : 'A'}{' '}
+                      <strong>
+                        {count(g, i) + count(g, i + 2)}/{goal(g.rules) * 2}
+                      </strong>
                     </span>
                   ))}
                 </div>
@@ -2334,21 +2388,31 @@ function App() {
                 {l('Watching · Waiting for a rematch', 'দর্শক · পরের খেলার অপেক্ষায়')}
               </div>
             ) : (
-              <button className="gold" disabled={disabled || vote} onClick={() => act('rematch')}>
+              <button className="gold" disabled={disabled} onClick={() => act('rematch', { open: !vote })}>
                 <RefreshCw />
                 {local
                   ? l('Rematch', 'আবার খেলুন')
-                  : (team ? present.length < 4 : present.length < 2)
-                    ? l('Back to lobby', 'লবিতে ফিরুন')
-                    : l('Rematch', 'আবার খেলুন') +
-                      ' · ' +
-                      present.filter((i) => r.players[i]!.vote).length +
-                      '/' +
-                      present.length}
+                  : vote
+                    ? l('Cancel vote', 'ভোট বাতিল')
+                    : (team ? present.length < 4 : present.length < 2)
+                      ? l('Back to lobby', 'লবিতে ফিরুন')
+                      : l('Rematch', 'আবার খেলুন') +
+                        ' · ' +
+                        present.filter((i) => r.players[i]!.vote).length +
+                        '/' +
+                        present.length}
               </button>
             )}
             <div className="resultActions">
               {!local && chat}
+              {!watching && (
+                <ResultShare
+                  game={g}
+                  l={l}
+                  embedded={embedded}
+                  copy={() => copy('https://ludo.cloudclone.io/')}
+                />
+              )}
               <button className="back viewBoard" onClick={() => setReviewId(g.id)}>
                 <Grid3X3 size={17} />
                 {l('View board', 'বোর্ড দেখুন')}
@@ -2554,13 +2618,18 @@ function App() {
                   <button
                     className={'chatTurn c' + displayed}
                     onClick={() => setModal('')}
-                    aria-label={l('Back to board', 'বোর্ডে ফিরুন')}
+                    aria-live="off"
+                    title={l('Back to board', 'বোর্ডে ফিরুন')}
+                    aria-describedby="return-tip"
                   >
                     <span>
                       {marks[displayed]} {title}
                     </span>
                     <strong>{seconds}s</strong>
                     <ArrowLeft size={17} />
+                    <span id="return-tip" hidden>
+                      {l('Back to board', 'বোর্ডে ফিরুন')}
+                    </span>
                   </button>
                 )
               }
@@ -2627,6 +2696,11 @@ function App() {
             <>
               <h2>{how}</h2>
               <div className="guideSections">
+                {!embedded && (
+                  <a href={opt.bn ? '/guide?lang=bn' : '/guide'} target="_blank" rel="noopener">
+                    {l('Read the rules and examples', 'উদাহরণসহ নিয়ম পড়ুন')}
+                  </a>
+                )}
                 <h3>
                   <Dices /> {l('Roll and move', 'পাশা ও চাল')}
                 </h3>
@@ -2656,8 +2730,8 @@ function App() {
                 </h3>
                 <p>
                   {l(
-                    'In teams, opposite colors play together and cannot capture one another. Finish your four, then move your partner’s pieces. First to eight wins. Hosts can adjust rules before play.',
-                    'দলীয় খেলায় মুখোমুখি দুই রং এক দল। সঙ্গীর গুটি কাটা যায় না। নিজের চারটি ঘরে নিলে সঙ্গীর গুটি চালান। আটটি আগে নিলেই জয়। শুরুর আগে হোস্ট নিয়ম বদলাতে পারেন।',
+                    'Opposite colors are partners and cannot capture one another. Finish your pieces, then help your partner. Bring home eight pieces as a team, or four in Sprint.',
+                    'মুখোমুখি দুই রং এক দল। সঙ্গীর গুটি কাটা যায় না। নিজের সব গুটি ঘরে নিলে সঙ্গীর গুটি চালান। দল মিলে আটটি গুটি ঘরে নিলে জয়। দ্রুত ম্যাচে চারটি লাগবে।',
                   )}
                 </p>
                 <h3>

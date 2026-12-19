@@ -42,7 +42,8 @@ export const defaults = {
   penalty: true,
   seconds: 30,
 }
-export type Rules = typeof defaults & { blockade?: boolean }
+export type Rules = typeof defaults & { blockade?: boolean; sprint?: boolean }
+export const goal = (rules: Rules) => (rules.sprint ? 2 : 4)
 export type Mode = 'classic' | 'teams'
 export type Action = {
   at: number
@@ -105,7 +106,7 @@ export function start(
     phase: 'roll',
     ranks: [],
     opening: [0, 0, 0, 0],
-    pawns: seats.map(() => seats.map(() => -1)),
+    pawns: seats.map(() => seats.slice(0, goal(rules)).map(() => -1)),
     captures: [0, 0, 0, 0],
     die: 0,
     sixes: 0,
@@ -119,7 +120,8 @@ export const count = (g: Game, c: number) => g.pawns[c].filter((p) => p === 56).
 export const progress = (g: Game, c: number) =>
   count(g, c) * 1000 + g.pawns[c].reduce((s, p) => s + Math.max(p, 0), 0)
 export const ally = (g: Game, c: number, d: number) => c === d || (g.mode === 'teams' && c % 2 === d % 2)
-export const moving = (g: Game) => (g.mode === 'teams' && count(g, g.turn) === 4 ? (g.turn + 2) % 4 : g.turn)
+export const moving = (g: Game) =>
+  g.mode === 'teams' && count(g, g.turn) === goal(g.rules) ? (g.turn + 2) % 4 : g.turn
 // A blockade affects only intermediate ring cells. Landing, leaving a shared
 // cell and walking into a private lane are separate decisions.
 export function canPass(g: Game, pawns: number[][], color: number, from: number, steps: number) {
@@ -140,7 +142,7 @@ export function canPass(g: Game, pawns: number[][], color: number, from: number,
 export const legal = (g: Game) =>
   g.phase !== 'move'
     ? []
-    : seats.filter((t) => {
+    : seats.slice(0, goal(g.rules)).filter((t) => {
         const c = moving(g),
           p = g.pawns[c][t]
         if (p < 0) return g.die === 6 || (g.rules.one && g.die === 1)
@@ -223,7 +225,8 @@ export function move(g: Game, by: number, t: number, now: number, auto = false) 
   g.pawns[c][t] = to
   for (const [d, i] of victims) g.pawns[d][i] = -1
   g.captures[by] += victims.length
-  const win = count(g, c) === 4 && (g.mode === 'classic' || count(g, (c + 2) % 4) === 4)
+  const win =
+    count(g, c) === goal(g.rules) && (g.mode === 'classic' || count(g, (c + 2) % 4) === goal(g.rules))
   if (win) {
     g.winner ??= c
     if (g.mode === 'classic') g.ranks.push(c)

@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [online, discord, local]
+        suite: [online, discord, local, chat, opponent]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -66,6 +66,8 @@ jobs:
             online) npm run flow && npm run test:recovery ;;
             discord) npm run test:discord ;;
             local) npm run test:local ;;
+            chat) npm run test:chat ;;
+            opponent) npm run test:opponent ;;
           esac
   image:
     needs: [test, browser]

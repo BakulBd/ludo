@@ -20,7 +20,7 @@ RUN apk add --no-cache libstdc++ libgcc && adduser -D -u 1000 node && mkdir /dat
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 DB_PATH=/data/orbit.sqlite
-COPY --from=build /app/dist/server.mjs ./server.mjs
+COPY --from=build /app/dist/server.mjs /app/dist/history-worker.mjs ./
 COPY --from=build /app/web/dist ./web/dist
 COPY deploy/backup.mjs deploy/password.mjs ./deploy/
 COPY deploy/vps ./deploy/vps

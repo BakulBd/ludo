@@ -1,25 +1,13 @@
-import { type DatabaseSync, type SQLOutputValue } from 'node:sqlite'
+import { type DatabaseSync } from 'node:sqlite'
 import type { Express } from 'express'
 import { z } from 'zod'
 import type { RecordRoom } from './service.ts'
 import type { Game } from '../shared/game.ts'
 import type { DiscordSeat } from '../shared/protocol.ts'
-import { week, type Round, type PastPlayer, type ArchivePage, type RoundDetail } from '../shared/history.ts'
+import { week, type RoundDetail } from '../shared/history.ts'
 
-type Row = Record<string, SQLOutputValue>
-const key = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER)
-const query = z.strictObject({
-  q: z.string().trim().max(80).optional(),
-  mode: z.enum(['classic', 'teams']).optional(),
-  state: z.enum(['playing', 'lobby', 'finished', 'closed']).optional(),
-  days: z.coerce
-    .number()
-    .pipe(z.union([z.literal(1), z.literal(3), z.literal(7)]))
-    .default(7),
-  before: key.optional(),
-  player: key.optional(),
-})
-
+import { key, query, rowReader } from './history-read.ts'
+import { archiveQueue } from './archive-queue.ts'
 // Fixed-size snapshots, one row per participant, append-only resolved actions.
 // Chat stays in messages so moderation never leaves a second copy behind.
 export function matchHistory(
@@ -40,6 +28,7 @@ export function matchHistory(
   id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0, ended INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL,mode TEXT NOT NULL,winner INTEGER,awarded INTEGER NOT NULL DEFAULT 0,detail TEXT NOT NULL
  );
+ CREATE INDEX IF NOT EXISTS history_code ON match_history(code,id);
  CREATE INDEX IF NOT EXISTS history_time ON match_history(updated);
  CREATE INDEX IF NOT EXISTS message_round ON messages(round_id,id);
  CREATE TABLE IF NOT EXISTS match_players(
@@ -162,85 +151,13 @@ export function matchHistory(
       close.run(at, at, id)
     }
   }
-  const roster = db.prepare(
-    'SELECT id,seat,name,username,server,profile,joined,departed,reconnects FROM match_players WHERE parent=? AND (departed IS NULL OR departed>?) ORDER BY departed IS NOT NULL, seat, id',
-  )
-  const messages = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE round_id=? AND stamp>?')
-  function read(row: Row): Round {
-    const id = Number(row.id)
-    const players: PastPlayer[] = roster
-      .all(id, cutoff())
-      .map(({ profile, ...p }) => ({ ...p, ...JSON.parse(String(profile)) }))
-    return {
-      id,
-      code: String(row.code),
-      status: row.status as Round['status'],
-      mode: row.mode as Round['mode'],
-      created: Number(row.created),
-      updated: Number(row.updated),
-      started: Number(row.started),
-      ended: Number(row.ended),
-      winner: row.winner === null ? null : Number(row.winner),
-      awarded: !!row.awarded,
-      players,
-      messages: Number(messages.get(id, cutoff())!.n),
-    }
-  }
-  const fields = 'h.id,h.code,h.created,h.updated,h.started,h.ended,h.mode,h.status,h.winner,h.awarded'
-  const stats = db.prepare(
-    `SELECT count(DISTINCT p.person) AS players FROM match_players p JOIN match_history h ON h.id=p.parent WHERE h.updated>? AND (p.departed IS NULL OR p.departed>?)`,
-  )
-  const results = db.prepare(
-    "SELECT COUNT(*) AS matches,COUNT(CASE WHEN status='finished' THEN 1 END) AS finished FROM match_history WHERE updated>? AND started>0",
-  )
-  const chatCount = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
-  app.get('/api/admin/history', (req, res) => {
+  const { read, fields } = rowReader(db, clock)
+  const queue = archiveQueue(db)
+  app.get('/api/admin/history', async (req, res) => {
     const parsed = query.safeParse(req.query)
     if (!parsed.success) return res.sendStatus(400)
-    const { q, mode, state, before, days, player } = parsed.data
-    const at = clock() - days * 86400000
-    const criteria = ['h.updated>?', 'h.id<?']
-    const params: (number | string)[] = [at, before ?? Number.MAX_SAFE_INTEGER]
-    if (state) {
-      criteria.push('h.status=?')
-      params.push(state)
-    }
-    if (mode) {
-      criteria.push('h.mode=?')
-      params.push(mode)
-    }
-    if (q) {
-      criteria.push(
-        `(instr(lower(h.code),lower(?))>0 OR EXISTS (SELECT 1 FROM match_players p WHERE p.parent=h.id AND (p.departed IS NULL OR p.departed>?) AND instr(lower(p.name||' '||coalesce('@'||p.username,'')||' '||coalesce(p.server,'')||' '||coalesce(json_extract(p.profile,'$.arrival.source'),'')),lower(?))>0))`,
-      )
-      params.push(q, cutoff(), q)
-    }
-    if (player) {
-      criteria.push(
-        'EXISTS (SELECT 1 FROM match_players p WHERE p.parent=h.id AND (p.departed IS NULL OR p.departed>?) AND p.person=(SELECT x.person FROM match_players x JOIN match_history m ON x.parent=m.id WHERE x.id=? AND m.updated>? AND (x.departed IS NULL OR x.departed>?)))',
-      )
-      params.push(cutoff(), player, cutoff(), cutoff())
-    }
-    const rows = db
-      .prepare(
-        'SELECT ' +
-          fields +
-          ' FROM match_history h WHERE ' +
-          criteria.join(' AND ') +
-          ' ORDER BY h.id DESC LIMIT 21',
-      )
-      .all(...params)
-    const totals = results.get(at)!
-    const page: ArchivePage = {
-      items: rows.slice(0, 20).map(read),
-      more: rows.length > 20,
-      totals: {
-        matches: Number(totals.matches),
-        finished: Number(totals.finished),
-        players: Number(stats.get(at, at)!.players),
-        messages: Number(chatCount.get(at)!.n),
-      },
-    }
+    const page = await queue.search({ kind: 'history', at: clock(), data: parsed.data })
+    if (!page) return res.sendStatus(503)
     res.json(page)
   })
   const one = db.prepare('SELECT ' + fields + ',h.detail FROM match_history h WHERE h.id=? AND h.updated>?')
@@ -264,5 +181,5 @@ export function matchHistory(
     }
     res.json(detail)
   })
-  return { save, finish, clean, identify }
+  return { save, finish, clean, identify, queue }
 }

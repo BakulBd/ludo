@@ -1,3 +1,5 @@
+import { Outcomes } from './admin-metrics.tsx'
+import { StaffView, Verification } from './admin-access.tsx'
 import {
   History,
   Eye,
@@ -576,9 +578,20 @@ export default function Admin() {
   const [editing, change] = useState<Report['policy']>()
   const l = (e: string, b: string) => (bn ? b : e)
   const [interrupted, connectionLost] = useState(false)
+  const [challenge, confirmAccess] = useState<{ resolve: (ok: boolean) => void }>()
+  const [revision, bump] = useState(0)
   async function api(path: string, body?: object) {
     try {
-      const response = await requestAdmin(path, body)
+      let response = await requestAdmin(path, body)
+      if (response.status === 428 && data?.role === 'owner') {
+        const ok = await new Promise<boolean>((resolve) =>
+          confirmAccess((previous) => {
+            previous?.resolve(false)
+            return { resolve }
+          }),
+        )
+        if (ok) response = await requestAdmin(path, body)
+      }
       connectionLost(false)
       return response
     } catch {
@@ -745,6 +758,7 @@ export default function Admin() {
     setTimeout(() => URL.revokeObjectURL(href), 1000)
   }
   const ruleList: [keyof Rules, string][] = [
+    ['sprint', l('Sprint · 2 pieces', 'দ্রুত ম্যাচ · ২ গুটি')],
     ['quick', l('Quick opening', 'দ্রুত শুরু')],
     ['pairs', l('Protect pairs', 'জোড়া সুরক্ষা')],
     ['blockade', l('Block passing over rival pairs', 'প্রতিপক্ষের জোড়া টপকানো বন্ধ')],
@@ -821,6 +835,16 @@ export default function Admin() {
     <>
       <Sky />
       <main className="admin app">
+        {challenge && (
+          <Verification
+            l={l}
+            submit={async (body) => (await requestAdmin('reauth', body)).ok}
+            done={(ok) => {
+              confirmAccess(undefined)
+              challenge.resolve(ok)
+            }}
+          />
+        )}
         <header>
           <h2>
             Orbit <em>Ludo</em> · {l('Admin', 'অ্যাডমিন')}
@@ -901,6 +925,12 @@ export default function Admin() {
             />
             <button className="gold">{l('Sign in', 'প্রবেশ করুন')}</button>
           </form>
+        ) : data.role !== 'owner' ? (
+          <StaffView
+            {...{ data, l, interrupted }}
+            refresh={update}
+            mute={(room, seat) => manage(room, 'mute', seat)}
+          />
         ) : (
           <>
             <div className="ops dashboardActions">
@@ -1021,6 +1051,7 @@ export default function Admin() {
               </summary>
               <div className="stats">{stat?.map((item, i) => i >= 3 && i !== 6 && statCell(item, i))}</div>
             </details>
+            <Outcomes l={l} />
             <FutureSettings
               data={data}
               l={l}
@@ -1044,7 +1075,35 @@ export default function Admin() {
                 )}
               </small>
             </details>
-            <MatchHistory l={l} refresh={update} now={data.health.at} />
+            <MatchHistory
+              key={revision}
+              l={l}
+              refresh={update}
+              now={data.health.at}
+              erase={async (player) => {
+                if (
+                  !confirm(
+                    l(
+                      'Verified request? Erase this identity and its chat across archived matches? This cannot be undone.',
+                      'অনুরোধ যাচাই করেছেন? সংরক্ষিত সব ম্যাচ থেকে এই পরিচয় ও তার চ্যাট স্থায়ীভাবে মুছবেন?',
+                    ),
+                  )
+                )
+                  return
+                const response = await api('erase', { id: player.id })
+                if (response?.ok) {
+                  bump((v) => v + 1)
+                  moderation.dispatchEvent(new Event('clear'))
+                  await update()
+                } else
+                  message(
+                    l(
+                      'Erasure unavailable. Check for an active seat and retry.',
+                      'সক্রিয় আসন আছে কি দেখুন। আবার চেষ্টা করুন।',
+                    ),
+                  )
+              }}
+            />
             <ChatArchive l={l} refresh={update} />
             <div className="roomSearch" id="find-room">
               <input
@@ -1280,7 +1339,8 @@ export default function Admin() {
                               </button>
                               {r.game ? (
                                 <span>
-                                  {count(r.game, i)}/4 · {r.game.captures[i]} {l('captures', 'কেটেছেন')}
+                                  {count(r.game, i)}/{r.game.pawns[i].length} · {r.game.captures[i]}{' '}
+                                  {l('captures', 'কেটেছেন')}
                                 </span>
                               ) : (
                                 <>

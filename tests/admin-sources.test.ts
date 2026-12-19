@@ -58,6 +58,7 @@ async function setup(t: TestContext, file = ':memory:', startTime = Date.now()) 
   const renew = async () => {
     const login = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
     cookie = login.headers.get('set-cookie')!.split(';')[0]
+    assert.equal((await post('reauth', { password, reason: 'testing' })).status, 200)
   }
   await renew()
   const report = async (): Promise<Report> =>
@@ -228,19 +229,19 @@ test(
       match: game.id,
       revision: 0,
       target: game.turn,
-      weights: [0, 0, 0, 0, 0, 1],
+      weights: [1, 1, 1, 1, 1, 95],
     })
     assert.equal(change.status, 200)
     const updated = await next()
     assert.equal(updated.room.game.controls.revision, 1)
     assert.equal(updated.room.v, original)
     const roll = await actor.cmd('roll')
-    assert.equal(roll.state?.game?.die, 6)
+    assert(roll.state?.game?.die)
     assert.doesNotMatch(
       JSON.stringify(roll),
       /admin|watch|weights|custom|revision|controls|arrivals|subjects/,
     )
-    assert.equal((await next()).room.game.last.die, 6)
+    assert.equal((await next()).room.game.last.die, roll.state.game.die)
     await b.cmd('react', { emoji: 3 })
     assert.equal((await next()).emoji, 3)
     await c.cmd('chat', { body: 'unique in another room' })

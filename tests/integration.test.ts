@@ -285,6 +285,7 @@ test('site policy, invite lock, chat moderation, profile changes and rule freeze
     await j.cmd('sync')
     return res.status
   }
+  assert.equal((await post('reauth', { password, reason: 'testing' }, cookie)).status, 200)
   assert.equal((await post('policy', { accepting: false, notice: 'Test' }, cookie)).status, 200)
   assert.equal((await s.cmd('create', { name: 'New' })).error, 'maintenance')
   assert.equal(await action('lock'), 200)

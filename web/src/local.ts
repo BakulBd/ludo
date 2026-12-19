@@ -1,4 +1,4 @@
-import { legal, move, roll, start, seats, progress, type Rules, type Mode } from '../../shared/game.ts'
+import { goal, legal, move, roll, start, seats, progress, type Rules, type Mode } from '../../shared/game.ts'
 import type { View, Player } from '../../shared/protocol.ts'
 
 export const localKey = 'orbit.local.v1'
@@ -91,7 +91,8 @@ export function decodeLocal(raw: string | null): View | undefined {
       !g.pawns.every(
         (row) =>
           Array.isArray(row) &&
-          row.length === 4 &&
+          row.length === goal(g.rules) &&
+          !!g.rules.sprint === !!r.rules.sprint &&
           row.every((p) => Number.isInteger(p) && p >= -1 && p <= 56),
       ) ||
       r.players.some(

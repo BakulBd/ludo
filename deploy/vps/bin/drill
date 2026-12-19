@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Restore into a disposable, network-isolated container. Never open the live database.
+set -euo pipefail
+umask 077
+# shellcheck source=lib.sh
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+cd "$home"
+started=$(date +%s)
+image=$(compose images -q game | head -1)
+test -n "$image" || die 'No deployed image'
+snapshot=$(find backups -maxdepth 1 -type f -name 'orbit-*.sqlite' -printf '%T@ %p\n' | sort -nr | sed -n '1s/^[^ ]* //p')
+test -s "$snapshot" || die 'No backup'
+age=$((started - $(stat -c %Y "$snapshot")))
+((age>=0 && age<=86400)) || die 'Snapshot is more than one day old'
+staging=$(mktemp -d "$home/.drill-XXXXXX")
+name="orbit-ludo-drill-$$"
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  rm -rf -- "$staging"
+}
+trap cleanup EXIT
+cp "$snapshot" "$staging/restore.sqlite"
+journal="$(env_get DATA_DIR ./data)/orbit.sqlite.deletions"
+if [[ -s "$journal" ]]; then
+  compose exec -T game node --input-type=module -e 'import {DatabaseSync,backup} from "node:sqlite";const db=new DatabaseSync("/data/orbit.sqlite.deletions",{readOnly:true});await backup(db,"/data/drill-journal-"+process.argv[1]);db.close()' "$$"
+  mv "$(env_get DATA_DIR ./data)/drill-journal-$$" "$staging/orbit.sqlite.deletions"
+fi
+flags=(--network none --read-only --cap-drop ALL --security-opt=no-new-privileges --memory=256m -v "$staging:/data")
+docker run --rm "${flags[@]}" "$image" node deploy/backup.mjs restore >/dev/null
+docker run -d --name "$name" "${flags[@]}" "$image" >/dev/null
+for attempt in {1..35}; do
+  if docker exec "$name" node -e 'fetch("http://127.0.0.1:3000/health").then(r=>r.json()).then(x=>process.exit(x.ok?0:1))' >/dev/null 2>&1;then break;fi
+  sleep 1
+done
+docker exec "$name" node --input-type=module -e '
+ import {DatabaseSync} from "node:sqlite"
+ import assert from "node:assert/strict"
+ const res=await fetch("http://127.0.0.1:3000/health")
+ assert((await res.json()).ok)
+ const db=new DatabaseSync("/data/orbit.sqlite",{readOnly:true})
+ assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check,"ok")
+ assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0)
+ const cutoff=Date.now()-7*86400000-60000
+ for(const [table,column] of [["match_history","updated"],["match_actions","stamp"],["messages","stamp"],["activity","stamp"]])assert.equal(db.prepare("SELECT COUNT(*) n FROM "+table+" WHERE "+column+"<=?").get(cutoff).n,0)
+ db.close()
+'
+elapsed=$(($(date +%s)-started))
+((elapsed<=1800)) || die 'Drill exceeded 30 minutes'
+printf 'Isolated restore passed. Snapshot age %ss, recovery %ss, integrity and retention OK.\n' "$age" "$elapsed"

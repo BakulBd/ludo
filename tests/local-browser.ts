@@ -42,9 +42,20 @@ try {
     localStorage.nick = 'Bakul'
     localStorage.avatar = '0'
   }, !three)
+  const requests: string[] = []
+  p.on('request', (r) => requests.push(r.url()))
   await p.goto(url)
   await p.waitForFunction(() => !!navigator.serviceWorker.controller)
   await p.waitForSelector('.passLinks')
+  if (!three) {
+    const cached = await p.evaluate(async () => {
+      const keys = await caches.keys()
+      const store = await caches.open(keys.find((k) => k.endsWith('-lite'))!)
+      return (await store.keys()).map((r) => r.url)
+    })
+    assert(cached.some((u) => u.endsWith('/bn')))
+    assert(![...cached, ...requests].some((u) => /\/assets\/(models|scene|dice)-/.test(u)))
+  }
   await ctx.setOffline(true)
   await p.reload()
   await button('Pass & play').waitFor()

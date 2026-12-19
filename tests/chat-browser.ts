@@ -1,3 +1,4 @@
+import axe from 'axe-core'
 import { chromium, type Page } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { service } from '../server/service.ts'
@@ -30,7 +31,7 @@ try {
       ({ i, name }) => {
         localStorage.nick = name
         localStorage.avatar = String(i)
-        localStorage.settings = JSON.stringify({ flat: true, auto: false, reduce: true })
+        localStorage.settings = JSON.stringify({ flat: true, auto: false, reduce: true, bn: i === 2 })
       },
       { i, name },
     )
@@ -59,7 +60,19 @@ try {
   await open(a)
   assert.equal(await a.locator('.unreadCount').count(), 0)
   await a.locator('.chat input').fill('Unsent draft')
-  await a.locator('.chatTurn').tap()
+  for (const page of [a, c]) {
+    await page.addScriptTag({ content: axe.source })
+    const problems = await page.evaluate(async () => {
+      const axe = (window as unknown as Window & { axe: typeof import('axe-core') }).axe
+      return (
+        await axe.run('.chatTurn', { runOnly: ['label-content-name-mismatch', 'button-name'] })
+      ).violations.map((v) => v.id)
+    })
+    assert.deepEqual(problems, [])
+  }
+  await a.locator('.chatTurn').focus()
+  await a.keyboard.press('Enter')
+  await a.locator('.chatTurn').waitFor({ state: 'hidden' })
   await open(a)
   assert.equal(await a.locator('.chat input').inputValue(), 'Unsent draft')
   await a.locator('.chat input').fill('')

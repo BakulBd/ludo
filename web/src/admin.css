@@ -1446,3 +1446,86 @@
 .discordId button:hover {
   background: #8e95fc35;
 }
+
+.admin .elevate {
+  color: #fdfbff;
+  background: #1e1a39;
+  border: 1px solid #766781;
+  border-radius: 22px;
+  width: min(390px, 92vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 1.2rem;
+  margin: auto;
+}
+.admin .elevate::backdrop {
+  background: #07041abb;
+}
+.admin .elevate form,
+.admin .elevate label {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  text-align: start;
+}
+.admin .elevate :is(select, input, button) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+.admin .elevate :is(select, input) {
+  background: #120e28;
+  color: #fff;
+  border-radius: 10px;
+  border: 1px solid #9686a8;
+  padding: 0.5rem;
+}
+.admin .eraseHistory {
+  min-height: 44px;
+  color: #ffbdc7;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 0.83rem;
+}
+
+.insightFilters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.insightFilters select {
+  background: #1e1a39;
+  color: white;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #71618b;
+  border-radius: 12px;
+  padding: 6px;
+}
+.insightGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(11px, 2.6vw, 15px);
+  margin-bottom: 1rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.insightGrid > div {
+  display: contents;
+}
+.insightGrid :is(span, strong, b) {
+  padding: 9px 3px;
+  border-bottom: 1px solid #ffffff21;
+  text-align: right;
+}
+.insightGrid :is(span, strong:first-child) {
+  text-align: left;
+}
+.insightGrid strong {
+  color: #f9da88;
+}

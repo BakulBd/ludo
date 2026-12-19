@@ -118,3 +118,31 @@ test('a stalled phone starts on its first paint, preserves deadlines and cancels
   assert.equal(shown.length, 3)
   assert.equal(playback.pending, false)
 })
+
+test('remote movement profiles animate 100 punctual moves each and classify snapshots without recording identity', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 })
+  for (const delay of [0, 80, 320]) {
+    const { initial, second } = snapshots()
+    const pb = new Playback(() => {})
+    for (let i = 0; i < 100; i++) {
+      pb.reset()
+      pb.receive(initial, 10000, true)
+      pb.receive(second, second.game!.last!.at + delay)
+      pb.receive(second, second.game!.last!.at + delay)
+      t.mock.timers.tick(2000)
+    }
+    const stats = pb.stats.summary()
+    assert.equal(stats.animated, 100)
+    assert.equal(stats.actionAgeP95, delay)
+    pb.reset()
+    pb.receive(initial, 10000, true)
+    pb.receive(second, second.game!.ready + 100)
+    assert.equal(pb.stats.animated, 101)
+    pb.reset()
+    pb.receive(initial, 10000, true)
+    pb.receive(second, second.game!.ready + 1000)
+    assert.equal(pb.stats.stale, 1)
+    pb.receive(second, second.game!.ready, true, true)
+    assert.equal(pb.stats.hidden, 1)
+  }
+})

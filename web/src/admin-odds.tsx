@@ -1,11 +1,11 @@
 import { Dice1, Dice2, Dice3, Dice4, Dice5, Dice6 } from 'lucide-react'
 import { useState } from 'react'
-import { chance, splitChance, totalWeight } from '../../shared/odds.ts'
+import { playableWeights, chance, splitChance, totalWeight } from '../../shared/odds.ts'
 
 const dice = [Dice1, Dice2, Dice3, Dice4, Dice5, Dice6]
 export const invalidWeights = (fields: string[]) =>
   fields.some((v) => !v.trim() || +v < 0 || +v > 100 || !Number.isInteger(Number(v) * 10)) ||
-  !totalWeight(fields.map(Number))
+  !playableWeights(fields.map((n) => Math.round(Number(n) * 10)))
 
 type Props = {
   l: (en: string, bn: string) => string
@@ -22,7 +22,7 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
   const unavailable = invalid || mixed
   const ratio = unavailable ? 0 : +((weights[face - 1] * 100) / totalWeight(weights)).toFixed(1)
   const setPercent = (percent: number) => {
-    if (Number.isInteger(percent) && percent >= 0 && percent <= 100)
+    if (Number.isInteger(percent) && percent >= 1 && percent <= 95)
       onEdit(splitChance(face, percent).map(String))
     else onEdit(fields.map((v, i) => (i + 1 === face ? '' : v)))
   }
@@ -48,8 +48,8 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
         <label>
           <input
             type="number"
-            min="0"
-            max="100"
+            min="1"
+            max="95"
             step="1"
             inputMode="numeric"
             disabled={disabled}
@@ -64,8 +64,8 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
       </div>
       <input
         type="range"
-        min="0"
-        max="100"
+        min="1"
+        max="95"
         step="1"
         disabled={disabled}
         value={Math.round(ratio)}
@@ -120,21 +120,11 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
       {invalid ? (
         <small className="warn">
           {l(
-            'Enter six values from 0 to 100 with up to one decimal place and a positive total.',
-            '০ থেকে ১০০ পর্যন্ত ছয়টি মান দিন। দশমিকের পরে এক ঘর পর্যন্ত চলবে। মোট মান শূন্যের বেশি হতে হবে।',
+            'Each face needs at least a 1% chance. Use weights up to 100 with one decimal place.',
+            'প্রতিটি মুখের সম্ভাবনা অন্তত ১% হতে হবে। ১০০ পর্যন্ত মান দিন, দশমিকের পরে এক ঘর চলবে।',
           )}
         </small>
-      ) : (
-        !mixed &&
-        weights.some((n) => !n) && (
-          <small className="warn">
-            {l(
-              'Zero can prevent entry or finishing. Reset to resume.',
-              'শূন্য দিলে গুটি আটকে যেতে পারে। প্রয়োজনে রিসেট করুন।',
-            )}
-          </small>
-        )
-      )}
+      ) : null}
     </div>
   )
 }

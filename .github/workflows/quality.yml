@@ -1,0 +1,66 @@
+name: Extended quality
+on:
+  push:
+    branches: [feature/production-plan]
+  workflow_dispatch:
+  schedule:
+    - cron: '37 20 * * *'
+permissions:
+  contents: read
+jobs:
+  screens:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [screens, mobile, dice, pairs, finish, table, chat, feedback, opponent, skins, capture]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Run isolated browser suite
+        run: |
+          set -o pipefail
+          mkdir -p docs/screenshots
+          find docs/screenshots -type f -name '*.png' -delete
+          npm run test:${{ matrix.suite }} | tee result.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: synthetic-${{ matrix.suite }}
+          path: |
+            docs/screenshots/*.png
+            result.log
+          retention-days: 7
+  endurance:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        clients: [80, 160, 320]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build && npm run bundle
+      - name: Exercise synthetic matches and a private temporary database
+        run: |
+          set -o pipefail
+          npm run soak -- ${{ matrix.clients }} 1800 | tee soak.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: soak-${{ matrix.clients }}
+          path: soak.log
+          retention-days: 7
