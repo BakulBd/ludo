@@ -64,11 +64,12 @@ export function moveOptions(g: Game | undefined | null, choices: number[], selec
   return options
 }
 export function layout({ game: g, me = 3, perspective, select, fixed, ready }: BoardProps) {
+  const sprint = !!g?.rules.sprint
   const choices = g && g.turn === me && ready !== false ? legal(g) : []
   const options = moveOptions(g, choices, select)
   const move = g && select !== undefined && choices.includes(select) ? preview(g, select) : undefined
   const path = move?.path ?? []
-  if (move?.to === 56) path[path.length - 1] = homeSlot(move.c, select!)
+  if (move?.to === 56) path[path.length - 1] = homeSlot(move.c, select!, sprint)
   const pieces = (g?.pawns || demo).flatMap((vals, c) =>
     vals.flatMap((n, t) => {
       if (g && !g.order.includes(c)) return []
@@ -78,7 +79,7 @@ export function layout({ game: g, me = 3, perspective, select, fixed, ready }: B
           c,
           t,
           n,
-          p: n === 56 ? homeSlot(c, t) : point(c, n, t),
+          p: n === 56 ? homeSlot(c, t, sprint) : point(c, n, t, sprint),
           enabled,
           numbered: enabled && options.size > 1 && n >= 0 && options.get(n) === t,
         },
@@ -92,7 +93,7 @@ export function layout({ game: g, me = 3, perspective, select, fixed, ready }: B
   const before =
     last &&
     pieces.map((a) => {
-      if (a.c === last.color && a.t === last.token) return point(a.c, last.from!, a.t)
+      if (a.c === last.color && a.t === last.token) return point(a.c, last.from!, a.t, sprint)
       if (wasCaptured(a)) return point(last.color, last.to!)
       return a.p
     })
@@ -143,7 +144,7 @@ function Flat(props: BoardProps) {
   const fill = (key: string) => 'url(#' + id + key + ')'
   // Update just the animated SVG transforms. The rest of the board stays static.
   useLayoutEffect(() => {
-    const m = movement(last)
+    const m = movement(last, props.game?.rules.sprint)
     if (!m || !last) return
     const moving = pieces.filter(
       (p) =>
@@ -303,10 +304,10 @@ function Flat(props: BoardProps) {
           >
             {marks[c]}
           </text>
-          {seats.map((t) => (
+          {seats.slice(0, props.game?.rules.sprint ? 2 : 4).map((t) => (
             <circle
               key={t}
-              transform={pos(yard(c, t))}
+              transform={pos(yard(c, t, props.game?.rules.sprint))}
               r=".94"
               fill={fill('well')}
               stroke="#fff9"

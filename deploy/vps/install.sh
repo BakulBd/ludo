@@ -55,7 +55,7 @@ if [[ ! -f $legacy/.env || $legacy == "$home" ]]; then legacy=''; fi
 fresh=0
 [[ -f $home/.env ]] || { install -m 600 "$home/env.example" "$home/.env" && fresh=1; }
 if [[ -n $legacy ]]; then
-  for k in DOMAIN APP_PORT RETENTION_MINUTES ADMIN_USERNAME ADMIN_HASH; do
+  for k in DOMAIN APP_PORT RETENTION_MINUTES ADMIN_USERNAME ADMIN_HASH ADMIN_VIEWER_HASH ADMIN_MODERATOR_HASH; do
     v=$(grep -E "^$k=" "$legacy/.env" | tail -1 | cut -d= -f2-) || true
     if [[ -n $v ]] && ((fresh)) || [[ -z $(env_get "$k") ]]; then env_set "$k" "$v"; fi
   done

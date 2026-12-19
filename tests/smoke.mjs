@@ -167,3 +167,24 @@ try {
 } finally {
   s.disconnect()
 }
+
+if (process.env.SMOKE_OWNER) {
+  const login = await fetch(base + '/api/admin/login', {
+    method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'Bakul', password: process.env.SMOKE_OWNER }),
+  })
+  assert.equal(login.status, 200)
+  const cookie = login.headers.get('set-cookie').split(';')[0]
+  for (const path of ['history?q=staging', 'chat?q=staging', 'outcomes']) {
+    const response = await fetch(base + '/api/admin/' + path, { headers: { cookie } })
+    assert.equal(response.status, 200, path)
+    const data = await response.json()
+    assert(Array.isArray(path === 'outcomes' ? data.rows : data.items))
+  }
+  assert.equal(
+    (await fetch(base + '/api/admin/logout', { method: 'POST', headers: { origin, cookie } })).status,
+    200,
+  )
+  console.log('Bundled read-only worker, owner session and counters passed')
+}

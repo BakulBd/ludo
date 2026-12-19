@@ -61,3 +61,22 @@ After building, run `npm run test:capture` for the short tumble, double flip, an
 ## Admin diagnostics
 
 Run `node --test tests/monitor.test.ts tests/discord.test.ts tests/integration.test.ts` to verify ping access control, mixed Discord and web identities, duplicate tabs, disconnects, timeout handling, jitter and safe CSV quoting. `npm run test:screens` opens the network details, dice settings, per-seat connection and statistics at eight sizes. `npm run flow` checks live, individual and saved percentage controls, a draft surviving refresh, and exported CSV and JSON.
+
+## Production readiness checks
+
+Run `npm ci`, `npm run lint`, `npm test`, `npm run build` and `npm run bundle` with Node 24. Use a clean checkout with an empty data directory. All test players and credentials are generated locally. Never pass a production database to the test commands.
+
+- `npm run test:sprint` opens a cached web shell offline in both languages. It checks the two-piece setup, art downloads, dice, saved move, full reload and resume. The cache comparison uses decoded bytes. Network transfer sizes vary by codec.
+- `npm run pace` simulates 500 games per format and seat count with a fixed seed. Estimated duration adds 750 ms per human decision. Compare medians, p90, turns without moves and the delay to the next turn. A shorter simulation alone cannot justify changing the default format.
+- `npm run test:chat` checks the accessible name and keyboard return in a four-player room, with the label test in both languages. `npm run test:opponent` samples actual rendered positions and roll order. `npm run test:finish` exercises final pieces, board review, result export and rematches.
+- On a test phone open the web game with `?diagnostics=1`. During play, `window.orbitDiagnostics()` reports the 95th percentile of the last 2,048 foreground animation frame intervals, the last 256 action ages and queue delays, and counts for expired actions, overflow, syncs and hidden tabs. This opt-in sample stays on that phone. Action age is measured against the server timestamp, not a one-way Internet latency estimate. Use an external recording to measure speaker output relative to impact. A successful audio scheduling test alone cannot establish end-to-end speaker latency.
+- `npm run soak -- 80 1800`, then repeat with 160 and 320 in isolated jobs. This uses loopback, 10,000 synthetic historical rounds, four seats and a spectator per room. The first quarter provides a comparison before repeated archive searches. One simultaneous reconnect per table happens at the midpoint. Results include p95 command time in ms and peak server RSS. These are process measurements. Check container limits separately. Inspect the CI artifact and job outcome together.
+- The extended workflow runs browser suites nightly and retains synthetic artifacts for seven days. Dispatch it manually to repeat all three 30-minute tests. Each main push also runs the chat, opponent and Sprint checks before publishing the image.
+
+## Human validation and rollout
+
+Keep four pieces as the default. Compare two consecutive full seven-day windows by host platform, input class, language and game mode. Review starts, completed games without intervention or takeover, and immediate rematches alongside sample sizes and intervals. The current opt-in groups are self-selected. They cannot demonstrate causation. On a regression, keep the feature optional, or roll back the image after confirming saved game compatibility.
+
+Before expanding an experiment, test with two independent Discord accounts on iOS, Android and desktop, including cancellation, locked and full rooms, follow links, reconnect, spectator privacy and return to the original seat. Record the time from invite to seat for ten new users. The target is nine within 20 seconds without prompting. Measure a 15-minute session per hardware tier. Record battery, heat, stalls and audio offset. Compare 100 remote moves under each network profile. Do not publish player data or screenshots from private rooms.
+
+For discovery, record date, locale, country, signed-in state and search surface for the same queries each week. Check Discord Apps, App Directory and the web separately for “Orbit Ludo”, “ludo” and “লুডু”. Use Search Console impressions and clicks only for an authorized property. Results on a single account are an observation, not a ranking guarantee.

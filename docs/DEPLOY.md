@@ -108,6 +108,14 @@ It asks you to type the domain, saves a final database copy to your home folder,
 | Runtime contents | Debian, npm, 20 MB node_modules, TypeScript sources | Alpine, the Node binary, one 1.2 MB server bundle, 2 MB web client |
 | Idle memory in the container | not capped | about 29 MB, capped at 256 MB |
 
-The server is bundled with Rolldown into one file. `node:sqlite` is built into Node, so the runtime has no node_modules. The Node binary is 133 MB of the 148 MB.
+Rolldown builds the server and a separate read-only history worker. `node:sqlite` is built into Node, so the runtime has no node_modules. The Node binary is 133 MB of the 148 MB.
 
 A Rust server (for example axum with socketioxide and rusqlite) would bring the image to roughly 15 to 25 MB and idle memory to under 10 MB. That saves about 130 MB of disk per kept image and about 20 MB of RAM. It would not make play noticeably faster: the earlier local load test measured a 13 ms median acknowledgement, dominated by SQLite's durable fsync, not by JavaScript. The cost is high. The same game engine in `shared/` runs in the browser for previews, offline play and the computer opponents, so a Rust server would need a second engine kept in exact agreement, a port of every validation and recovery rule, and a new test suite. The bundled Node image keeps one engine and its tests, so it is the better trade today. Revisit Rust if the VPS runs short of memory with many apps, or if one server must hold thousands of concurrent rooms.
+
+## Restore checks and access
+
+Use `bin/drill` in the installation directory to check the latest backup in a temporary, isolated container. A snapshot older than 24 hours fails the drill. The script checks SQLite integrity, references, expiry and HTTP readiness, then removes only the drill container and its private working directory. For a real restore, preserve the most recent `orbit.sqlite.deletions` file separately from the database snapshot. Never overwrite the deletion journal with an earlier copy. Protect both files and restrict access to backups.
+
+The existing owner login is unchanged. Additional roles are disabled unless an operator explicitly runs `bin/password viewer` or `bin/password moderator`. These commands replace only the selected hash and restart the service. Username and password prompts never belong in CI logs. Admin API clients must handle HTTP 428 for sensitive changes by confirming the owner password and an enumerated reason via the same-origin session. Confirmation lasts five minutes, and logout terminates the private observer stream.
+
+Deployments containing a schema change should be staged with the old and new images before promotion. The rollback test includes a legacy messages table, a fresh message and an expired message. It verifies migration and retention after a failed release. A rollback to a build predating Sprint must wait for active Sprint rooms to finish. Restoring an older snapshot can discard moves accepted after that snapshot.

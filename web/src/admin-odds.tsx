@@ -96,7 +96,7 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
             <span aria-hidden="true">{String.fromCodePoint(0x2680 + i)}</span>
             <input
               type="number"
-              min="0"
+              min="0.1"
               max="100"
               step="0.1"
               inputMode="decimal"

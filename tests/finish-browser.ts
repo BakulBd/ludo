@@ -87,7 +87,13 @@ try {
     if (mode === 'duel') {
       const download = p.waitForEvent('download', { timeout: 7500 })
       await p.locator('.shareResult').click()
-      assert.equal((await download).suggestedFilename(), 'orbit-ludo.png')
+      await p.locator('.resultPreview img').waitFor()
+      if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/result-share.png' })
+      await p.locator('.resultPreview a[download]').click()
+      const card = await download
+      assert.equal(card.suggestedFilename(), 'orbit-ludo.png')
+      if (process.env.SHOTS) await card.saveAs(process.env.SHOTS + '/result-card.png')
+      await p.keyboard.press('Escape')
     }
     await p.locator('.result .gold').tap()
     await p.waitForSelector('.match')

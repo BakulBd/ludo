@@ -50,3 +50,11 @@
 - [x] Allow landing beside a protected pair. Count support on the destination for captures, preview, bot risk and team play.
 - [x] Keep the pieces on a shared square in position until landing. Replay both blue moves through the WebGL board and verify SQLite state.
 - [x] Show private sender attribution, unread counts, drafts, turn clock and results chat. Verify four live clients, temporary offline mode and database migration.
+
+## Production plan
+- [x] Enforce a playable dice range and recover invalid legacy profiles without shuffling seats.
+- [x] Add opt-in Sprint online and locally, team handoff, result cards and cancellable votes.
+- [x] Separate reader and writer work, scope staff access, and replay deletions after a restore.
+- [x] Verify offline saves, chat accessibility, remote movement, recovery and the anonymous result export.
+- [x] Add bilingual rule guides, aggregated outcomes, nightly checks and an isolated restore drill.
+- [ ] Collect physical device, independent Discord tester and complete weekly cohort observations.

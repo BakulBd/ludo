@@ -218,7 +218,12 @@ function Modal({ close, children }: { close: () => void; children: ReactNode }) 
       }}
     >
       <section>
-        <button className="close icon" aria-label="×" onClick={close}>
+        <button
+          className="close icon"
+          aria-label="×"
+          title={document.documentElement.lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+          onClick={close}
+        >
           <X />
         </button>
         {children}
@@ -591,6 +596,7 @@ function App() {
   function presentRoom(state: View, motionClock: number, serverClock: number) {
     const old = current.current
     if (old?.code === state.code && old.v > state.v) return
+    if (opened.current === 'shareResult' && state.game?.id !== old?.game?.id) setModal('')
     if (state.game && !old?.game && ['profile', 'roomCode', 'roomRules'].includes(opened.current))
       setModal('')
     if (old && old.code !== state.code) {
@@ -2378,7 +2384,8 @@ function App() {
                   : name(g.winner!) + l(' wins!', ' জিতেছেন!')}
             </h2>
             <p>
-              {mode(team)} · {Math.floor((g.ended - g.started) / 60000)}m{' '}
+              {mode(team)}
+              {g.rules.sprint && l(' · Sprint', ' · দ্রুত ম্যাচ')} · {Math.floor((g.ended - g.started) / 60000)}m{' '}
               {Math.floor((g.ended - g.started) / 1000) % 60}s
             </p>
             {leaderboard(true)}
@@ -2406,12 +2413,13 @@ function App() {
             <div className="resultActions">
               {!local && chat}
               {!watching && (
-                <ResultShare
-                  game={g}
-                  l={l}
-                  embedded={embedded}
-                  copy={() => copy('https://ludo.cloudclone.io/')}
-                />
+                <button
+                  className="shareResult"
+                  aria-label={l('Share anonymous result', 'নাম ছাড়া ফল শেয়ার করুন')}
+                  onClick={() => setModal('shareResult')}
+                >
+                  <Share2 size={18} />
+                </button>
               )}
               <button className="back viewBoard" onClick={() => setReviewId(g.id)}>
                 <Grid3X3 size={17} />
@@ -2431,7 +2439,9 @@ function App() {
             setManual('')
           }}
         >
-          {manual ? (
+          {modal === 'shareResult' && g?.phase === 'finished' ? (
+            <ResultShare key={g.id} game={g} l={l} embedded={embedded} />
+          ) : manual ? (
             <>
               <h3>{l('Copy manually', 'কপি করুন')}</h3>
               <InviteLink

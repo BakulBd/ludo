@@ -1,7 +1,5 @@
 name: Extended quality
 on:
-  push:
-    branches: [feature/production-plan]
   workflow_dispatch:
   schedule:
     - cron: '37 20 * * *'
@@ -9,7 +7,6 @@ permissions:
   contents: read
 jobs:
   screens:
-    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -29,6 +26,7 @@ jobs:
           set -o pipefail
           mkdir -p docs/screenshots
           find docs/screenshots -type f -name '*.png' -delete
+          export SHOTS="$PWD/docs/screenshots"
           npm run test:${{ matrix.suite }} | tee result.log
       - uses: actions/upload-artifact@v7
         if: always()
@@ -39,7 +37,7 @@ jobs:
             result.log
           retention-days: 7
   endurance:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:

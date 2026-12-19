@@ -26,17 +26,21 @@ export function erasure(
   const eraseMessage = db.prepare('DELETE FROM messages WHERE receipt=?')
   const received = db.prepare('SELECT receipt FROM messages WHERE channel=?')
   const affected = db.prepare(
-    'SELECT p.parent,p.sender,h.code,h.created,h.updated FROM match_players p JOIN match_history h ON h.id=p.parent WHERE p.person=? AND h.created<=? AND p.joined<=?',
+    'SELECT p.parent,p.sender,p.profile_key,h.code,h.created,h.updated FROM match_players p JOIN match_history h ON h.id=p.parent WHERE p.person=? AND h.created<=? AND p.joined<=?',
   )
   const removeChat = db.prepare('DELETE FROM messages WHERE sender=? AND stamp<=?')
   const removeActions = db.prepare("UPDATE match_actions SET name='—' WHERE parent=?")
-  const removeEvents = db.prepare('DELETE FROM activity WHERE code=? AND stamp BETWEEN ? AND ?')
+  const removeEvents = db.prepare(
+    "DELETE FROM activity WHERE code=? AND stamp BETWEEN ? AND ? AND NOT (activity='admin' AND (details LIKE 'owner · %' OR details LIKE 'moderator · %'))",
+  )
   const removePlayer = db.prepare('DELETE FROM match_players WHERE parent=? AND person=?')
   const removeGuest = db.prepare('DELETE FROM guests WHERE uid=?')
-  const forget = db.prepare('DELETE FROM dice_defaults WHERE subject=?')
+  const forget = db.prepare('DELETE FROM dice_defaults WHERE subject=? AND updated<=?')
   const identity = (uid: string) => hash('history/' + uid)
+
   function apply(person: string, at: number) {
     for (const row of affected.all(person, at, at)) {
+      if (row.profile_key) forget.run(row.profile_key, at)
       removeChat.run(row.sender, at)
       // Names may have changed and seats may have been exchanged. Preserve moves only.
       removeActions.run(row.parent)
@@ -45,7 +49,7 @@ export function erasure(
     }
     for (const { uid } of db.prepare('SELECT uid FROM guests').all()) {
       if (identity(String(uid)) === person) {
-        forget.run(subject(String(uid)))
+        forget.run(subject(String(uid)), at)
         removeGuest.run(uid)
       }
     }
@@ -55,6 +59,9 @@ export function erasure(
   db.exec('BEGIN IMMEDIATE')
   try {
     for (const row of lookup.all('message')) eraseMessage.run(row.k)
+    // Accounts can create new settings later. Never erase a later change.
+    const priorDefault = db.prepare('DELETE FROM dice_defaults WHERE subject=? AND updated<=?')
+    for (const row of lookup.all('default')) priorDefault.run(row.k, row.stamp)
     if (people.size) {
       // An older backup may still contain a now-closed room with the erased profile.
       for (const row of db.prepare('SELECT code,body FROM rooms').all()) {
@@ -92,6 +99,10 @@ export function erasure(
     const person = String(row.person)
     for (const r of rooms.values())
       if (r.players.some((p) => p && identity(p.uid) === person)) return res.sendStatus(409)
+    for (const profile of db
+      .prepare('SELECT DISTINCT profile_key FROM match_players WHERE person=? AND profile_key IS NOT NULL')
+      .all(person))
+      remember.run('default', profile.profile_key, now)
     remember.run('person', person, now)
     db.exec('BEGIN IMMEDIATE')
     try {

@@ -3,7 +3,8 @@ import { moveMs, flightMs, kickMs, kickStyle, reboundMs, stepMs, travelMs } from
 // The central 3×3 square has four triangular bays. A token owns its socket
 // for the whole game, regardless of finish order, camera or reconnects.
 export const homeScale = 0.54
-export function homeSlot(color: number, token: number) {
+export function homeSlot(color: number, token: number, sprint = false) {
+  if (sprint) return rotate([5.98, 7 + (token === 0 ? -0.41 : 0.41)], color)
   return rotate([token === 3 ? 6.38 : 5.82, 7 + [0, -0.63, 0.63, 0][token]], color)
 }
 const pi = Math.PI
@@ -12,7 +13,7 @@ const smooth = (u: number) => u * u * (3 - 2 * u)
 const arc = (u: number) => 4 * u * (1 - u)
 type Placement = { x: number; y: number; size: number }
 export type Piece = Placement & { c: number; t: number; prior?: Placement }
-export function movement(a?: Action) {
+export function movement(a?: Action, sprint = false) {
   if (a?.kind !== 'move') return
   const from = a.from!,
     to = a.to!,
@@ -20,12 +21,13 @@ export function movement(a?: Action) {
   const victims = a.victims || []
   const hit = travelMs(from, to, !!victims.length)
   const [x, y] = point(c, to),
-    [px, py] = point(c, to - 1, a.token)
+    [px, py] = point(c, to - 1, a.token, sprint)
   return {
     from,
     to,
     c,
     t: a.token!,
+    sprint,
     victims,
     style: kickStyle(a.die, victims.length),
     hit,
@@ -63,7 +65,7 @@ export function spacing(k: number, i: number) {
 // socket. The bank is visible even looking straight down at the board.
 export function flight(m: Movement, i: number, age: number, prior?: Placement) {
   const [c, t] = m.victims[i],
-    [tx, ty] = yard(c, t),
+    [tx, ty] = yard(c, t, m.sprint),
     initial = spacing(m.victims.length, i),
     ox = prior ? prior.x - m.x : initial.ox,
     oy = prior ? prior.y - m.y : initial.oy,
@@ -138,8 +140,8 @@ export function pose(p: Piece, m: Movement | undefined, time: number, reduce = f
         // The last step can be longer than a normal hop. Never overshoot
         // the destination while a reduced-motion capture is approaching.
         const step = Math.min(m.to - m.from - 1, Math.floor(time / stepMs))
-        const a = point(p.c, m.from + step, p.t),
-          b = point(p.c, m.from + step + 1, p.t)
+        const a = point(p.c, m.from + step, p.t, m.sprint),
+          b = point(p.c, m.from + step + 1, p.t, m.sprint)
         const landing = m.from + step + 1 === m.to
         const u = (time - step * stepMs) / (landing ? m.hit - step * stepMs : stepMs)
         // Ease through each cell centre, with a short compression at footfall.

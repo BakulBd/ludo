@@ -211,6 +211,7 @@ export function LocalSetup({
           ))}
       </details>
       <small>
+        {rules.sprint && l('Sprint · 2 pieces each. ', 'দ্রুত ম্যাচে জনপ্রতি ২ গুটি। ')}
         {rules.quick
           ? l('A six within your first three rolls.', 'প্রথম তিন দানে অন্তত একবার ৬।')
           : l('Every face has an equal chance.', 'প্রতি দানে সব সংখ্যার সমান সম্ভাবনা।')}

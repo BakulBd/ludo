@@ -65,7 +65,7 @@ jobs:
           case "${{ matrix.suite }}" in
             online) npm run flow && npm run test:recovery ;;
             discord) npm run test:discord ;;
-            local) npm run test:local ;;
+            local) npm run test:local && npm run test:sprint ;;
             chat) npm run test:chat ;;
             opponent) npm run test:opponent ;;
           esac

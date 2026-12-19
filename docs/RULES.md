@@ -44,7 +44,7 @@ The board highlights every legal token. When there are multiple choices, match t
 
 The admin can change a live room from the console. Socket updates, sync and acknowledgements omit all weights, administrative revisions and private statistics. Interventions appear in the activity log. An awarded result is counted separately in the report. A dice edit preserves the public version and current decision clock. The player receives the next roll through normal gameplay.
 
-Without a saved setting each player starts with equal odds. Pick a face and enter a whole percentage from 0 to 100. The other five faces share the remainder equally. For example, a 33% chance of six leaves 13.4% each for one through five. Alternatively, enter six relative weights from 0 to 100 with at most one decimal place. The server uses integer tickets to represent fractional weights exactly. The chance of a face is its weight divided by the total. A row of zeroes is invalid. Zeroing a face can prevent entry or exact finishes. Reset the odds if play stalls. The server draws a cryptographically random ticket for the rolling color, including automatic rolls. Quick opening still has priority on the third attempt. A pending roll stays unchanged.
+Without a saved setting each player starts with equal odds. Pick a face and enter a whole percentage from 1 to 95. The other five faces share the remainder equally. For example, a 33% chance of six leaves 13.4% each for one through five. Alternatively, enter six relative weights from 0.1 to 100 with at most one decimal place. The server uses integer tickets to represent fractional weights exactly. The chance of a face is its weight divided by the total. Each face must retain at least 1% after normalisation. The server rejects impossible rows and removes legacy rows that could prevent entry or an exact finish. Reset restores a uniform draw. The quick opening still guarantees a six on the third roll if necessary.
 
 The admin may exchange two connected players before anyone ranks. The pawns, scores, remaining time and pending roll stay with the colors. Live weights and per-player statistics move with the player. The players exchange control of those colors. Declaring a winner immediately ends a live match and replaces any provisional standings. Both partners win together in Teams. Completed results are final. A rematch keeps the current seating and clears any live edits.
 
@@ -59,3 +59,12 @@ Two to four players share a device. Two teams still need four players. Use disti
 ## Rule comparisons
 
 The [public server implementation](https://raw.githubusercontent.com/rdravgroup/ludo-game/main/server/gameLogic.js) provides a comparison for the ring, safe indices and stack rules. [ludo_engine](https://github.com/SedemGarr/ludo_engine) documents progress and configurable assists. [Another implementation](https://github.com/rohit-0000/ludo/blob/main/README.md) describes continuing after first place. Orbit uses its own engine, color order, assistance, team and ranking rules. These settings do not imply exact parity with a particular commercial app.
+
+
+## Sprint and results
+
+Select Sprint in game rules to play with two pieces per color. All four colors use the same goal. A completed partner helps the other finish, so a pair wins with four pieces home in total. The board, dice and capture timing match the four-piece game. Older saves use four pieces.
+
+In ranked Classic, players who finish keep their place and can follow the remaining turns. A rematch requires every remaining human’s vote. A player can withdraw a vote while others decide. Votes apply to one match ID. A local rematch starts immediately.
+
+A shared result card is generated on the device using only the winning colors, mode and number of captures. Its link is the public homepage. Room invitations are separate.

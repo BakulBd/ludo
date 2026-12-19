@@ -69,7 +69,7 @@ function Kick({
       })
     }
   })
-  const [x, y] = yard(...m.victims[0])
+  const [x, y] = yard(...m.victims[0], m.sprint)
   return (
     <>
       <group ref={flash} position={[m.x - 7, 7 - m.y, 1.7]}>
@@ -217,7 +217,8 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     () => layout(props),
     [g, select, props.me, props.perspective, props.fixed, props.ready],
   )
-  const base = useMemo(() => table(low), [low])
+  const sprint = !!g?.rules.sprint
+  const base = useMemo(() => table(low, sprint), [low, sprint])
   useLayoutEffect(() => {
     base.setOccupied(occupied)
     invalidate()
@@ -305,13 +306,8 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
       clear?.()
     }
   }, [low])
-  useEffect(
-    () => () => {
-      dispose(base.root)
-      models.forEach(dispose)
-    },
-    [base, models],
-  )
+  useEffect(() => () => dispose(base.root), [base])
+  useEffect(() => () => models.forEach(dispose), [models])
   useEffect(
     () => () => {
       if (cube) dispose(cube)
@@ -336,8 +332,8 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     invalidate()
   }, [size, hero, top])
   const last = g?.last
-  const destination = last?.to === 56 ? homeSlot(last.color, last.token!) : undefined
-  const motion = useMemo(() => movement(last), [last])
+  const destination = last?.to === 56 ? homeSlot(last.color, last.token!, sprint) : undefined
+  const motion = useMemo(() => movement(last, sprint), [last, sprint])
   const upright = useMemo(() => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -angle), [angle])
   const axis = useMemo(() => new T.Vector3(), [])
   const sx = 0.78 * Math.cos(angle) - 0.625 * Math.sin(angle),

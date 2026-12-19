@@ -25,10 +25,10 @@ const quadrant: Point[] = [
 export const ring = seats.flatMap((c) => quadrant.map((p) => rotate(p, c)))
 export const safe = [0, 8, 13, 21, 26, 34, 39, 47]
 export const index = (c: number, p: number) => (13 * c + p) % 52
-export const yard = (c: number, t: number) =>
-  rotate([1.25 + 2.5 * (t % 2), 1.25 + 2.5 * Math.floor(t / 2)], c)
-export function point(c: number, p: number, t = 0): Point {
-  if (p < 0) return yard(c, t)
+export const yard = (c: number, t: number, sprint = false) =>
+  sprint ? rotate([1.1 + 2.8 * t, 2.5], c) : rotate([1.25 + 2.5 * (t % 2), 1.25 + 2.5 * Math.floor(t / 2)], c)
+export function point(c: number, p: number, t = 0, sprint = false): Point {
+  if (p < 0) return yard(c, t, sprint)
   if (p < 51) return ring[index(c, p)]
   return rotate([p === 56 ? 6.07 : p - 50, 7], c)
 }

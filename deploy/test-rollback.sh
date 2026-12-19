@@ -44,6 +44,16 @@ ADMIN_HASH=test:$(openssl rand -hex 32)
 ENV
 docker tag "$candidate" "$repo:$target"
 docker tag "$candidate" "$repo:$old"
+# Simulate an earlier schema with a valid message and an expired one.
+node --input-type=module <<'JS'
+import {DatabaseSync} from 'node:sqlite'
+const db=new DatabaseSync('data/orbit.sqlite')
+db.exec('CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT,channel TEXT,stamp INTEGER,receipt TEXT UNIQUE,name TEXT,avatar INTEGER,body TEXT)')
+const put=db.prepare("INSERT INTO messages(channel,stamp,receipt,name,avatar,body) VALUES('fixture',?,?,'tester',1,'synthetic')")
+put.run(Date.now()-3600000,'retain')
+put.run(Date.now()-8*86400000,'expired')
+db.close()
+JS
 docker compose up -d --wait --wait-timeout 60 --no-build
 before=$(docker compose ps -q game)
 [[ -n $before ]]
@@ -121,4 +131,14 @@ sha256sum -c previous.sha --quiet
 curl -fsS "http://127.0.0.1:$port/health" | grep -F "$revision"
 [[ -z $(docker ps --filter "network=${repo}_default" --filter label=io.cloudclone.ludo.role=handover -q) ]]
 probe -f "https://$endpoint/health" | grep -F "$revision"
-echo 'Rollback restored the working image, tag and deployment files'
+docker compose exec -T game node --input-type=module <<'JS'
+import {DatabaseSync} from 'node:sqlite'
+import assert from 'node:assert/strict'
+const db=new DatabaseSync('/data/orbit.sqlite',{readOnly:true})
+assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0)
+assert.equal(db.prepare("SELECT count(*) n FROM messages WHERE receipt='retain' AND sender IS NULL AND round_id IS NULL").get().n,1)
+assert.equal(db.prepare("SELECT count(*) n FROM messages WHERE receipt='expired'").get().n,0)
+db.close()
+JS
+echo 'Rollback restored the working image, tag, deployment files and migrated fixture'

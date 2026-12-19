@@ -1,3 +1,4 @@
+import { subject } from './dice-defaults.ts'
 import { type DatabaseSync } from 'node:sqlite'
 import type { Express } from 'express'
 import { z } from 'zod'
@@ -48,6 +49,15 @@ export function matchHistory(
  CREATE INDEX IF NOT EXISTS departed_age ON match_players(departed);
  CREATE INDEX IF NOT EXISTS activity_age ON activity(stamp);
  `)
+  // The private profile key enables erasure of a Discord default after its
+  // live seat and OAuth session have expired. Never project it into an archive row.
+  if (
+    !db
+      .prepare('PRAGMA table_info(match_players)')
+      .all()
+      .some((col) => col.name === 'profile_key')
+  )
+    db.exec('ALTER TABLE match_players ADD COLUMN profile_key TEXT')
   const cutoff = () => clock() - week
   const purge = [
     'DELETE FROM match_history WHERE updated<=?',
@@ -71,10 +81,10 @@ export function matchHistory(
     "UPDATE match_history SET updated=?,ended=?,status='closed' WHERE id=? AND ended=0",
   )
   const participant =
-    db.prepare(`INSERT INTO match_players(parent,person,sender,seat,name,joined,profile) VALUES (?,?,?,?,?,?,?)
+    db.prepare(`INSERT INTO match_players(parent,person,sender,seat,name,joined,profile,profile_key) VALUES (?,?,?,?,?,?,?,?)
  ON CONFLICT(parent,person) DO UPDATE SET seat=excluded.seat,name=excluded.name,departed=NULL,
- profile=excluded.profile,reconnects=reconnects+?
- WHERE seat<>excluded.seat OR name<>excluded.name OR profile<>excluded.profile OR departed IS NOT NULL OR ?=1`)
+ profile=excluded.profile,profile_key=excluded.profile_key,reconnects=reconnects+?
+ WHERE profile_key IS NULL OR seat<>excluded.seat OR name<>excluded.name OR profile<>excluded.profile OR departed IS NOT NULL OR ?=1`)
   const leave = db.prepare(
     'UPDATE match_players SET departed=? WHERE parent=? AND person=? AND departed IS NULL',
   )
@@ -128,6 +138,7 @@ export function matchHistory(
           left: p.left,
           stats: r.stats?.[i],
         }),
+        subject(p.uid),
         reconnect,
         reconnect,
       )

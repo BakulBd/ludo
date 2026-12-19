@@ -1,6 +1,6 @@
 # BuildKit sets BUILDPLATFORM; the default keeps the legacy builder working.
 ARG BUILDPLATFORM=linux/amd64
-# Build stage: type-check, build the web client and bundle the server into one file.
+# Build stage: type-check, build the web client and bundle the server and history worker.
 FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package*.json ./

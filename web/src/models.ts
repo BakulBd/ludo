@@ -317,7 +317,7 @@ function batchTable(root: T.Group) {
     root.add(batch)
   }
 }
-export function table(low: boolean) {
+export function table(low: boolean, sprint = false) {
   const root = new T.Group(),
     brass = gold(),
     navy = material('#161736', 0.33, 0.25),
@@ -353,8 +353,8 @@ export function table(low: boolean) {
     rim.color.lerp(new T.Color('#fff4cf'), 0.42)
     rim.metalness = 0.22
     rim.roughness = 0.26
-    for (const t of seats) {
-      const [i, j] = yard(c, t)
+    for (const t of seats.slice(0, sprint ? 2 : 4)) {
+      const [i, j] = yard(c, t, sprint)
       mesh(root, cup, dark, i - 7, 7 - j, 0.228)
       mesh(root, fine, rim, i - 7, 7 - j, 0.259)
       mesh(root, pane, insetAO, i - 7, 7 - j, 0.23).scale.set(1.96, 1.96, 1)
