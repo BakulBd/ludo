@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { tumbleMs } from '../../shared/timing.ts'
 import { tumble } from './tumble.ts'
 import { skins, pips } from './skins.ts'
 const clamp = (x: number) => Math.max(0, Math.min(1, x))
+const faces = [1, 5, 3, 2, 4, 6, 2, 3]
 export type DiceProps = {
   skin: number
   face: number
@@ -13,34 +14,28 @@ export type DiceProps = {
 }
 export function Pips({ skin, face, at, offset, reduce }: DiceProps) {
   const id = useId()
-  const [phase, setPhase] = useState(1)
+  const svg = useRef<SVGSVGElement>(null)
+  const [rollingFace, setRollingFace] = useState<number>()
   useLayoutEffect(() => {
-    if (reduce || !at) {
-      setPhase(1)
-      return
-    }
     let frame = 0
+    let previous: number | undefined = 0
     const animate = () => {
-      const u = document.hidden ? 1 : clamp((Date.now() + offset - at) / tumbleMs)
-      setPhase(u)
-      if (u < 1) frame = requestAnimationFrame(animate)
+      const phase = !at || reduce || document.hidden ? 1 : clamp((Date.now() + offset - at) / tumbleMs)
+      const { spin, lift, lean, scale } = tumble(phase)
+      // Only the transform changes on most frames. Reconcile the pip nodes
+      // when a different face rolls into view, then show the real result.
+      svg.current!.style.transform = `translateY(${-35 * lift}%) rotate(${8 + (at % 2 ? -1 : 1) * (360 * spin + 28 * lean)}deg) scale(${scale})`
+      const side = phase < 0.86 ? faces[Math.floor(spin * 8)] : undefined
+      if (side !== previous) setRollingFace(side)
+      previous = side
+      if (phase < 1) frame = requestAnimationFrame(animate)
     }
     animate()
     return () => cancelAnimationFrame(frame)
   }, [at, offset, reduce])
-  const { spin, lift, lean, scale } = tumble(phase)
-  const side = phase < 0.86 ? [1, 5, 3, 2, 4, 6, 2, 3][Math.floor(spin * 8)] : face
-
-  const marks = pips[side]
+  const marks = pips[rollingFace ?? face]
   return (
-    <svg
-      viewBox="0 0 60 60"
-      style={{
-        width: '68%',
-        height: '68%',
-        transform: `translateY(${-35 * lift}%) rotate(${8 + (at % 2 ? -1 : 1) * (360 * spin + 28 * lean)}deg) scale(${scale})`,
-      }}
-    >
+    <svg ref={svg} viewBox="0 0 60 60" style={{ width: '68%', height: '68%' }}>
       <defs>
         <linearGradient id={id} x1=".25" x2=".65" y1="0" y2="1">
           <stop stopColor="white" stopOpacity=".63" />
@@ -58,6 +53,7 @@ export function Pips({ skin, face, at, offset, reduce }: DiceProps) {
       </defs>
       <rect width="60" height="60" rx="10" fill={skins[skin][2]} />
       <rect width="60" height="60" rx="10" fill={'url(#' + id + ')'} />
+      <rect x="2" y="1.5" width="56" height="55" rx="9" fill="none" stroke="#fff6" strokeWidth="1.4" />
       {marks.map((j) => (
         <circle
           key={j}

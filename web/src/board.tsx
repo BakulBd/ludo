@@ -64,9 +64,9 @@ export function moveOptions(g: Game | undefined | null, choices: number[], selec
     }
   return options
 }
-export function layout({ game: g, me = 3, perspective, select, fixed, ready }: BoardProps) {
+export function layout({ game: g, me = 3, perspective, select, fixed, ready, pick }: BoardProps) {
   const sprint = !!g?.rules.sprint
-  const choices = g && g.turn === me && ready !== false ? legal(g) : []
+  const choices = pick && g && g.turn === me && ready !== false ? legal(g) : []
   const options = moveOptions(g, choices, select)
   const move = g && select !== undefined && choices.includes(select) ? preview(g, select) : undefined
   const path = move?.path ?? []
@@ -215,10 +215,11 @@ function Flat(props: BoardProps) {
           ))}
         </linearGradient>
         <linearGradient id={id + 'tile'} x1=".25" y1="0" x2=".45" y2="1">
-          <stop stopColor="#fff" stopOpacity=".44" />
-          <stop offset=".15" stopColor="#fff" stopOpacity=".08" />
-          <stop offset=".84" stopColor="#140a36" stopOpacity=".02" />
-          <stop offset="1" stopColor="#140a36" stopOpacity=".33" />
+          <stop stopColor="#fff" stopOpacity=".56" />
+          <stop offset=".12" stopColor="#fff" stopOpacity=".13" />
+          <stop offset=".67" stopColor="#fff" stopOpacity="0" />
+          <stop offset=".9" stopColor="#170b32" stopOpacity=".09" />
+          <stop offset="1" stopColor="#140a36" stopOpacity=".34" />
         </linearGradient>
         <radialGradient id={id + 'well'} cx=".55" cy=".6" r=".62">
           <stop stopColor="#080726" stopOpacity=".24" />
@@ -242,11 +243,12 @@ function Flat(props: BoardProps) {
           <stop offset="45%" stopColor="#0a031a" />
           <stop offset="100%" stopColor="#0a031a" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id={id + 'shine'} cx="32%" cy="23%" r="75%">
-          <stop stopColor="white" stopOpacity=".6" />
-          <stop offset=".32" stopColor="white" stopOpacity=".03" />
-          <stop offset=".7" stopColor="#1c0c3a" stopOpacity="0" />
-          <stop offset="1" stopColor="#1c0c3a" stopOpacity=".38" />
+        <radialGradient id={id + 'shine'} cx=".5" cy=".5" fx=".33" fy=".2" r=".5">
+          <stop stopColor="white" stopOpacity=".62" />
+          <stop offset=".24" stopColor="white" stopOpacity=".14" />
+          <stop offset=".53" stopColor="#1c0c3a" stopOpacity="0" />
+          <stop offset=".93" stopColor="#130526" stopOpacity=".46" />
+          <stop offset="1" stopColor="#9aaeff" stopOpacity=".15" />
         </radialGradient>
       </defs>
       <rect
@@ -384,6 +386,7 @@ function Flat(props: BoardProps) {
               strokeWidth={enabled ? 0.17 : n === 56 ? 0.078 : 0.055}
             />
             <circle r=".41" fill={fill('tray')} />
+            <ellipse cy=".07" rx=".36" ry=".29" fill="#150933" opacity=".3" />
             <circle cy="-.068" r=".355" fill={hues[c]} stroke="#16092570" strokeWidth=".025" />
             <circle cy="-.068" r=".355" fill={fill('shine')} />
             <ellipse
@@ -394,6 +397,7 @@ function Flat(props: BoardProps) {
               transform="rotate(-23 -.15 -.294)"
               fill="#fff9"
             />
+            <ellipse cx=".119" cy="-.32" rx=".037" ry=".026" fill="#fff9" />
             {numbered ? (
               <>
                 <circle cy="-.068" r=".26" fill="#fff6cd" stroke="#54310c" strokeWidth=".025" />
@@ -501,6 +505,7 @@ export const Board = memo(
     a.fixed === b.fixed &&
     a.active === b.active &&
     a.select === b.select &&
+    !!a.pick === !!b.pick &&
     a.ready === b.ready &&
     a.top === b.top &&
     a.flat === b.flat &&

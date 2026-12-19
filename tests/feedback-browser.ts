@@ -68,6 +68,26 @@ try {
   await choices.first().waitFor()
   const numbers = p.locator('.flat text').filter({ hasText: /^[1-4]$/ })
   assert.deepEqual(await numbers.allTextContents(), ['1', '2'])
+  // Feed the same pending die through a pause and a resume. Both the board
+  // and the action buttons must follow the room's input state.
+  const pause = (paused: boolean) =>
+    p.evaluate(
+      ({ key, paused }) => {
+        const state = JSON.parse(localStorage[key])
+        state.paused = paused ? Date.now() + 5000 : 0
+        state.v++
+        localStorage[key] = JSON.stringify(state)
+        window.dispatchEvent(new StorageEvent('storage', { key }))
+      },
+      { key: localKey, paused },
+    )
+  await pause(true)
+  await choices.first().waitFor({ state: 'detached' })
+  assert.equal(await numbers.count(), 0)
+  assert.equal(await p.locator('.flat [data-piece][style*="pointer"]').count(), 0)
+  await pause(false)
+  await choices.first().waitFor()
+  assert.deepEqual(await numbers.allTextContents(), ['1', '2'])
   await choices.first().tap()
   await p.locator('.controls .gold').waitFor()
   assert.doesNotMatch(await p.locator('.actions').innerText(), /capture|cut|safe|finish|share|✦|★/i)

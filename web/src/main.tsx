@@ -1496,12 +1496,13 @@ function App() {
   // Waiting one frame for the next action locks input. It must not make the
   // previous action look unfinished and flash the old player's turn again.
   const disabled = busy || (!local && (!online || playback.pending || !!r?.clockPaused))
+  const canPick = !disabled && ready && choices.length > 0
   const confirm = () => {
-    if (ready && chosen) void act('move', { token: sel })
+    if (canPick && chosen) void act('move', { token: sel })
   }
   // One tap moves the piece unless the player asked to preview moves first.
   const tap = (t: number) => {
-    if (!ready || disabled) return
+    if (!canPick) return
     if (fixed && opt.preview && sel === t && chosen) confirm()
     else if (opt.preview) select(t)
     else void act('move', { token: t })
@@ -2270,7 +2271,7 @@ function App() {
                 fixed={fixed}
                 active={displayed}
                 select={ready ? sel : undefined}
-                pick={(t) => tapLatest.current(t)}
+                pick={canPick ? (t) => tapLatest.current(t) : undefined}
                 confirm={confirm}
                 {...opt}
                 flat={flat}

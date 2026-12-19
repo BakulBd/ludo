@@ -66,8 +66,8 @@ jobs:
             online) npm run flow && npm run test:recovery ;;
             discord) npm run test:discord ;;
             local) npm run test:local && npm run test:sprint && npm run test:views ;;
-            chat) npm run test:chat ;;
-            opponent) npm run test:opponent ;;
+            chat) npm run test:chat && npm run test:feedback ;;
+            opponent) npm run test:opponent && npm run test:render ;;
           esac
   image:
     needs: [test, browser]

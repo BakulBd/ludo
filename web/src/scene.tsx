@@ -4,99 +4,125 @@ import * as T from 'three'
 import { yard, rotate } from '../../shared/game.ts'
 import { tumble } from './tumble.ts'
 import { flightMs, finishMs, tumbleMs } from '../../shared/timing.ts'
-import { homeSlot, clamp, contact, movement, pose, flight, type Movement } from './motion.ts'
+import { homeSlot, clamp, contact, movement, pose, flight, type Movement, type Piece } from './motion.ts'
 import { layout, type BoardProps } from './board.tsx'
-import { table, turnRim, pawn, shade, star, stamp, die, light, dispose, numberCap } from './models.ts'
+import { table, turnRim, pawns, sparkle, die, light, dispose } from './models.ts'
 type Props = BoardProps & { lost: () => void }
 const pi = Math.PI
-// A short collision spark and three little stars circling the returned piece.
-function Kick({
+// One pool for the contact flash, the airborne trail, the orbit above a
+// returned pawn and the fan above a finish. At most eight plus five stars.
+function Sparks({
   motion: m,
   at,
   offset,
   low,
+  prior,
 }: {
   motion: Movement
   at: number
   offset: number
   low: boolean
+  prior?: Piece['prior']
 }) {
-  const flash = useRef<T.Group>(null),
-    comet = useRef<T.Group>(null),
-    dizzy = useRef<T.Group>(null)
-  const sparkle = useMemo(() => star(0.205, 0.032), [])
-  useEffect(() => () => sparkle.dispose(), [sparkle])
-  useFrame(() => {
-    const age = Date.now() + offset - at - m.hit
-    const hit = flash.current!,
-      trail = comet.current!,
-      orbit = dizzy.current!
-    hit.visible = age >= 0 && age < 265
-    if (hit.visible) {
-      const u = age / 265
-      hit.children.forEach((o, i) => {
-        if (!i) {
-          o.scale.setScalar(0.35 + 1.14 * Math.sqrt(u))
-          ;(o as T.Mesh<T.TorusGeometry, T.MeshBasicMaterial>).material.opacity = 0.9 * (1 - u)
-          return
-        }
-        const a = ((i - 1) * pi) / 4 + 0.35,
-          r = 0.48 + 1.15 * Math.sqrt(u)
-        o.position.set(Math.cos(a) * r, Math.sin(a) * r, 0.08)
-        o.rotation.z = a + u * pi
-        o.scale.setScalar(Math.sin((0.2 + 0.8 * u) * pi) * (i % 2 ? 1.18 : 0.65))
-      })
+  const ring = useRef<T.Mesh<T.TorusGeometry, T.MeshBasicMaterial>>(null)
+  const stars = useMemo(() => {
+    const mesh = new T.InstancedMesh(sparkle(), new T.MeshBasicMaterial({ vertexColors: true }), 13)
+    mesh.frustumCulled = false
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    const matrix = new T.Matrix4(),
+      scale = new T.Vector3()
+    const tones = [new T.Color('#ffbf27'), new T.Color('#fff9cc')]
+    function add(x: number, y: number, z: number, angle: number, r: number, light: number) {
+      matrix.makeRotationZ(angle).scale(scale.setScalar(r)).setPosition(x, y, z)
+      mesh.setMatrixAt(mesh.count, matrix)
+      mesh.setColorAt(mesh.count++, tones[light % 2])
     }
-    trail.visible = age > 0 && age < flightMs + 155
-    if (trail.visible)
-      trail.children.forEach((o, i) => {
-        const t = age - 31 * (i + 1)
-        o.visible = t >= 0 && t < flightMs
-        if (!o.visible) return
-        const p = flight(m, 0, t)
-        o.position.set(p.x - 7, 7 - p.y, 1 + p.z)
-        o.scale.setScalar((1 - i * 0.16) * Math.sin((pi * t) / flightMs))
-        o.rotation.z = age * 0.01 + i
-      })
-    orbit.visible = age >= flightMs && age < m.end - m.hit
-    if (orbit.visible) {
-      const u = (age - flightMs) / (m.end - m.hit - flightMs)
-      orbit.children.forEach((o, i) => {
-        const a = pi * 1.22 * u + (i * 2 * pi) / 3
-        o.position.set(0.8 * Math.cos(a), 0.51 * Math.sin(a), 0.1 * Math.sin(2 * a))
-        o.rotation.z = -a
-        o.scale.setScalar(1.13 * Math.sin(pi * u) ** 0.55)
-      })
+    return { mesh, add }
+  }, [])
+  useEffect(() => () => dispose(stars.mesh), [stars])
+  const anchor = useMemo(
+    () => (m.to === 56 ? homeSlot(m.c, m.t, m.sprint) : yard(...m.victims[0], m.sprint)),
+    [m],
+  )
+  useFrame(() => {
+    const age = document.hidden ? Infinity : Date.now() + offset - at - m.hit
+    const { mesh, add } = stars
+    mesh.count = 0
+    if (ring.current) ring.current.visible = false
+    if (age >= 0 && age < m.end - m.hit) {
+      const x = anchor[0] - 7,
+        y = 7 - anchor[1]
+      if (m.to === 56) {
+        const u = clamp(age / finishMs)
+        const count = low ? 6 : 12
+        for (let i = 0; i < count; i++) {
+          const a = (i * 2 * pi) / count + 0.32 * u,
+            r = 0.25 + 1.32 * Math.sqrt(u)
+          add(
+            x + Math.cos(a) * r,
+            y + Math.sin(a) * r,
+            0.85 + Math.sin(u * pi),
+            a + u * pi,
+            0.82 * (1 - u),
+            i,
+          )
+        }
+      } else {
+        if (age < 265 && ring.current) {
+          const u = age / 265
+          ring.current.visible = true
+          ring.current.scale.setScalar(0.35 + 1.14 * Math.sqrt(u))
+          ring.current.material.opacity = 0.9 * (1 - u)
+          for (let i = 0; i < 8; i++) {
+            const a = (i * pi) / 4 + 0.35,
+              r = 0.48 + 1.15 * Math.sqrt(u)
+            add(
+              m.x - 7 + Math.cos(a) * r,
+              7 - m.y + Math.sin(a) * r,
+              1.78,
+              a + u * pi,
+              Math.sin((0.2 + 0.8 * u) * pi) * (i % 2 ? 1.18 : 0.65),
+              i,
+            )
+          }
+        }
+        for (let i = 0; i < (low ? 2 : 5); i++) {
+          const t = age - 31 * (i + 1)
+          if (t < 0 || t >= flightMs) continue
+          const p = flight(m, 0, t, prior)
+          add(p.x - 7, 7 - p.y, 1 + p.z, age * 0.01 + i, (1 - i * 0.16) * Math.sin((pi * t) / flightMs), i)
+        }
+        if (age >= flightMs) {
+          const u = (age - flightMs) / (m.end - m.hit - flightMs)
+          for (let i = 0; i < 3; i++) {
+            const a = pi * 1.22 * u + (i * 2 * pi) / 3
+            add(
+              x + 0.8 * Math.cos(a),
+              y + 0.51 * Math.sin(a),
+              2.17 + 0.1 * Math.sin(2 * a),
+              -a,
+              1.13 * Math.sin(pi * u) ** 0.55,
+              i,
+            )
+          }
+        }
+      }
+    }
+    mesh.visible = mesh.count > 0
+    if (mesh.visible) {
+      mesh.instanceMatrix.needsUpdate = true
+      mesh.instanceColor!.needsUpdate = true
     }
   })
-  const [x, y] = yard(...m.victims[0], m.sprint)
   return (
     <>
-      <group ref={flash} position={[m.x - 7, 7 - m.y, 1.7]}>
-        <mesh>
+      {m.victims.length > 0 && (
+        <mesh ref={ring} position={[m.x - 7, 7 - m.y, 1.7]}>
           <torusGeometry args={[1, 0.04, 6, 42]} />
           <meshBasicMaterial color="#fff3a1" transparent depthWrite={false} />
         </mesh>
-        {Array.from({ length: 8 }, (_, i) => (
-          <mesh key={i} geometry={sparkle}>
-            <meshBasicMaterial color={i % 2 ? '#fffce1' : '#ffb624'} />
-          </mesh>
-        ))}
-      </group>
-      <group ref={comet}>
-        {Array.from({ length: low ? 2 : 5 }, (_, i) => (
-          <mesh key={i} geometry={sparkle}>
-            <meshBasicMaterial color={i % 2 ? '#fff2ba' : '#ffb323'} />
-          </mesh>
-        ))}
-      </group>
-      <group ref={dizzy} position={[x - 7, 7 - y, 2.17]}>
-        {[0, 1, 2].map((i) => (
-          <mesh key={i} geometry={sparkle}>
-            <meshBasicMaterial color={i === 1 ? '#fffcee' : '#ffca26'} />
-          </mesh>
-        ))}
-      </group>
+      )}
+      <primitive object={stars.mesh} />
     </>
   )
 }
@@ -215,7 +241,7 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
   }, [size.width, size.height, low, props.resolution, invalidate])
   const { pieces, path, rot, occupied, targetSize } = useMemo(
     () => layout(props),
-    [g, select, props.me, props.perspective, props.fixed, props.ready],
+    [g, select, props.me, props.perspective, props.fixed, props.ready, !!pick],
   )
   const sprint = !!g?.rules.sprint
   const base = useMemo(() => table(low, sprint), [low, sprint])
@@ -224,75 +250,13 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     invalidate()
   }, [base, occupied, invalidate])
   const cube = useMemo(() => (hero ? die() : null), [hero])
-  const models = useMemo(() => [0, 1, 2, 3].map((c) => pawn(c, low)), [low])
-  const copies = useMemo(() => Array.from({ length: 16 }, (_, i) => models[i >> 2].clone()), [models])
-  // Swap the existing decal only while there is a decision. No extra draw calls.
-  const numbers = useMemo(() => Array.from({ length: 4 }, (_, i) => numberCap(i)), [])
-  useEffect(
-    () => () =>
-      numbers.forEach((mat) => {
-        mat.map?.dispose()
-        mat.dispose()
-      }),
-    [numbers],
-  )
-  const caps = useMemo(
-    () =>
-      copies.map((m) => {
-        const mesh = m.getObjectByName('cap') as T.Mesh
-        return { mesh, original: mesh.material }
-      }),
-    [copies],
-  )
-  useLayoutEffect(() => {
-    for (const { c, t, numbered, size } of pieces) {
-      const { mesh, original } = caps[c * 4 + t]
-      mesh.material = numbered ? numbers[t] : original
-      mesh.scale.setScalar(numbered ? Math.min(1.86, 1.5 / size) : 1)
-    }
-    // Opponents have no pick rings to mount or remove. Their moves often
-    // change only the transforms written in useFrame, so demand rendering
-    // needs an explicit first frame even when the scene graph is unchanged.
-    invalidate()
-  }, [pieces, caps, numbers, reduce, offset, invalidate])
-  const badges = useMemo(() => {
-    const source = stamp()
-    return copies.map((pawn) => {
-      const mark = source.clone()
-      mark.position.z = -0.006
-      mark.rotation.y = pi
-      mark.visible = false
-      pawn.add(mark)
-      return mark
-    })
-  }, [copies])
-  useEffect(() => () => dispose(badges[0]), [badges])
-  const burst = useRef<T.Group>(null)
+  const tokens = useMemo(() => pawns(low), [low])
+  const transform = useMemo(() => new T.Object3D(), [])
+  useEffect(() => () => dispose(tokens.root), [tokens])
+  // Opponents have no pick rings to mount or remove. Their moves often
+  // change only instance transforms, so explicitly request the first frame.
+  useLayoutEffect(() => invalidate(), [pieces, tokens, reduce, offset, invalidate])
   const glint = useRef<T.Mesh<T.RingGeometry, T.MeshBasicMaterial>>(null)
-  const shadows = useMemo(() => {
-    const contact = shade(true),
-      cast = shade(false)
-    const pane = new T.PlaneGeometry()
-    const layers = copies.map(() => ({
-      foot: new T.Mesh(pane, contact.clone()),
-      soft: new T.Mesh(pane, cast.clone()),
-    }))
-    return {
-      layers,
-      clear() {
-        layers.forEach(({ foot, soft }) => {
-          foot.material.dispose()
-          soft.material.dispose()
-        })
-        pane.dispose()
-        for (const mat of [contact, cast]) {
-          mat.map?.dispose()
-          mat.dispose()
-        }
-      },
-    }
-  }, [copies])
-  useEffect(() => () => shadows.clear(), [shadows])
   useLayoutEffect(() => {
     const lost = (e: Event) => {
       e.preventDefault()
@@ -307,7 +271,6 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     }
   }, [low])
   useEffect(() => () => dispose(base.root), [base])
-  useEffect(() => () => models.forEach(dispose), [models])
   useEffect(
     () => () => {
       if (cube) dispose(cube)
@@ -332,7 +295,6 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     invalidate()
   }, [size, hero, top])
   const last = g?.last
-  const destination = last?.to === 56 ? homeSlot(last.color, last.token!, sprint) : undefined
   const motion = useMemo(() => movement(last, sprint), [last, sprint])
   const upright = useMemo(() => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -angle), [angle])
   const axis = useMemo(() => new T.Vector3(), [])
@@ -356,25 +318,22 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
       cube.position.set(7.5 - 1.9 * lift, -9.08, 1.98 + 6 * lift)
       if (last && u < 1) invalidate()
     }
-    const duration = motion?.hit || 0
     const pulse =
       !reduce && selectedAt.current && select !== undefined
         ? clamp((performance.now() - selectedAt.current) / 290)
         : 1
     if ((motion && time < motion.end) || pulse < 1) invalidate()
-    pieces.forEach((piece) => {
-      const id = piece.c * 4 + piece.t
+    tokens.begin()
+    for (const piece of pieces) {
       const { x, y, z: hop, size, tilt, axis: roll, squash } = pose(piece, motion, time, reduce)
       const lift = piece.enabled && select === piece.t && pulse < 1 ? Math.sin(pi * pulse) : 0
       const z = hop + 0.26 * lift
-      const m = copies[id],
-        { foot, soft } = shadows.layers[id]
+      const m = transform
       const scale = size * (hero ? 1.16 : 1 + lift * 0.085),
         width = scale * (1 + 0.53 * squash)
       // Rotate about the centre of mass in flight, around the foot at kickoff.
       const pivot = motion && piece.c !== motion.c ? 0.58 * scale : 0
       axis.set(Math.cos(roll), Math.sin(roll), 0)
-      badges[id].visible = Math.cos(tilt) < 0.28
       m.position.set(
         x - 7 - pivot * Math.sin(roll) * Math.sin(tilt),
         7 - y + pivot * Math.cos(roll) * Math.sin(tilt),
@@ -382,16 +341,19 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
       )
       m.quaternion.setFromAxisAngle(axis, tilt).multiply(upright)
       m.scale.set(width, width, scale * (1 - squash))
-      foot.position.set(x - 7, 7 - y, 0.265)
-      foot.scale.setScalar(width * 1.24)
-      foot.material.opacity = 0.97 * Math.exp(-5.2 * z)
-      foot.visible = foot.material.opacity > 0.025
+      m.updateMatrix()
+      tokens.draw(m.matrix, piece.c, piece.t, piece.numbered, piece.size, Math.cos(tilt) < 0.28)
+      tokens.contact.draw(x - 7, 7 - y, width * 1.24, 0.97 * Math.exp(-5.2 * z), 0)
       const displacement = scale * (piece.n < 0 ? 0.2 : 0.31) + z * 0.4
-      soft.position.set(x - 7 + sx * displacement, 7 - y + sy * displacement, 0.262)
-      soft.rotation.z = -angle
-      soft.scale.setScalar((piece.n < 0 ? 1.35 : 1.62) * scale + 0.49 * z)
-      soft.material.opacity = 0.93 / (1 + 0.72 * z)
-    })
+      tokens.cast.draw(
+        x - 7 + sx * displacement,
+        7 - y + sy * displacement,
+        (piece.n < 0 ? 1.35 : 1.62) * scale + 0.49 * z,
+        0.93 / (1 + 0.72 * z),
+        -angle,
+      )
+    }
+    tokens.finish()
     if (glint.current && motion) {
       const shine = contact(motion, time)
       glint.current.visible = !!shine
@@ -400,16 +362,6 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
         glint.current.scale.setScalar(shine.radius)
         glint.current.material.opacity = shine.opacity
       }
-    }
-    if (burst.current) {
-      const u = clamp((time - duration) / finishMs)
-      burst.current.visible = u > 0 && u < 1
-      burst.current.children.forEach((m, i) => {
-        const a = (i * pi) / 6,
-          r = 0.25 + 1.32 * Math.sqrt(u)
-        m.position.set(Math.cos(a) * r, Math.sin(a) * r, 0.85 + Math.sin(u * pi))
-        m.scale.setScalar(0.75 * (1 - u))
-      })
     }
   })
   return (
@@ -431,26 +383,35 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
               <meshBasicMaterial color="#fff2b5" transparent depthWrite={false} />
             </mesh>
           )}
-          {!reduce && last && motion?.victims.length && !props.ready ? (
-            <Kick motion={motion} at={last.at} offset={offset} low={low} />
+          {!reduce && last && motion && (motion.victims.length || motion.to === 56) && !props.ready ? (
+            <Sparks
+              motion={motion}
+              at={last.at}
+              offset={offset}
+              low={low}
+              prior={
+                pieces.find((p) => p.c === motion.victims[0]?.[0] && p.t === motion.victims[0]?.[1])?.prior
+              }
+            />
           ) : null}
-          {pieces.map(({ c, t, enabled, x, y, size }) => (
-            <group key={c * 4 + t}>
-              <primitive object={shadows.layers[c * 4 + t].soft} />
-              <primitive object={shadows.layers[c * 4 + t].foot} />
-              <primitive
-                object={copies[c * 4 + t]}
-                onClick={
-                  enabled
-                    ? (e: { stopPropagation: () => void }) => {
-                        e.stopPropagation()
-                        pick?.(t)
-                      }
-                    : undefined
-                }
-              />
-              {enabled && (
+          <primitive
+            object={tokens.root}
+            onClick={
+              pieces.some((piece) => piece.enabled)
+                ? (e: { instanceId?: number; stopPropagation: () => void }) => {
+                    const piece = e.instanceId === undefined ? undefined : pieces[e.instanceId]
+                    if (!piece?.enabled) return
+                    e.stopPropagation()
+                    pick?.(piece.t)
+                  }
+                : undefined
+            }
+          />
+          {pieces.map(
+            ({ c, t, enabled, x, y, size }) =>
+              enabled && (
                 <group
+                  key={c * 4 + t}
                   position={[x - 7, 7 - y, 0.293]}
                   onClick={(e) => {
                     e.stopPropagation()
@@ -466,9 +427,8 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
                     <meshBasicMaterial transparent opacity={0} depthWrite={false} />
                   </mesh>
                 </group>
-              )}
-            </group>
-          ))}
+              ),
+          )}
           {path.map(([x, y], i) => (
             <group
               position={[x - 7, 7 - y, 0.72]}
@@ -502,16 +462,6 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
               </mesh>
             </group>
           ))}
-          {destination && !props.ready && !reduce && (
-            <group ref={burst} position={[destination[0] - 7, 7 - destination[1], 0]}>
-              {Array.from({ length: 12 }, (_, i) => (
-                <mesh key={i}>
-                  <octahedronGeometry args={[0.2]} />
-                  <meshBasicMaterial color="#ffdf60" />
-                </mesh>
-              ))}
-            </group>
-          )}
         </group>
         {cube && <primitive object={cube} scale={2.27} />}
       </group>

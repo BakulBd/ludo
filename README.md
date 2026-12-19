@@ -100,6 +100,8 @@ One Node process serves the compiled UI and same-origin Socket.IO with a persist
 
 ## Verification
 
+After building, run `npm run test:render` to measure a four-player capture at a fixed point in each animation. It counts WebGL calls on the board canvas, checks that the table texture stays cached and verifies that drawing stops when the pieces settle. Set `SHOTS` to a folder to save the frames. Frame rate depends on the device and display.
+
 ```bash
 npm run lint
 npm run check
@@ -109,6 +111,7 @@ npm run flow
 npm run test:capture
 npm run test:local
 npm run test:views
+npm run test:render
 npm run test:recovery
 npm run test:mobile
 npm run test:screens
