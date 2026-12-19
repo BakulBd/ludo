@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, Clock, Eye, MessageSquare, RefreshCw, Search, Trash2, Users } from 'lucide-react'
 import {
   reactions,
@@ -9,7 +9,7 @@ import {
   type View,
 } from '../../shared/protocol.ts'
 import { type Action, colors } from '../../shared/game.ts'
-import { Board, Dice } from './board.tsx'
+import { Board, Dice, available } from './board.tsx'
 import { Playback } from './playback.ts'
 import { Avatar } from './avatar.tsx'
 type Label = (en: string, bn: string) => string
@@ -300,7 +300,8 @@ export function Watch({
   const { code, watch } = room
   const query = new URLSearchParams({ code, room: watch }).toString()
   const messages = useMessages({ l, refresh }, query)
-  const [flat, mode] = useState(false)
+  const [flat, mode] = useState(() => !available())
+  const fallback = useCallback(() => mode(true), [])
   const [frame, display] = useState<Frame>()
   const [steps, record] = useState<Step[]>([])
   const [connected, status] = useState<'waiting' | 'live' | 'retry' | 'closed'>('waiting')
@@ -419,7 +420,13 @@ export function Watch({
           g && (
             <div className="watchModes">
               {[false, true].map((v) => (
-                <button className="back" key={String(v)} aria-pressed={flat === v} onClick={() => mode(v)}>
+                <button
+                  className="back"
+                  key={String(v)}
+                  disabled={!v && !available()}
+                  aria-pressed={flat === v}
+                  onClick={() => mode(v)}
+                >
                   {v ? '2D' : '3D'}
                 </button>
               ))}
@@ -468,6 +475,7 @@ export function Watch({
                   active={g.turn}
                   ready={false}
                   top
+                  onFallback={fallback}
                   offset={frame.offset}
                   flat={flat}
                   reduce={reduce}

@@ -5,7 +5,7 @@ import { webLanding } from './source.ts'
 import { Playback } from './playback.ts'
 import { activityOrigin, website } from '../../shared/discord.ts'
 import type { Activity } from './discord.ts'
-import { lazy as ReactLazy, useEffect, useState, useRef, Suspense, type ReactNode } from 'react'
+import { lazy as ReactLazy, useCallback, useEffect, useState, useRef, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
@@ -77,7 +77,7 @@ import { buzz } from './soundtrack.ts'
 import { socket, send, silence, sound, cue, voice, unlock, muteAudio, fetchMatches } from './net.ts'
 import { choose } from '../../shared/ai.ts'
 import { Fx } from './fx.tsx'
-import { Board, Dice, boardCorner, moveOptions } from './board.tsx'
+import { Board, Dice, available, boardCorner, moveOptions } from './board.tsx'
 import { useFullscreen } from './fullscreen.ts'
 import { LocalSetup } from './local-setup.tsx'
 import { loadLocal, localKey, localCode, localStep, humans } from './local.ts'
@@ -244,6 +244,7 @@ const prefs = {
   flat: !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
 }
 type Pref = keyof typeof prefs
+type BoardMode = 'angled' | 'top' | 'flat'
 function App() {
   const [opt, setOpt] = useState<typeof prefs>(() => ({
     ...prefs,
@@ -254,7 +255,11 @@ function App() {
   useEffect(() => {
     muteAudio(opt.mute)
   }, [opt.mute])
-  const toggle = (key: Pref) => {
+  const saveOptions = (next: typeof prefs) => {
+    setOpt(next)
+    remember('settings', JSON.stringify(next))
+  }
+  const toggle = (key: Exclude<Pref, 'flat' | 'top'>) => {
     const next = { ...opt, [key]: !opt[key] }
     if (key === 'preview') select(undefined)
     if (key === 'vibrate') {
@@ -269,8 +274,7 @@ function App() {
     ) {
       history.replaceState(history.state, '', next.bn ? '/bn' : '/')
     }
-    setOpt(next)
-    remember('settings', JSON.stringify(next))
+    saveOptions(next)
   }
   const [skin, skinSet] = useState(() => {
     const n = Number(readSetting('skin'))
@@ -307,16 +311,20 @@ function App() {
   const [policy, setPolicy] = useState<Policy>({ accepting: true, notice: '' })
   const [saved, setSaved] = useState(loadLocal)
   const [offlineReady, cacheReady] = useState(false)
+  const [cached3D, setCached3D] = useState(false)
   useEffect(() => {
     if (embedded || !import.meta.env.PROD || !('serviceWorker' in navigator)) return
     let live = true
     const worker = navigator.serviceWorker
     const url = opt.flat ? '/sw.js?lite=1' : '/sw.js'
-    void worker
-      .register(url)
-      .then(() => worker.ready)
-      .then(() => {
-        if (live) cacheReady(true)
+    // An installed shell can already control an offline tab even if an
+    // update check cannot reach the server.
+    void worker.register(url).catch(() => {})
+    void worker.ready
+      .then((registration) => {
+        if (!live) return
+        cacheReady(true)
+        setCached3D(!!registration.active && !registration.active.scriptURL.includes('lite=1'))
       })
       .catch(() => {})
     return () => {
@@ -439,6 +447,10 @@ function App() {
   }, [tray])
   const cn = normalize(code),
     valid = cn.length === 6 && [...cn].every((c) => alphabet.includes(c))
+  // A rejected direct viewing link must still be read-only when the host
+  // reopens the room and the visitor retries from the join form.
+  const watchOnly =
+    joining && (watchInvite(code) || (!!initial && cn === initial && watchInvite(location.search)))
   const local = r?.code === localCode
   const full = useFullscreen(!!r?.game)
   const g = r?.game,
@@ -502,10 +514,28 @@ function App() {
   const name = (i: number) => r?.players[i]?.name || '',
     color = (i: number) => l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i])
   const mode = (t: boolean) => (t ? l('Teams · 2v2', 'দল · ২ বনাম ২') : l('Classic', 'ক্লাসিক'))
-  const toast = (msg: string) => {
+  const toast = (msg: string, duration = 3200) => {
     setNotice(msg)
     clearTimeout(timeout.current)
-    timeout.current = window.setTimeout(() => setNotice(''), 3200)
+    timeout.current = window.setTimeout(() => setNotice(''), duration)
+  }
+  const [lost3D, setLost3D] = useState(false)
+  const fallback = useCallback(() => setLost3D(true), [])
+  const offlineLite = !navigator.onLine && !cached3D && (opt.flat || lost3D)
+  const canRender3D = !offlineLite && (!(g || modal === 'options') || available())
+  const flat = opt.flat || lost3D || !canRender3D
+  const boardMode: BoardMode = flat ? 'flat' : opt.top ? 'top' : 'angled'
+  const views: Record<BoardMode, string> = {
+    angled: l('Angled 3D', 'তির্যক ৩ডি'),
+    top: l('Top view', 'ওপর থেকে'),
+    flat: l('2D board', '২ডি বোর্ড'),
+  }
+  const nextView = boardMode === 'angled' ? 'top' : boardMode === 'top' ? 'flat' : 'angled'
+  function chooseView(mode: BoardMode) {
+    if (!canRender3D && mode !== 'flat') return
+    setLost3D(false)
+    saveOptions({ ...opt, top: mode === 'top', flat: mode === 'flat' })
+    if (!modal) toast(views[mode], 1350)
   }
   // Keep one return point even when the player opened an invitation link.
   const address = (v: View) => '/r/' + v.code + (v.spectating ? '?watch=1' : '')
@@ -1304,15 +1334,14 @@ function App() {
       <Pencil onClick={() => document.getElementById('nick')?.focus()} size={18} />
     </div>
   )
-  const options: [Pref, string][] = [
+  type Switch = [Exclude<Pref, 'flat' | 'top'>, string]
+  const options: Switch[] = [
     ['preview', l('Preview before moving', 'চালের আগে পথ দেখুন')],
     ['auto', l('Auto-move a single choice', 'একটিই চাল থাকলে স্বয়ংক্রিয় চাল')],
-    ['top', l('Top view', 'ওপর থেকে দেখুন')],
     ['reduce', l('Reduce motion', 'অ্যানিমেশন কমান')],
     // Browsers without the Vibration API (Safari on iPhone) would show a switch that does nothing.
-    ...(('vibrate' in navigator ? [['vibrate', l('Haptics', 'কম্পন')]] : []) as [Pref, string][]),
+    ...(('vibrate' in navigator ? [['vibrate', l('Haptics', 'কম্পন')]] : []) as Switch[]),
     ['low', l('Low graphics', 'কম গ্রাফিক্স')],
-    ['flat', l('2D board', '২ডি বোর্ড')],
   ]
   const advanced: [keyof Rules, string][] = [
     ['sprint', l('Sprint · 2 pieces per player', 'দ্রুত ম্যাচ · জনপ্রতি ২ গুটি')],
@@ -1557,7 +1586,7 @@ function App() {
             at={last && last.kind !== 'move' ? last.at : 0}
             offset={offset.current}
             reduce={opt.reduce}
-            flat={opt.flat}
+            flat={flat}
           />
         </Suspense>
         {!fixed && last && !rolling && <span className="face">{last.die}</span>}
@@ -1843,7 +1872,18 @@ function App() {
                 full.active ? <Minimize /> : <Maximize />,
                 full.toggle,
               )}
-            {g && icon(l('Change view', 'দৃশ্য বদলান'), <Layers />, () => toggle('top'))}
+            {g && canRender3D && (
+              <button
+                type="button"
+                className="icon"
+                title={l('Change view', 'দৃশ্য বদলান') + ' · ' + views[nextView]}
+                aria-label={l('Change view', 'দৃশ্য বদলান')}
+                data-view={boardMode}
+                onClick={() => chooseView(nextView)}
+              >
+                <Layers />
+              </button>
+            )}
             {r && !g && chat}
             {lang}
             {mute}
@@ -1882,16 +1922,16 @@ function App() {
                     <ArrowLeft />
                     {l('Back', 'ফিরুন')}
                   </button>
-                  <h2>{l('Join Room', 'রুমে যোগ দিন')}</h2>
+                  <h2>{watchOnly ? watchLabel : l('Join Room', 'রুমে যোগ দিন')}</h2>
                 </>
               )}
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
                   if (disabled) return
-                  if (joining && valid && watchInvite(code)) return spectate(cn)
-                  if (!nick.trim()) return toast('name')
                   if (joining && !valid) return toast('invalid')
+                  if (watchOnly) return spectate(cn)
+                  if (!nick.trim()) return toast('name')
                   void act(joining ? 'join' : 'create', {
                     name: nick.trim(),
                     avatar,
@@ -1922,7 +1962,7 @@ function App() {
                     )}
                   </>
                 )}
-                {joining && info?.mode === 'teams' && (
+                {joining && !watchOnly && info?.mode === 'teams' && (
                   <div className="tabs">
                     {[0, 1].map((a) => (
                       <button
@@ -1937,7 +1977,7 @@ function App() {
                     ))}
                   </div>
                 )}
-                {nickname}
+                {!watchOnly && nickname}
                 {cookieIssue ? (
                   <small className="availability" role="alert">
                     {l(
@@ -1973,18 +2013,18 @@ function App() {
                   </button>
                 )}
                 <button className="gold" disabled={disabled || (!joining && !policy.accepting)}>
-                  {joining && watchInvite(code) ? <Eye /> : joining ? <LogIn /> : <Plus />}
-                  {joining && watchInvite(code)
+                  {watchOnly ? <Eye /> : joining ? <LogIn /> : <Plus />}
+                  {watchOnly
                     ? watchLabel
                     : joining
                       ? l('Join Room', 'রুমে যোগ দিন')
                       : l('Create Room', 'রুম তৈরি করুন')}
                 </button>
-                {joining && valid && !watchInvite(code) && (
+                {joining && !watchOnly && (
                   <button
                     type="button"
                     className="glass watchChoice"
-                    disabled={disabled}
+                    disabled={disabled || !valid}
                     onClick={() => spectate(cn)}
                   >
                     <Eye />
@@ -2017,13 +2057,7 @@ function App() {
                 )}
               </form>
             </div>
-            <Showcase
-              paused={!!modal || joining}
-              bn={opt.bn}
-              low={opt.low}
-              flat={opt.flat}
-              reduce={opt.reduce}
-            />
+            <Showcase paused={!!modal || joining} bn={opt.bn} low={opt.low} flat={flat} reduce={opt.reduce} />
           </main>
         ) : !g ? (
           <main className="lobby panel">
@@ -2239,6 +2273,8 @@ function App() {
                 pick={(t) => tapLatest.current(t)}
                 confirm={confirm}
                 {...opt}
+                flat={flat}
+                onFallback={fallback}
                 low={opt.low || hot}
               />
             </div>
@@ -2861,6 +2897,32 @@ function App() {
                 {l('Play and display', 'খেলা ও ডিসপ্লে')}
               </h3>
               <div className="preferences">
+                <div className="boardModes" role="group" aria-label={l('Board view', 'বোর্ডের দৃশ্য')}>
+                  {(['angled', 'top', 'flat'] as const).map((mode) => (
+                    <button
+                      type="button"
+                      key={mode}
+                      disabled={!canRender3D && mode !== 'flat'}
+                      aria-pressed={boardMode === mode}
+                      onClick={() => chooseView(mode)}
+                    >
+                      {mode === 'angled' ? <Layers /> : mode === 'top' ? <Grid3X3 /> : <Smartphone />}
+                      {views[mode]}
+                    </button>
+                  ))}
+                </div>
+                {(!canRender3D || lost3D) && (
+                  <small role="status">
+                    {offlineLite
+                      ? l('Connect to load 3D.', '৩ডি চালু করতে ইন্টারনেটে যুক্ত হোন।')
+                      : lost3D
+                        ? l(
+                            '3D stopped. Choose a 3D view to try again.',
+                            '৩ডি বন্ধ হয়েছে। আবার চেষ্টা করতে ৩ডি বেছে নিন।',
+                          )
+                        : l('This browser supports the 2D board only.', 'এই ব্রাউজারে শুধু ২ডি বোর্ড চলবে।')}
+                  </small>
+                )}
                 {options.map(([key, label]) => (
                   <label key={key}>
                     {label}

@@ -251,6 +251,43 @@ a:focus-visible {
   font-size: 17px;
   margin: 18px 0 6px;
 }
+.boardModes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 72px), 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 6px 0;
+  background: #0c0d28;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.boardModes button {
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 2px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.25;
+  color: #d2d1ee;
+}
+.boardModes svg {
+  width: 19px;
+  height: 19px;
+}
+.boardModes button[aria-pressed='true'] {
+  color: var(--gold);
+  background: linear-gradient(#ffc75930, #ffc75912);
+  border-color: #ffcc6670;
+}
+.boardModes button:disabled,
+.app .watchChoice:disabled {
+  opacity: 0.55;
+}
+.toast {
+  pointer-events: none;
+}
 .preferences label {
   gap: 16px;
 }

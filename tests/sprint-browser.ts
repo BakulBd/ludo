@@ -63,6 +63,21 @@ try {
     assert(saved.game.pawns.every((row: number[]) => row.length === 2))
     if (flat) assert.equal(await p.locator('.flat [data-piece]').count(), saved.game.order.length * 2)
     else await p.waitForSelector('.board canvas[data-painted]')
+    if (!bn) {
+      await p.getByLabel('Settings').tap()
+      const modes = p.locator('.boardModes')
+      assert.equal(await modes.locator('button:disabled').count(), flat ? 2 : 0)
+      if (flat) {
+        assert.equal(await p.locator('[data-view]').count(), 0)
+        await p.getByText('Connect to load 3D.').waitFor()
+      } else {
+        await modes.getByText('2D board').tap()
+        await p.locator('.board .flat').waitFor()
+        await modes.getByText('Top view').tap()
+        await p.locator('.board canvas[data-painted]').waitFor()
+      }
+      await p.locator('dialog .close').tap()
+    }
     await p.waitForTimeout(600)
     if (process.env.SHOTS)
       await p.screenshot({

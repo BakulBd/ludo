@@ -48,6 +48,7 @@ export type BoardProps = {
   reduce?: boolean
   hero?: boolean
   onPaint?: () => void
+  onFallback?: () => void
   offset?: number
   ready?: boolean
 }
@@ -436,17 +437,24 @@ function Flat(props: BoardProps) {
 let support: boolean | undefined
 export function available() {
   if (support === undefined) {
-    const gl = document.createElement('canvas').getContext('webgl2')
-    support = !!gl
-    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2')
+      support = !!gl
+      gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    } catch {
+      support = false
+    }
   }
   return support
 }
 const Scene = lazy(() => import('./scene.tsx'))
-export class Guard extends Component<{ children: ReactNode; backup: ReactNode }> {
+export class Guard extends Component<{ children: ReactNode; backup: ReactNode; onFallback?: () => void }> {
   state = { bad: false }
   static getDerivedStateFromError() {
     return { bad: true }
+  }
+  componentDidCatch() {
+    this.props.onFallback?.()
   }
   render() {
     return this.state.bad ? this.props.backup : this.props.children
@@ -461,9 +469,16 @@ export const Board = memo(
         {lost || props.flat || !available() ? (
           backup
         ) : (
-          <Guard backup={backup}>
+          <Guard backup={backup} onFallback={props.onFallback}>
             <Suspense fallback={backup}>
-              <Scene {...props} placeholder={backup} lost={() => set(true)} />
+              <Scene
+                {...props}
+                placeholder={backup}
+                lost={() => {
+                  if (props.onFallback) props.onFallback()
+                  else set(true)
+                }}
+              />
             </Suspense>
           </Guard>
         )}
@@ -493,15 +508,18 @@ export const Board = memo(
     a.low === b.low &&
     a.offset === b.offset &&
     a.hero === b.hero &&
-    a.onPaint === b.onPaint,
+    a.onPaint === b.onPaint &&
+    a.onFallback === b.onFallback,
 )
 const SolidDie = lazy(() => import('./dice.tsx'))
 export const Dice = memo(function Dice(props: DiceProps) {
-  if (props.flat || !available()) return <Pips {...props} />
+  const backup = <Pips {...props} />
+  if (props.flat || !available()) return backup
   return (
-    <Suspense fallback={<Pips {...props} />}>
-      {' '}
-      <SolidDie {...props} />{' '}
-    </Suspense>
+    <Guard backup={backup}>
+      <Suspense fallback={backup}>
+        <SolidDie {...props} />
+      </Suspense>
+    </Guard>
   )
 })

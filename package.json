@@ -20,6 +20,7 @@
     "pace": "node tests/pace.mjs",
     "flow": "node tests/flow.ts",
     "test:local": "node tests/local-browser.ts",
+    "test:views": "node tests/views-browser.ts",
     "test:sprint": "node tests/sprint-browser.ts",
     "test:capture": "node tests/capture-browser.ts",
     "test:recovery": "node tests/recovery-browser.ts",
