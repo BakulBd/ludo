@@ -51,8 +51,8 @@ export function publicPages(app: Express) {
       [
         l('Discord Activity', 'Discord Activity'),
         l(
-          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. When you join another room by code, the Activity tab temporarily remembers an opaque seat or spectator reference so you can reload. Your Discord name and avatar path stay in server memory. Your device may cache the picture for an hour. Administrators can see the connected Discord username and channel ID. In server channels we request the guilds permission to display the current channel name when available. We do not fetch your server list or request private message access. Administrators can export reports for support and moderation. We do not save OAuth tokens, channel IDs or channel names in the game database.',
-          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। কোড দিয়ে অন্য রুমে যোগ দিলে রিলোডের পর ফিরে আসার জন্য Activity ট্যাবে আসন বা দর্শকের একটি অস্থায়ী চিহ্ন রাখা হয়। Discord-এর নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। অ্যাডমিন সক্রিয় Discord ব্যবহারকারীর নাম ও চ্যানেল আইডি দেখতে পারেন। সার্ভারের বর্তমান চ্যানেলের নাম দেখাতে guilds অনুমতি চাওয়া হয়। আপনার সার্ভারের তালিকা সংগ্রহ বা ব্যক্তিগত বার্তা পড়ার অনুমতি চাওয়া হয় না। সহায়তা ও পরিচালনার জন্য অ্যাডমিন রিপোর্ট ডাউনলোড করতে পারেন। ডেটাবেসে OAuth টোকেন, চ্যানেল আইডি বা চ্যানেলের নাম রাখা হয় না।',
+          'With your authorization, we use your Discord ID, username or display name and profile picture to identify your seat. We check the app, channel and Activity instance to route players. Discord may supply a signed request or a participant list. The game uses a one-way identifier for reconnection. When you join another room by code, the Activity tab temporarily remembers an opaque seat or spectator reference so you can reload. Your Discord name and avatar path stay in server memory. Your device may cache the picture for an hour. Administrators can see a connected player’s Discord username and user ID. With the optional guilds permission, we check the launch server against Discord and show its name and ID to administrators. Other server names are discarded. We do not request channel names or private messages. Reports for moderation can include usernames and server names. The game database does not store OAuth tokens, Discord account IDs or server IDs.',
+          'অনুমতি দিলে আসন চিনতে Discord আইডি, নাম ও ছবি ব্যবহার করি। সঠিক রুম পেতে অ্যাপ, চ্যানেল ও Activity-এর পরিচয় যাচাই করি। Discord স্বাক্ষরিত অনুরোধ বা অংশগ্রহণকারীর তালিকা পাঠাতে পারে। পুনঃসংযোগে একমুখী পরিচয়চিহ্ন ব্যবহৃত হয়। কোড দিয়ে অন্য রুমে যোগ দিলে রিলোডের পর ফিরে আসার জন্য Activity ট্যাবে আসন বা দর্শকের একটি অস্থায়ী চিহ্ন রাখা হয়। Discord-এর নাম ও ছবির ঠিকানা সার্ভারের মেমরিতে থাকে। ডিভাইসে ছবি এক ঘণ্টা ক্যাশ হতে পারে। অ্যাডমিন সংযুক্ত খেলোয়াড়ের Discord ইউজারনেম ও ইউজার আইডি দেখতে পারেন। ঐচ্ছিক guilds অনুমতি পেলে যে সার্ভার থেকে খেলা খুলেছেন সেটি Discord-এর মাধ্যমে যাচাই করে অ্যাডমিনকে তার নাম ও আইডি দেখাই। অন্য সার্ভারের তথ্য বাদ দিই। চ্যানেলের নাম বা ব্যক্তিগত বার্তা চাওয়া হয় না। পরিচালনার রিপোর্টে ইউজারনেম ও সার্ভারের নাম থাকতে পারে। গেমের ডেটাবেসে OAuth টোকেন, Discord অ্যাকাউন্ট বা সার্ভারের আইডি রাখা হয় না।',
         ),
       ],
       [
@@ -138,6 +138,13 @@ export function publicPages(app: Express) {
           '২–৪ জন ক্লাসিক বা চারজন মিলে দুই দলে খেলুন। নিজের পালায় পাশা ও তারপর উজ্জ্বল গুটি চাপুন।',
         ),
       ],
+      [
+        l('Watch a live match', 'সরাসরি খেলা দেখুন'),
+        l(
+          'Open a spectator link or enter the room code and choose Watch match. Tap a player’s card to see the board from their side. Tap again to reset. Up to 32 spectators can watch the board and reactions. Chat stays with the players.',
+          'দর্শক লিংক খুলুন অথবা রুম কোড দিয়ে খেলা দেখার অপশন বাছুন। যে খেলোয়াড়ের দিক থেকে বোর্ড দেখতে চান তাঁর নাম চাপুন। আবার চাপলে আগের অবস্থায় ফিরবেন। সর্বোচ্চ ৩২ জন বোর্ড ও ইমোজি দেখতে পারেন। চ্যাট শুধু খেলোয়াড়দের জন্য।',
+        ),
+      ],
     ]
     const path = req.path.replace(/\/$/, '').toLowerCase()
     const how = path === '/discord'
@@ -149,8 +156,8 @@ export function publicPages(app: Express) {
     const sections = how ? guide : path === '/privacy' ? privacy : terms
     const desc = how
       ? l(
-          'Play 3D Ludo with 2–4 friends in a private Discord Activity. Start a Classic match or team up for 2v2. Friends can also join from the web.',
-          'Discord-এ ২–৪ জন মিলে ব্যক্তিগত রুমে থ্রিডি লুডু খেলুন। ক্লাসিক বা দুই দলের ম্যাচ বেছে নিন। ওয়েব থেকেও বন্ধুরা যোগ দিতে পারবেন।',
+          'Play free 3D Ludo with friends in Discord. Start a private Classic or 2v2 match, invite web players or watch live. No extra signup or ads.',
+          'Discord-এ ২–৪ জন মিলে ব্যক্তিগত রুমে থ্রিডি লুডু খেলুন। ক্লাসিক বা দুই দলের ম্যাচ বেছে নিন। বন্ধুরা ওয়েব থেকে যোগ দিতে বা সরাসরি খেলা দেখতে পারবেন।',
         )
       : path === '/privacy'
         ? l(
@@ -174,7 +181,7 @@ export function publicPages(app: Express) {
         'Cache-Control': 'public, max-age=300',
         'Content-Language': bn ? 'bn' : 'en',
         'Content-Security-Policy':
-          "default-src 'none'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       })
       .type('html').send(`<!doctype html>
 <html lang="${bn ? 'bn' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -200,9 +207,9 @@ export function publicPages(app: Express) {
 <meta name="twitter:title" content="${socialTitle} · Orbit Ludo"><meta name="twitter:description" content="${desc}">
 <meta name="twitter:image" content="${website}/preview.jpg"><meta name="twitter:image:alt" content="${imageAlt}">
 <meta name="theme-color" content="#0c0c29">
-<link rel="icon" href="/orbit.svg"><link rel="stylesheet" href="/pages.css"></head>
+<link rel="icon" href="/orbit.svg"><link rel="apple-touch-icon" sizes="1024x1024" href="/orbit_ludo.png"><link rel="stylesheet" href="/pages.css"></head>
 <body><header><a href="${bn ? '/bn' : '/'}"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a><a lang="${bn ? 'en' : 'bn'}" href="${path + (bn ? '' : '?lang=bn')}">${l('বাংলা', 'English')}</a></header>
-<main>${how ? `<img class="cover" width="1200" height="630" src="/preview.jpg" alt="${imageAlt}" fetchpriority="high">` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">${l('Play on Discord', 'Discord-এ খেলুন')} ↗</a><a class="install" href="${installLink}">${l('Add to Discord', 'Discord-এ যোগ করুন')}</a></div>` : `<small>${l('Effective 18 December 2026', 'কার্যকর ১৮ ডিসেম্বর ২০২৬')}</small>`}
+<main>${how ? `<video class="cover" width="640" height="360" muted controls playsinline preload="none" poster="/preview.jpg" aria-label="${l('Orbit Ludo gameplay preview', 'Orbit Ludo খেলার এক ঝলক')}" src="/preview.mp4"></video>` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">${l('Play on Discord', 'Discord-এ খেলুন')} ↗</a><a class="install" href="${installLink}">${l('Add to Discord', 'Discord-এ যোগ করুন')}</a></div>` : `<small>${path === '/privacy' ? l('Effective 19 December 2026', 'কার্যকর ১৯ ডিসেম্বর ২০২৬') : l('Effective 18 December 2026', 'কার্যকর ১৮ ডিসেম্বর ২০২৬')}</small>`}
 ${sections.map(([heading, copy], i) => `<section><h2><span aria-hidden="true">0${i + 1}</span>${heading}</h2><p>${copy}</p></section>`).join('')}
 </main><nav><a href="${bn ? '/bn' : '/'}">${l('Play on web', 'ওয়েবে খেলুন')}</a><a href="/discord${lang}">Discord</a><a href="/privacy${lang}">${l('Privacy', 'গোপনীয়তা')}</a><a href="/terms${lang}">${l('Terms', 'শর্ত')}</a></nav></body></html>`)
   })

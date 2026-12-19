@@ -1,6 +1,8 @@
 **
 !web
 !web/**
+!docs/discord/preview.mp4
+!docs/discord/orbit_ludo.png
 web/dist
 !server
 !server/**

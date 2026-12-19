@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 // Keep one game entry point. Generate translated metadata at build time for
@@ -51,6 +51,8 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': 'http://localhost:3000',
+      '/preview.mp4': 'http://localhost:3000',
+      '/orbit_ludo.png': 'http://localhost:3000',
       '^/(privacy|terms|discord)([/?]|$)': 'http://localhost:3000',
       '/portraits': 'http://localhost:3000',
       '/socket.io': { target: 'http://localhost:3000', ws: true },
@@ -66,6 +68,9 @@ export default defineConfig({
       // the offline shell, so each browser caches just its negotiated version.
       writeBundle({ dir }, bundle) {
         if (!dir) return
+        // The public guide and Discord use the same artwork. Neither file belongs in the offline game shell.
+        for (const name of ['orbit_ludo.png', 'preview.mp4'])
+          copyFileSync(new URL('../docs/discord/' + name, import.meta.url), resolve(dir, name))
         writeFileSync(resolve(dir, 'bn.html'), bengaliPage(readFileSync(resolve(dir, 'index.html'), 'utf8')))
         for (const name of Object.keys(bundle)) {
           if (!/^assets\/[\w-]+\.(js|css)$/.test(name)) continue

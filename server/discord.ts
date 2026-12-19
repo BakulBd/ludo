@@ -2,6 +2,7 @@ import { createHash, createHmac, createPublicKey, randomBytes, verify } from 'no
 import type { IncomingHttpHeaders } from 'node:http'
 import type { Express } from 'express'
 import express from 'express'
+import type { DiscordSeat } from '../shared/protocol.ts'
 import { z } from 'zod'
 import { activityOrigin, activityScopes, applicationId, type ActivityAccess } from '../shared/discord.ts'
 
@@ -17,6 +18,7 @@ const proof = z.object({
   application_id: z.literal(applicationId),
   user_id: snowflake,
   channel_id: snowflake.nullish(),
+  guild_id: snowflake.nullish(),
   created_at: z.int().positive(),
   expires_at: z.int().positive(),
 })
@@ -47,12 +49,10 @@ const instanceSchema = z.object({
   application_id: z.literal(applicationId),
   instance_id: z.string(),
   users: z.array(snowflake),
-  location: z.object({ channel_id: snowflake.nullish() }).nullish(),
+  location: z.object({ channel_id: snowflake.nullish(), guild_id: snowflake.nullish() }).nullish(),
 })
 type Identity = {
-  username: string
-  channelId: string | null
-  guildScope: boolean
+  seat: DiscordSeat
   uid: string
   instance: string
   name: string
@@ -132,6 +132,39 @@ export function discordRoutes(
       throw new Denied(401)
     return p.data
   }
+  // Only query the signed launch guild. A missing grant or a slow guild lookup
+  // must never hold up sign-in or trip the OAuth rate-limit circuit.
+  async function resolveServer(seat: DiscordSeat, id: string, access: string) {
+    try {
+      const after = BigInt(id) - 1n
+      const response = await request(api + '/users/@me/guilds?after=' + after + '&limit=1', {
+        headers: { Authorization: 'Bearer ' + access },
+        redirect: 'error',
+        signal: AbortSignal.timeout(3000),
+      })
+      if (response.ok) {
+        const guilds = z
+          .array(z.object({ id: snowflake, name: z.string() }))
+          .length(1)
+          .parse(await response.json())
+        const [guild] = guilds
+        if (guild.id === id) {
+          const name = Array.from(guild.name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '').trim())
+            .slice(0, 100)
+            .join('')
+          if (name) {
+            seat.serverName = name
+            seat.serverId = id
+            seat.serverStatus = 'verified'
+            return
+          }
+        }
+      }
+    } catch {
+      /* Optional display metadata. Do not log tokens or upstream data. */
+    }
+    seat.serverStatus = 'unavailable'
+  }
   let retryAt = 0
   async function remote(path: string, init: RequestInit) {
     if (clock() < retryAt) throw new Denied(429)
@@ -196,6 +229,7 @@ export function discordRoutes(
           (signedUser && signedUser.user_id !== user.id)
         )
           throw new Denied(403)
+        let guild = signedUser?.guild_id
         if (bot) {
           const live = instanceSchema.parse(
             await remote(
@@ -206,9 +240,11 @@ export function discordRoutes(
           if (
             live.instance_id !== instance ||
             (live.location?.channel_id ?? null) !== channel ||
+            (guild && live.location?.guild_id && guild !== live.location.guild_id) ||
             !live.users.includes(user.id)
           )
             throw new Denied(403)
+          guild ??= live.location?.guild_id
         }
         const uid = pseudonym('discord/' + applicationId + '/' + user.id)
         const now = clock(),
@@ -236,12 +272,16 @@ export function discordRoutes(
           ? 'avatars/' + user.id + '/' + user.avatar + '.png'
           : 'embed/avatars/' + index + '.png'
         const ticket = randomBytes(32).toString('base64url')
-        sessions.set(hash(ticket), {
+        const seat: DiscordSeat = {
+          userId: user.id,
           username: Array.from(user.username.replace(/[\p{Cc}\p{Cf}]/gu, '').trim())
             .slice(0, 64)
             .join(''),
-          channelId: channel,
-          guildScope: scopes.includes('guilds'),
+          serverStatus: !guild ? 'outside' : scopes.includes('guilds') ? 'pending' : 'permission',
+        }
+        if (guild && seat.serverStatus === 'pending') void resolveServer(seat, guild, token.access_token)
+        sessions.set(hash(ticket), {
+          seat,
           uid,
           instance: pseudonym(JSON.stringify([applicationId, channel, instance])),
           name,

@@ -78,6 +78,15 @@ for (const [, canonical] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) {
     assert(body.includes('<title>বন্ধুদের'))
   }
 }
+for (const [file, content] of [
+  ['/preview.mp4', 'video/mp4'],
+  ['/orbit_ludo.png', 'image/png'],
+]) {
+  const res = await fetch(base + file, { headers: { Range: 'bytes=0-63' } })
+  assert.equal(res.status, 206)
+  assert.equal(res.headers.get('content-type'), content)
+  assert.equal((await res.arrayBuffer()).byteLength, 64)
+}
 for (const path of ['/terms', '/privacy', '/discord', '/pages.css']) {
   const page = await fetch(base + path)
   assert(page.ok && !page.headers.has('set-cookie'))

@@ -138,13 +138,7 @@ export function monitor(io: Server) {
       return {
         sessions,
         connectedAt: s.handshake.issued,
-        discord: s.data.activity
-          ? {
-              username: s.data.activity.username,
-              channelId: s.data.activity.channelId,
-              channelName: s.data.channelName,
-            }
-          : undefined,
+        discord: s.data.activity?.seat,
         platform: s.data.activity ? 'Discord' : 'Web',
         ms: current(link),
         sampledAt: link.sampledAt,

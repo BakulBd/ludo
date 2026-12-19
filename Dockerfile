@@ -7,6 +7,7 @@ COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.json ./
 COPY web ./web
+COPY docs/discord/preview.mp4 docs/discord/orbit_ludo.png ./docs/discord/
 COPY shared ./shared
 COPY server ./server
 RUN npm run build && npm run bundle

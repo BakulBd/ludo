@@ -20,7 +20,6 @@ export class Activity {
   private sdk = new DiscordSDK(applicationId, { disableConsoleLogOverride: true })
   private ticket = ''
   private basic = false
-  private channelAllowed = false
   private until = 0
   private proxyUntil = Infinity
   private listening = false
@@ -90,7 +89,6 @@ export class Activity {
       !activityScopes.every((s) => auth.scopes.includes(s))
     )
       throw Error('discordAccess')
-    this.channelAllowed = includeGuild && auth.scopes.includes('guilds')
     this.user = auth.user.id
     this.website = access.website
     this.ticket = access.ticket
@@ -123,24 +121,6 @@ export class Activity {
       addEventListener('pagehide', () => this.publish(undefined))
     }
     return this.ticket
-  }
-  async channel() {
-    const { channelId, guildId } = this.sdk
-    if (!channelId || !guildId || !this.channelAllowed) return
-    try {
-      const channel = await bounded(this.sdk.commands.getChannel({ channel_id: channelId }), 3500)
-      if (
-        channel.id !== channelId ||
-        channel.guild_id !== guildId ||
-        !channel.name ||
-        channel.type === 1 ||
-        channel.type === 3
-      )
-        return
-      return { id: channelId, name: channel.name }
-    } catch {
-      /* Channel metadata is optional and never gates a game. */
-    }
   }
   // Keep only the opaque seat hint in this tab, never an invite or OAuth credential.
   seat() {
@@ -188,21 +168,45 @@ export class Activity {
     const g = room?.game
     const active = room?.players.filter((p) => p && !p.left).length || 0
     const details = room?.spectating
-      ? 'Watching a match'
+      ? !g
+        ? 'Watching the lobby'
+        : g.phase === 'finished'
+          ? 'Watching results'
+          : 'Watching a match'
       : !g
         ? 'Waiting for players'
         : g.phase === 'finished'
           ? 'Match finished'
           : 'Match in progress'
     const mode = room?.mode === 'teams' ? 'Teams · 2v2' : 'Classic'
+    // Discord handles Join and Ask to Join. Private browser tables cannot
+    // be reached by joining the Activity, so never advertise their open seats.
+    const free = 4 - active
+    const context = room?.locked
+      ? 'Locked'
+      : room?.spectating
+        ? 'Spectating'
+        : !room?.activityRoom
+          ? 'Private room'
+          : !g
+            ? free > 0
+              ? free + (free === 1 ? ' seat open' : ' seats open')
+              : 'Full table'
+            : g.phase === 'finished'
+              ? 'Results'
+              : room.paused
+                ? 'Paused'
+                : !room.noSpectators
+                  ? 'Watch live'
+                  : 'Playing'
     const activity = room
       ? {
           type: 0,
           details,
-          state: mode + (room.locked ? ' · Locked' : ''),
+          state: mode + ' · ' + context,
           timestamps: { start: this.since },
           party: room.spectating ? undefined : { size: [active, 4] },
-          assets: { large_image: 'orbit_ludo', large_text: 'Orbit Ludo · ' + mode },
+          assets: { large_image: 'orbit_ludo', large_text: 'Orbit Ludo · ' + mode + ' · ' + context },
         }
       : null
     const key = JSON.stringify(activity)

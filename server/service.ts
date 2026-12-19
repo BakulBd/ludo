@@ -216,6 +216,7 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     paused,
     clockPaused: r.adminPause || undefined,
     noSpectators: r.noSpectators || undefined,
+    viewingLocked: r.viewingLocked || undefined,
     game: publicGame(game),
     me: locate(r, uid),
     activityRoom: instance ? r.instance === instance : undefined,
@@ -349,6 +350,7 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
   if ((versioned && q.v !== r.v) || (g && q.cmd !== 'leave' && q.id !== g.id)) fail('stale')
   if (q.cmd === 'audience') {
     if (!r.players[i]!.host) fail('host')
+    if (r.viewingLocked) fail('private')
     if (q.open === undefined || r.locked) fail('invalid')
     r.noSpectators = !q.open
     return
@@ -996,6 +998,7 @@ export function service(
     if (cmd === 'enableSpectators' || cmd === 'disableSpectators') {
       if (r.locked) return res.sendStatus(409)
       r.noSpectators = cmd === 'disableSpectators'
+      r.viewingLocked = r.noSpectators
       commit(r)
     } else if (cmd === 'start') {
       const host = r.players.findIndex((p) => p?.online && p.host)
@@ -1250,19 +1253,6 @@ export function service(
     const landing = s.handshake.auth?.landing
     const source = webSource(landing)
     if (identity) {
-      // Discord signs the channel ID. A name is an optional SDK display hint only.
-      if (identity.guildScope && identity.channelId)
-        s.once('activityChannel', (data: unknown) => {
-          const result = z
-            .strictObject({ id: z.literal(identity.channelId), name: z.string().trim().min(1).max(200) })
-            .safeParse(data)
-          if (result.success && identity.expires > clock()) {
-            s.data.channelName =
-              Array.from(result.data.name.replace(/[\p{Cc}\p{Cf}]/gu, '').trim())
-                .slice(0, 100)
-                .join('') || undefined
-          }
-        })
       const expiry = setTimeout(
         () => {
           s.emit('discord-expired')
@@ -1623,7 +1613,19 @@ export function service(
         reply()
       } catch (e) {
         const reason = e instanceof Error ? e.message : ''
-        if (['players', 'offline', 'stale', 'turn', 'illegal', 'started', 'host', 'invalid'].includes(reason))
+        if (
+          [
+            'players',
+            'offline',
+            'stale',
+            'turn',
+            'illegal',
+            'started',
+            'host',
+            'invalid',
+            'private',
+          ].includes(reason)
+        )
           reply(reason)
         else {
           console.error('Room transaction failed')

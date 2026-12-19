@@ -170,3 +170,24 @@ nav {
   outline: 2px solid #ffdb87;
   outline-offset: 3px;
 }
+
+video.cover {
+  aspect-ratio: 16/9;
+  border: 1px solid #908bdb55;
+  background: #070721;
+}
+@media (max-width: 360px) {
+  header {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  header a:first-child {
+    font-size: 1.2rem;
+  }
+  header a:last-child {
+    padding: 0.3rem 0.6rem;
+  }
+  h1 {
+    overflow-wrap: anywhere;
+  }
+}

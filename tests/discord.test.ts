@@ -50,7 +50,7 @@ async function boot(t: TestContext, file = ':memory:', mode = 'signed') {
   async function user(id = '101', channel = '42', instance = 'i-game') {
     return client(url, undefined, (await access(id, channel, instance)).ticket)
   }
-  async function lock(code: string, v: number) {
+  async function lock(code: string, v: number, cmd = 'lock') {
     let cookie = ''
     const post = (path: string, data: object) =>
       fetch(url + '/api/admin/' + path, {
@@ -60,7 +60,7 @@ async function boot(t: TestContext, file = ':memory:', mode = 'signed') {
       })
     const login = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
     cookie = login.headers.get('set-cookie')!.split(';')[0]
-    assert.equal((await post('manage', { code, v, cmd: 'lock', a: 0, b: 0 })).status, 200)
+    assert.equal((await post('manage', { code, v, cmd, a: 0, b: 0 })).status, 200)
   }
   return {
     url,
@@ -124,6 +124,8 @@ test('Discord bot verification rejects nonmembers and channel mismatches even wi
   assert.equal((await f.exchange('102', {})).status, 403)
   assert.equal((await f.exchange('102')).status, 403)
   assert.equal((await f.exchange('101', {}, { channel: '43' })).status, 403)
+  assert.equal((await f.exchange('101', f.signed('101', { guild_id: '99' }))).status, 403)
+  assert.equal((await f.exchange('101', f.signed('101'), { guild_id: '99' })).status, 400)
   assert.equal((await f.exchange('101', { 'x-signature-ed25519': 'wrong' })).status, 401)
 })
 test('Discord simultaneous joins, four unique seats, private avatars and classic/team limits', async (t) => {
@@ -184,7 +186,7 @@ test('admin ping tracks mixed web / Discord seats, multiple tabs and disconnects
   await duplicate.cmd('activity')
   await web.cmd('join', { code, name: 'Web' })
   for (const p of [host, duplicate]) {
-    p.s.emit('activityChannel', { id: '42', name: '  Ludo Club  ' })
+    p.s.emit('activityChannel', { id: '42', name: 'Untrusted label' })
     await p.cmd('sync')
   }
   const report = await f.report()
@@ -195,13 +197,19 @@ test('admin ping tracks mixed web / Discord seats, multiple tabs and disconnects
   const { links } = report.rooms[0]
   assert.equal(links[me]?.platform, 'Discord')
   assert.equal(links[me]?.sessions, 2)
-  assert.deepEqual(links[me]?.discord, { username: 'Player 101', channelId: '42', channelName: 'Ludo Club' })
+  assert.deepEqual(links[me]?.discord, {
+    username: 'Player 101',
+    userId: '101',
+    serverId: '10',
+    serverName: 'Ludo Club',
+    serverStatus: 'verified',
+  })
   assert.equal(report.rooms[0].arrivals[me]?.source, 'Discord')
   assert.equal(report.rooms[0].arrivals[me]?.entry, 'activity')
   assert.equal(report.traffic.find((v) => v.source === 'Discord')?.n, 1)
   assert.doesNotMatch(
     JSON.stringify(await web.cmd('sync')),
-    /Player 101|Ludo Club|arrivals|channelId|channelName/,
+    /Player 101|Ludo Club|arrivals|channelId|channelName|serverName|userId|serverId/,
   )
   assert.equal(links[web.v.me]?.platform, 'Web')
   assert.equal(links[web.v.me]?.sessions, 1)
@@ -219,7 +227,7 @@ test('admin ping tracks mixed web / Discord seats, multiple tabs and disconnects
   assert.equal(after.health.peakConnections, 3)
   assert.equal(after.health.discordConnections, 0)
 })
-test('untrusted channel labels cannot override the verified channel, or appear without scope', async (t) => {
+test('only the verified launch server is displayed and authorization is respected', async (t) => {
   const f = await boot(t)
   const a = await f.user('101'),
     b = await f.user('107')
@@ -230,11 +238,30 @@ test('untrusted channel labels cannot override the verified channel, or appear w
   await a.cmd('sync')
   await b.cmd('sync')
   const report = await f.report()
-  for (const p of [a, b]) {
-    const discord = report.rooms[0].links[p.v.me]?.discord
-    assert.equal(discord?.channelId, '42')
-    assert(!discord?.channelName)
+  const links = report.rooms[0].links
+  assert.equal(links[a.v.me]?.discord?.serverName, 'Ludo Club')
+  assert.equal(links[b.v.me]?.discord?.serverStatus, 'permission')
+  assert(!links[b.v.me]?.discord?.serverName)
+  assert.doesNotMatch(JSON.stringify(report), /Other server|No scope|channelId|channelName/)
+})
+test('a mismatched guild or 429 leaves the seat usable and never misattributes the server', async (t) => {
+  const f = await boot(t)
+  for (const id of ['108', '109', '101']) {
+    const p = await f.user(id)
+    await p.cmd('activity')
+    const seat = (await f.report()).rooms[0].links[p.v.me]?.discord
+    assert.equal(seat?.serverStatus, id === '101' ? 'verified' : 'unavailable')
+    assert.equal(seat?.serverId, id === '101' ? '10' : undefined)
   }
+})
+test('a launch outside a guild does not infer membership from the user profile', async (t) => {
+  const f = await boot(t)
+  const res = await f.exchange('101', f.signed('101', { guild_id: null }))
+  const p = await client(f.url, undefined, (await res.json()).ticket)
+  await p.cmd('activity')
+  const seat = (await f.report()).rooms[0].links[p.v.me]?.discord
+  assert.equal(seat?.serverStatus, 'outside')
+  assert(!seat?.serverName)
 })
 test('Discord reconnect, duplicate tab, host migration and OAuth expiry', async (t) => {
   const f = await boot(t)
@@ -484,4 +511,19 @@ test('Discord viewer switches only after validation, keeps the original lobby on
   await other.cmd('leave')
   assert.equal(await gone, target.code)
   assert.equal((await fetch(f.url + '/api/room/' + target.code)).status, 404)
+})
+
+test('an audience restriction survives a host toggle and clears on release', async (t) => {
+  const f = await boot(t)
+  const h = await f.user()
+  await h.cmd('activity')
+  const { code, v } = h.v
+  await f.lock(code, v, 'disableSpectators')
+  await h.cmd('sync')
+  assert.equal(h.v.viewingLocked, true)
+  assert.equal((await h.cmd('audience', { open: true })).error, 'private')
+  const w = await client(f.url)
+  assert.equal((await w.cmd('spectate', { code })).error, 'private')
+  await f.lock(code, h.v.v, 'enableSpectators')
+  assert.equal((await w.cmd('spectate', { code })).state?.viewers, 1)
 })

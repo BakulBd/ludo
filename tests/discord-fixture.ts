@@ -56,13 +56,19 @@ export function fixture(clock = Date.now, portraits = new Map<string, Uint8Array
           expires: new Date(clock() + (id === '403' ? -1000 : id === '404' ? 24000 : 3600000)).toISOString(),
         })
       }
+      if (url === base + '/users/@me/guilds?after=9&limit=1') {
+        if (bearer === 'Bearer fixture-109') return new Response(null, { status: 429 })
+        return Response.json([
+          { id: bearer === 'Bearer fixture-108' ? '11' : '10', name: '  Ludo\u202e Club  ' },
+        ])
+      }
       if (url === base + '/applications/' + applicationId + '/activity-instances/i-game') {
         assert.equal(bearer, 'Bot ' + config.bot)
         return Response.json({
           users: ['101'],
           application_id: applicationId,
           instance_id: 'i-game',
-          location: { channel_id: '42' },
+          location: { channel_id: '42', guild_id: '10' },
         })
       }
       if (url.startsWith('https://cdn.discordapp.com/')) {
@@ -87,6 +93,7 @@ export function fixture(clock = Date.now, portraits = new Map<string, Uint8Array
       application_id: applicationId,
       user_id: id,
       channel_id: '42',
+      guild_id: '10',
       created_at: now,
       expires_at: now + 43200,
       ...fields,

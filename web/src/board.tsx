@@ -35,6 +35,7 @@ export type BoardProps = {
   overlay?: ReactNode
   game?: Game | null
   me?: number
+  perspective?: number
   fixed?: boolean
   active?: number
   select?: number
@@ -61,7 +62,7 @@ export function moveOptions(g: Game | undefined | null, choices: number[], selec
     }
   return options
 }
-export function layout({ game: g, me = 3, select, fixed, ready }: BoardProps) {
+export function layout({ game: g, me = 3, perspective, select, fixed, ready }: BoardProps) {
   const choices = g && g.turn === me && ready !== false ? legal(g) : []
   const options = moveOptions(g, choices, select)
   const move = g && select !== undefined && choices.includes(select) ? preview(g, select) : undefined
@@ -124,7 +125,7 @@ export function layout({ game: g, me = 3, select, fixed, ready }: BoardProps) {
     occupied: move?.to === 56 || pieces.some((p) => p.n === 56),
     targetSize: move?.to === 56 ? 0.3 : 0.48,
     path,
-    rot: boardRotation(me, fixed),
+    rot: boardRotation(perspective ?? me, fixed),
   }
 }
 function Flat(props: BoardProps) {
@@ -468,7 +469,7 @@ export const Board = memo(
           <span
             aria-hidden="true"
             className={'turnMarker c' + props.active + (props.reduce ? ' still' : '')}
-            data-corner={boardCorner(props.active, props.me ?? 3, !!props.fixed)}
+            data-corner={boardCorner(props.active, props.perspective ?? props.me ?? 3, !!props.fixed)}
           />
         )}
         {props.overlay}
@@ -479,6 +480,7 @@ export const Board = memo(
     a.overlay === b.overlay &&
     a.game === b.game &&
     a.me === b.me &&
+    a.perspective === b.perspective &&
     a.fixed === b.fixed &&
     a.active === b.active &&
     a.select === b.select &&

@@ -338,3 +338,54 @@ dialog button > svg:not(.avatar) {
     display: block;
   }
 }
+
+.playing .score:has(.watchAngle) {
+  position: relative;
+}
+.playing .score .watchAngle {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border-radius: inherit;
+  color: #d4ecff;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.watchAngle svg {
+  position: absolute;
+  bottom: 0;
+  right: 4px;
+  border-radius: 8px;
+  background: #121331;
+  border: 1px solid currentColor;
+  width: 18px;
+  height: 13px;
+  padding: 0 1px;
+}
+.playing .score .watchAngle:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .playing .score .watchAngle:hover {
+    background: #bfcaff17;
+  }
+}
+@media (max-width: 360px), (max-height: 500px) {
+  .watchAngle svg {
+    display: none;
+  }
+  .playing .score .watchAngle[aria-pressed='true'] {
+    box-shadow: inset 0 -2px 0 #d4ecff;
+  }
+}
+.inviteSheet .angleHelp {
+  padding-left: 10px;
+  border-left: 2px solid #90afff;
+  color: #d3dcff;
+}

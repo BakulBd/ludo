@@ -22,6 +22,7 @@ export type Room = {
   paused: number
   clockPaused?: boolean
   noSpectators?: boolean
+  viewingLocked?: boolean
 }
 export type ResumeMatch = {
   code: string
@@ -110,10 +111,17 @@ export type PlayerStats = {
 }
 export type DiceDefault = { subject: string; id: string; weights: number[]; expires: number; updated: number }
 export const slowPingMs = 180
+export type DiscordSeat = {
+  username: string
+  userId: string
+  serverId?: string
+  serverName?: string
+  serverStatus: 'outside' | 'pending' | 'verified' | 'unavailable' | 'permission'
+}
 export type PlayerLink = {
   platform: 'Discord' | 'Web'
   connectedAt: number
-  discord?: { username: string; channelId: string | null; channelName?: string }
+  discord?: DiscordSeat
   sessions: number
   ms: number | null
   average: number | null

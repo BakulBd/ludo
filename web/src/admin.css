@@ -1380,3 +1380,69 @@
     font-size: 13px;
   }
 }
+
+.guildPicker,
+.guildPicker label,
+.discordId,
+.guildLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.guildPicker {
+  justify-content: space-between;
+  padding: 12px;
+  margin: 6px 0 10px;
+  border-radius: 12px;
+  background: #777bff10;
+  border: 1px solid #8981ff33;
+  color: #d3d4ff;
+  font-size: 14px;
+}
+.guildPicker label {
+  flex: 1 1 340px;
+}
+.guildPicker select {
+  min-width: 0;
+  max-width: 100%;
+  width: min(100%, 25rem);
+  flex: 1 1 200px;
+  text-overflow: ellipsis;
+}
+.guildLabel {
+  color: #accbff;
+  font-size: 13px;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-wrap: anywhere;
+}
+.guildLabel svg {
+  flex-shrink: 0;
+}
+.seatDiscord > bdi,
+.directoryPlayer small > bdi {
+  font-weight: 700;
+  color: #e5e4ff;
+}
+.discordId {
+  gap: 4px 7px;
+}
+.discordId bdi {
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+  color: #f0efff;
+}
+.discordId button {
+  display: grid;
+  place-items: center;
+  color: #c2ccff;
+  border-radius: 10px;
+  background: #8e95fc17;
+  width: 38px;
+  height: 38px;
+}
+.discordId button:hover {
+  background: #8e95fc35;
+}

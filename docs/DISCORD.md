@@ -14,7 +14,7 @@
 
 **Join by code** থেকে কোড বা লিংক দিয়ে **Watch match** চাপলে বর্তমান লবি ছেড়ে দর্শক হিসেবে অন্য রুমে যাওয়া যায়। লক্ষ্য রুমে প্রবেশ ব্যর্থ হলে আগের আসন থাকে। খেলা শুরু হয়ে গেলে বা রুম পূর্ণ হলে নতুন দর্শক Activity থেকেই সরাসরি দেখতে পারেন। রিলোডের জন্য কেবল ওই ব্যক্তি, রুম ও Activity-এর সঙ্গে যুক্ত অস্থায়ী চিহ্ন থাকে। দর্শকের Rich Presence-এ রুম কোড বা খেলোয়াড় হিসেবে আসন দেখানো হয় না।
 
-চোখের বোতাম থেকে দর্শক লিংক নিন। **Copy link** ব্রাউজারের অনুমতি মেনে কাজ করে। অনুমতি না পেলে লেখাটি নির্বাচন করে কপি করুন বা ব্রাউজারে খুলুন। **Invite Friends** Discord-এর নিজস্ব আমন্ত্রণ উইন্ডো ব্যবহার করে। ওয়েবের অন্য রুমে যোগ দিলে সেই রুমের লিংক দেখায়।
+দর্শক খেলোয়াড়ের নাম চাপলে বোর্ড তাঁর দিক থেকে দেখা যায়। আবার চাপলে আগের কোণে ফিরে যায়। চোখের বোতাম থেকে দর্শক লিংক নিন। **Copy link** ব্রাউজারের অনুমতি মেনে কাজ করে। অনুমতি না পেলে লেখাটি নির্বাচন করে কপি করুন বা ব্রাউজারে খুলুন। **Invite Friends** Discord-এর নিজস্ব আমন্ত্রণ উইন্ডো ব্যবহার করে। ওয়েবের অন্য রুমে যোগ দিলে সেই রুমের লিংক দেখায়।
 
 ## প্রোডাকশন সেটিংস
 
@@ -35,26 +35,33 @@
 
 সরাসরি HTTPS, দুই origin-এর WSS upgrade, Discord-এর আসল প্রক্সি দিয়ে পেজ ও Engine.IO সংযোগ যাচাই করা হয়েছে। একটি স্থানীয় পরীক্ষার parent দিয়ে আসল প্রক্সি থেকে SDK চালু করে অনুমতি বাতিলের পথও পরীক্ষা করা হয়েছে। সত্যিকারের দুই Discord অ্যাকাউন্টে অনুমোদন, নেটিভ আমন্ত্রণ ও প্রোফাইলের অবস্থা আলাদা করে পরীক্ষা করতে হবে। অ্যাপের মালিকের ব্যক্তিগত পরিচয় যাচাই এবং ঘোষণায় সম্মতি কোনো স্বয়ংক্রিয় পরীক্ষার অংশ নয়।
 
-## Discovery প্রোফাইলের খসড়া
+## Discovery প্রোফাইল
 
-[Discovery Settings](https://discord.com/developers/applications/1583509243405795360/discovery/settings) পাতায় সার্ভার নির্বাচন করে সংরক্ষণ করুন। ভাষা English, US। লিংক হিসেবে [Play Orbit Ludo](https://ludo.cloudclone.io/), [Source code](https://github.com/BakulBd/ludo), [Support](https://www.bakul.tech/contact) ও [প্রচ্ছদ](https://ludo.cloudclone.io/preview.jpg) ব্যবহার করা যায়।
+[Discovery Settings](https://discord.com/developers/applications/1583509243405795360/discovery/settings) পাতায় সাপোর্ট সার্ভার Orbit Ludo ও ভাষা English, US। [Play Orbit Ludo](https://ludo.cloudclone.io/), [GitHub](https://github.com/BakulBd/ludo), [Support](https://www.bakul.tech/contact), [How to play](https://ludo.cloudclone.io/discord) ও [প্রচ্ছদ](https://ludo.cloudclone.io/preview.jpg) ব্যবহার করা হয়েছে।
 
 **Summary**
 
-Play 3D Ludo with 2–4 friends in Discord. Choose Classic or 2v2, share a private link with browser players, and return to your seat if you disconnect.
+Play free 3D Ludo with friends in Discord. Start a private Classic or 2v2 match for 2–4 players, invite friends from the web, or watch live. No extra signup or ads.
 
 **Expanded description**
 
 ```markdown
 ## Bring friends to the same board
-Start Orbit Ludo in a Discord channel and join the same table automatically. Invite friends from the lobby, or share a private link with someone playing on the web. No separate game account is required.
+Open Orbit Ludo in Discord and choose **Invite Friends**, or share a private link with someone playing on the web. Already have a room? Choose **Join by code** and paste the code or invite link.
 
 ## Choose your match
-Play Classic with two to four players or pair up for 2v2. Tap the die when your turn lights up, then tap a highlighted piece. The lobby shows the rules before you start.
+Play Classic with two to four players or team up for 2v2. Check the rules in the lobby. When your color lights up, tap the die and then a glowing piece.
 
-## Stay in the game
-Use room chat and reactions, switch between 3D and 2D, or play in English or বাংলা. If you lose your connection during a match, a bot can take your turns until you rejoin. Keep the room link private.
+## Watch with friends
+Open a spectator link or choose **Watch match** with a room code. Up to 32 spectators can follow the board and reactions. Room chat stays with the players. Keep your links private.
+
+## Come back to your seat
+If your connection drops, a bot can take your turns until you return. Switch between 3D and 2D boards and play in English or বাংলা.
 ```
+
+[Visualizer](https://discord.com/developers/applications/1583509243405795360/rich-presence/visualizer) প্রিভিউ দেখায়। প্রোফাইলে কী দেখা যাবে তা খেলা থেকে [Embedded App SDK](https://docs.discord.com/developers/rich-presence/using-with-the-embedded-app-sdk) দিয়ে পাঠানো হয়। খালি আসন কেবল একই Activity-র লবির জন্য দেখায়। বোর্ডের খেলোয়াড় ও দর্শকের অবস্থা আলাদা। রুম কোড, চ্যানেল, আইডি, ব্যক্তিগত লিংক বা Join secret পাঠানো হয় না। যোগ দেওয়ার যোগ্যতা অনুযায়ী Discord নিজে Join বা Ask to Join দেখায়। প্রয়োজনে লবির Invite Friends ব্যবহার করুন।
+
+[Claim Game](https://docs.discord.com/developers/platform/claim-your-game) প্রকাশিত Steam গেমের জন্য আলাদা প্রক্রিয়া। Activity চালাতে এর প্রয়োজন নেই।
 
 ## অ্যাপের তথ্য
 
@@ -63,7 +70,7 @@ Use room chat and reactions, switch between 3D and 2D, or play in English or ব
 | ক্ষেত্র | মান |
 | --- | --- |
 | Name | Orbit Ludo |
-| Description | Play 3D Ludo with 2–4 friends in a private room. Choose Classic or 2v2, invite friends from Discord or the web, and rejoin a match if your connection drops. |
+| Description | Play free 3D Ludo with friends on Discord and the web. Start a private Classic or 2v2 match for 2–4 players, watch live, and return to your seat after a disconnect. No extra signup or ads. |
 | Tags | Ludo, Board Games, Multiplayer, Casual, Strategy |
 | Terms of Service | https://ludo.cloudclone.io/terms |
 | Privacy Policy | https://ludo.cloudclone.io/privacy |
@@ -87,7 +94,7 @@ Privacy এবং Terms পাতায় ওয়েব ও Activity, প্রো�
 ## Installation ও Activity
 
 - [Installation](https://discord.com/developers/applications/1583509243405795360/installation) থেকে User Install ও Guild Install চালু করুন। Install Link-এ **Discord Provided Link** এবং উভয়ের Default Install Settings-এ `applications.commands` নির্বাচন করুন। Save করে লিংকটি উপরেরটির সঙ্গে মিলিয়ে নিন। কোনো Administrator permission চায় না। [Install link](https://docs.discord.com/developers/resources/application#install-links)
-- [OAuth2](https://discord.com/developers/applications/1583509243405795360/oauth2) এর Redirects-এ `https://ludo.cloudclone.io/discord` রাখুন। এটি এই অ্যাপের একমাত্র নিবন্ধিত Redirect URI। Activity-তে SDK নিজে অনুমোদনের ফল নেয় এবং নিজেই খেলায় ফেরায়। ওয়েবের অতিথিদের জন্য Discord OAuth লাগে না। খেলা `identify` ও `rpc.activities.write` চায়। সার্ভারের চ্যানেলে বর্তমান নাম দেখাতে ঐচ্ছিক `guilds` অনুমতি চায়। অনুমতি না পেলে নাম ছাড়াই খেলা যায়। চ্যানেলের নাম ক্লায়েন্ট থেকে আসে। [Discord SDK getChannel](https://docs.discord.com/developers/developer-tools/embedded-app-sdk#getchannel) ব্যবহার করা হয়। Discord চ্যাট বা ব্যক্তিগত বার্তা সংগ্রহ করা হয় না। ডিফল্ট ইনস্টল স্কোপ আলাদা। [Discord Activity setup](https://docs.discord.com/developers/activities/building-an-activity)
+- [OAuth2](https://discord.com/developers/applications/1583509243405795360/oauth2) এর Redirects-এ `https://ludo.cloudclone.io/discord` রাখুন। এটি এই অ্যাপের একমাত্র নিবন্ধিত Redirect URI। Activity-তে SDK নিজে অনুমোদনের ফল নেয় এবং নিজেই খেলায় ফেরায়। ওয়েবের অতিথিদের জন্য Discord OAuth লাগে না। খেলা `identify` ও `rpc.activities.write` চায়। সার্ভার থেকে চালু করলে ঐচ্ছিক `guilds` অনুমতি চায়। স্বাক্ষরিত `guild_id` বা যাচাই করা Activity instance-এর সার্ভার আইডির ঠিক আগের আইডি থেকে [Discord API](https://docs.discord.com/developers/resources/user#get-current-user-guilds) দিয়ে একটি ফল চাওয়া হয়। আইডি মিললেই নাম ও সার্ভার আইডি কেবল অ্যাডমিনের সক্রিয় তালিকায় দেখা যায়। অনুমতি না দিলে বা যাচাই না হলে খেলা চলে। চ্যানেলের নাম পড়া হয় না। Discord চ্যাট বা ব্যক্তিগত বার্তা সংগ্রহ করা হয় না। ডিফল্ট ইনস্টল স্কোপ আলাদা। [Discord Activity setup](https://docs.discord.com/developers/activities/building-an-activity)
 - [Activities → Settings](https://discord.com/developers/applications/1583509243405795360/embedded/settings) থেকে Activities চালু করুন। Web, Desktop, iOS ও Android-এর উপলব্ধ অপশন নির্বাচন করুন। ডিফল্ট Entry Point **Launch** এবং Discord-এর নিজস্ব Activity launch handler রাখুন। কোনো আলাদা interactions endpoint বা Gateway প্রক্রিয়া লাগে না।
 - [URL Mappings](https://discord.com/developers/applications/1583509243405795360/embedded/url-mappings) এ একটিমাত্র root mapping দিন। Prefix `/` এবং Target `ludo.cloudclone.io`। Target-এ protocol, path বা 5050 লিখবেন না। ব্যক্তিগত staging hostname থাকলে প্রথমে সেটি ব্যবহার করুন। বর্তমান অপরিচিত mapping মুছে ফেলবেন না। একই origin দিয়ে `/assets/`, `/portraits/`, `/api/discord/exchange` ও `/socket.io/` চলে। [Discord networking](https://docs.discord.com/developers/activities/development-guides/networking)
 - সার্ভারের Public Key পদ্ধতিতে **Proxy Authentication** চালু করুন। এই সুবিধা beta। স্বাক্ষর দিয়ে অ্যাপ, ব্যবহারকারী ও চ্যানেল যাচাই হয়। Discord-এর স্বাক্ষরে instance ID নেই। তাই যাচাই করা চ্যানেলের ভেতরে SDK instance ID অনুযায়ী রুম বাছাই হয়। নির্দিষ্ট instance-এর সদস্যপদও যাচাই করতে একই অ্যাপের server-only Bot token ব্যবহার করুন। Proxy Authentication অনুপলব্ধ হলে Bot token প্রয়োজন। Bot token সেট করলে সব সময় সদস্যপদ যাচাই হয়। স্বাক্ষর পাঠিয়ে থাকলে সেটিও সঠিক হতে হবে। অপরিচিত পরিচয় দিয়ে প্রবেশ বন্ধ থাকে। [Discord multiplayer verification](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)

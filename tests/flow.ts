@@ -142,6 +142,17 @@ try {
   await viewer.reload()
   await viewer.locator('.match .board').waitFor()
   assert.equal(await viewer.locator('.rollPad:enabled,.chatBtn,.reactToggle,.choices button').count(), 0)
+  const angle = viewer.locator('.score:not([data-corner="3"]) .watchAngle').first()
+  assert.equal(await viewer.locator('.watchAngle').count(), 2)
+  await angle.tap()
+  const chosen = viewer.locator('.score[data-corner="3"] .watchAngle[aria-pressed="true"]')
+  await chosen.waitFor()
+  assert.equal(
+    await viewer.locator('.score.active').getAttribute('data-corner'),
+    await viewer.locator('.turnMarker').getAttribute('data-corner'),
+  )
+  await chosen.tap()
+  assert.equal(await viewer.locator('.watchAngle[aria-pressed="true"]').count(), 0)
   await viewer.getByLabel('Stop watching').tap()
   await viewer.getByText('Stay here', { exact: true }).tap()
   for (const [width, height] of [

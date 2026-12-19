@@ -181,7 +181,6 @@ window.addEventListener('message', e=>{
   }
   if(cmd==='AUTHENTICATE')data={access_token:args.access_token,user:{id,username:'user'+id,discriminator:'0',avatar:null,public_flags:0},
     scopes:calls.filter(c=>c.cmd==='AUTHORIZE').at(-1).args.scope,expires:new Date(Date.now()+3600000).toISOString(),application:{id:'${applicationId}',description:'',name:'Orbit Ludo',icon:null}}
-  if(cmd==='GET_CHANNEL')data={id:'42',type:2,guild_id:'10',name:'Ludo Club',voice_states:[],messages:[]}
   if(cmd==='SET_ACTIVITY')data={name:'Orbit Ludo',type:0,created_at:Date.now(),...args.activity}
   if(cmd==='SUBSCRIBE')data={evt:f.evt}
   if(cmd==='OPEN_EXTERNAL_LINK')data={opened:true}
@@ -239,7 +238,7 @@ window.addEventListener('message', e=>{
     assert.deepEqual(grant.scope, guild && !firstRetry ? [...activityScopes, 'guilds'] : activityScopes)
     assert.equal(
       (await calls()).some((c) => c.cmd === 'GET_CHANNEL'),
-      guild && !firstRetry,
+      false,
     )
     assert.equal(grant.code_challenge_method, 'S256')
     assert.equal(grant.code_challenge, challenges.get(id))
@@ -300,6 +299,8 @@ try {
   await host.frame.getByRole('button', { name: 'Try again', exact: true }).click()
   const code = await host.lobby()
   const initial = await host.waitPresence('Waiting for players', 1)
+  assert.equal(initial.state, 'Classic · 3 seats open')
+  assert(!JSON.stringify(initial).includes(code))
   assert(initial.timestamps.start > Math.floor(Date.now() / 1000) - 120)
   await host.frame.locator('.discordInvite').click()
   await host.page.waitForFunction(() =>
@@ -383,14 +384,12 @@ try {
   await host.frame.locator('dialog .close').tap()
   await host.frame.locator('.language').tap()
   await inspect(390, 844, 'lobby')
-  await host.frame
-    .locator('body')
-    .evaluate(() =>
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: { writeText: () => Promise.reject(Error('Denied')) },
-      }),
-    )
+  await host.frame.locator('body').evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(Error('Denied')) },
+    }),
+  )
   await host.frame.getByLabel('Copy link', { exact: true }).click()
   const link = host.frame.locator('.inviteLink input')
   assert.equal(await link.inputValue(), origin + '/r/' + code)
@@ -400,14 +399,12 @@ try {
       (el: HTMLInputElement) => el.selectionEnd === el.value.length && el.selectionStart === 0,
     ),
   )
-  await host.frame
-    .locator('body')
-    .evaluate(() =>
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: { writeText: async (text: string) => Reflect.set(window, 'copied', text) },
-      }),
-    )
+  await host.frame.locator('body').evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text: string) => Reflect.set(window, 'copied', text) },
+    }),
+  )
   await host.frame.locator('.copyValue').click()
   await host.frame.getByText('Copied!', { exact: true }).first().waitFor()
   assert.equal(await link.evaluate(() => Reflect.get(window, 'copied')), origin + '/r/' + code)
@@ -491,7 +488,7 @@ try {
   assert((await web.cmd('join', { code, name: 'Web guest' })).state)
   const last = await launch('103')
   assert.equal(await last.lobby(), code)
-  await host.waitPresence('Waiting for players', 4)
+  assert.match((await host.waitPresence('Waiting for players', 4)).state, /Full table/)
   assert(await host.frame.locator('.discordInvite').isDisabled())
   const late = await launch('104')
   await late.frame.getByText(/room is full|room full/i).waitFor()
@@ -499,7 +496,7 @@ try {
   await host.frame.locator('.tabs button').nth(1).click()
   await host.frame.getByText(/start game/i).click()
   const presence = await host.waitPresence('Match in progress', 4)
-  assert.match(presence.state, /Teams/)
+  assert.match(presence.state, /Teams · 2v2 · Watch live/)
   assert.equal(presence.timestamps.start, initial.timestamps.start)
   assert(!JSON.stringify(presence).includes(code))
   await late.frame.getByRole('button', { name: 'Try again', exact: true }).click()
@@ -508,8 +505,23 @@ try {
   await late.frame.getByRole('button', { name: 'Watch match', exact: true }).click()
   await late.frame.locator('.boardDock').waitFor()
   await late.frame.locator('.audienceButton.observing').waitFor()
+  await late.page.waitForFunction(() =>
+    Reflect.get(window, 'calls').some(
+      (c: { cmd: string; args: { activity?: { details: string } } }) =>
+        c.cmd === 'SET_ACTIVITY' && c.args.activity?.details === 'Watching a match',
+    ),
+  )
+  const viewing = (await late.calls()).filter((c) => c.cmd === 'SET_ACTIVITY').at(-1)!.args.activity!
+  assert(!viewing.party && !JSON.stringify(viewing).includes(code))
+  assert.match(viewing.state, /Spectating/)
   assert.equal(await late.frame.locator('.chatBtn,.reactToggle,.rollPad:enabled').count(), 0)
   await host.frame.locator('.audienceButton b').filter({ hasText: '1' }).waitFor()
+  assert.equal(await late.frame.locator('.watchAngle').count(), 4)
+  await late.frame.locator('.score.active .watchAngle').click()
+  await late.frame.locator('.score[data-corner="3"] .watchAngle[aria-pressed="true"]').waitFor()
+  assert.equal(await late.frame.locator('.rollPad:enabled,.choices button').count(), 0)
+  if (process.env.UI_OUT)
+    await late.page.screenshot({ path: join(process.env.UI_OUT, 'spectator-angle.png') })
   await late.frame.locator('.audienceButton').click()
   assert.equal(await late.frame.locator('.inviteLink input').inputValue(), origin + '/r/' + code + '?watch=1')
   for (const [width, height] of [
@@ -519,7 +531,10 @@ try {
     [844, 390],
   ]) {
     await late.page.setViewportSize({ width, height })
-    await late.page.waitForTimeout(120)
+    await late.frame.locator('body').evaluate(async () => {
+      for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame)
+    })
+    await late.page.waitForTimeout(220)
     assert(
       await late.frame.locator('dialog section').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       'spectator share overflow ' + width,
@@ -530,6 +545,15 @@ try {
   await late.frame.locator('.close').click()
   await late.page.reload()
   await late.frame.locator('.audienceButton.observing').waitFor()
+  await late.page.waitForFunction(() =>
+    Reflect.get(window, 'calls').some(
+      (c: { cmd: string; args: { activity?: { details: string } } }) =>
+        c.cmd === 'SET_ACTIVITY' && c.args.activity?.details === 'Watching a match',
+    ),
+  )
+  const renewedViewing = (await late.calls()).filter((c) => c.cmd === 'SET_ACTIVITY').at(-1)!.args.activity!
+  assert(!renewedViewing.party && !JSON.stringify(renewedViewing).includes(code))
+  assert.match(renewedViewing.state, /Spectating/)
   await late.frame.locator('.boardDock').waitFor()
   const guestStorage = await late.frame
     .locator('body')

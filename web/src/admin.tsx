@@ -1041,7 +1041,7 @@ export default function Admin() {
                 placeholder={
                   activity
                     ? l('Search activity', 'কার্যক্রম খুঁজুন')
-                    : l('Room, name, source or channel', 'রুম, নাম, উৎস বা চ্যানেল')
+                    : l('Room, name, ID or server', 'রুম, নাম, আইডি বা সার্ভার')
                 }
                 onChange={(e) => search(e.target.value)}
               />

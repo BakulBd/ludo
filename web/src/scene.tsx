@@ -215,7 +215,7 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
   }, [size.width, size.height, low, props.resolution, invalidate])
   const { pieces, path, rot, occupied, targetSize } = useMemo(
     () => layout(props),
-    [g, select, props.me, props.fixed, props.ready],
+    [g, select, props.me, props.perspective, props.fixed, props.ready],
   )
   const base = useMemo(() => table(low), [low])
   useLayoutEffect(() => {

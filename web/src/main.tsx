@@ -280,6 +280,8 @@ function App() {
     ),
     [online, setOnline] = useState(false),
     [busy, setBusy] = useState(false)
+  // A spectator's viewpoint must never change their seat, turn or legal moves.
+  const [angle, setAngle] = useState<{ game: string; seat: number }>()
   const [viewers, showViewers] = useState(0)
   const watching = !!r?.spectating
   const [hot, setHot] = useState(false)
@@ -819,12 +821,6 @@ function App() {
       })
       .on('policy', setPolicy)
       .on('connect', () => {
-        if (embedded && activity) {
-          const connection = socket.id
-          void activity.channel().then((info) => {
-            if (info && socket.connected && socket.id === connection) socket.emit('activityChannel', info)
-          })
-        }
         renewing = false
         setCookieIssue(false)
         renewed = false
@@ -1243,7 +1239,8 @@ function App() {
   const animating = rolling || (last?.kind === 'move' && !ready)
   const fixed = local && !solo
   const displayed = (animating || (fixed && !ready)) && last ? last.by : (g?.turn ?? me)
-  const corner = (i: number) => boardCorner(i, seat, fixed)
+  const perspective = watching && angle && angle.game === g?.id ? angle.seat : undefined
+  const corner = (i: number) => boardCorner(i, perspective ?? seat, fixed)
   // Map the clockwise seat indices to the two rows of the board as seen by this player.
   const positions = g?.order.length === 2 ? [3, 1, 0, 2] : [0, 1, 3, 2]
   const boardOrder =
@@ -1315,6 +1312,17 @@ function App() {
               aria-current={active ? 'true' : undefined}
               title={[name(i), color(i), teamName, status].filter(Boolean).join(' · ')}
             >
+              {watching && !result && (
+                <button
+                  type="button"
+                  className="watchAngle"
+                  aria-pressed={perspective === i}
+                  aria-label={l('View from ', 'যাঁর দিক থেকে দেখবেন · ') + name(i) + ' · ' + color(i)}
+                  onClick={() => setAngle(perspective === i ? undefined : { game: g.id, seat: i })}
+                >
+                  {perspective === i && <Eye size={14} aria-hidden="true" />}
+                </button>
+              )}
               <span className="portrait">
                 <Avatar i={player.avatar} photo={player.photo} />
                 {status && !result && (
@@ -1479,7 +1487,9 @@ function App() {
                     : fixed
                       ? l('Tap the die beside your name', 'নিজের নামের পাশের পাশা চাপুন')
                       : watching
-                        ? l('Watching live', 'সরাসরি দেখছেন') + ' · ' + mode(team)
+                        ? perspective === undefined
+                          ? l('Tap a player to rotate the board', 'বোর্ড ঘোরাতে খেলোয়াড়ের নাম চাপুন')
+                          : l('Viewing from ', 'দেখছেন · ') + name(perspective) + ' · ' + color(perspective)
                         : mode(team)}
     </div>
   )
@@ -2105,6 +2115,7 @@ function App() {
                 game={g}
                 offset={offset.current}
                 me={seat}
+                perspective={perspective}
                 fixed={fixed}
                 active={displayed}
                 select={ready ? sel : undefined}
@@ -2362,7 +2373,7 @@ function App() {
                 <>
                   <div className="observerLine">
                     <Eye size={18} />
-                    {viewers} {l('watching', 'জন দেখছেন')}
+                    {viewers} / 32 {l('watching', 'জন দেখছেন')}
                   </div>
                   <p>
                     {l(
@@ -2370,7 +2381,15 @@ function App() {
                       'কোড পেলে বন্ধুরা বোর্ড ও ইমোজি দেখতে পারবেন। রুমের চ্যাট দর্শকেরা দেখবেন না।',
                     )}
                   </p>
-                  {host && !r.locked && (
+                  {watching && g && (
+                    <p className="angleHelp">
+                      {l(
+                        'Tap a player card to bring their pieces to your side. Tap it again to reset the board.',
+                        'যাঁর দিক থেকে দেখতে চান তাঁর নাম চাপুন। আগের অবস্থায় ফিরতে আবার চাপুন।',
+                      )}
+                    </p>
+                  )}
+                  {host && !r.locked && !r.viewingLocked && (
                     <label className="observerToggle">
                       <input
                         type="checkbox"
