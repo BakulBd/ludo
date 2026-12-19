@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { activityOrigin, type ActivityAccess } from '../shared/discord.ts'
 import { service } from '../server/service.ts'
 import { client, origin, wait } from './client.ts'
+import { playerCsv } from '../web/src/admin-export.ts'
 import { fixture } from './discord-fixture.ts'
 
 async function boot(t: TestContext, file = ':memory:', mode = 'signed') {
@@ -204,6 +205,15 @@ test('admin ping tracks mixed web / Discord seats, multiple tabs and disconnects
     serverName: 'Ludo Club',
     serverStatus: 'verified',
   })
+  // Identifiers may be copied from a live seat for support, not bulk-exported.
+  const exported = structuredClone(report.rooms)
+  const profile = exported[0].links[me]!.discord!
+  profile.userId = '1000000000000000001'
+  profile.serverId = '2000000000000000002'
+  const csv = playerCsv(exported)
+  assert.match(csv, /"Discord username","Discord server"/)
+  assert.match(csv, /"Player 101","Ludo Club"/)
+  assert.doesNotMatch(csv, /channel|1000000000000000001|2000000000000000002|Untrusted label/i)
   assert.equal(report.rooms[0].arrivals[me]?.source, 'Discord')
   assert.equal(report.rooms[0].arrivals[me]?.entry, 'activity')
   assert.equal(report.traffic.find((v) => v.source === 'Discord')?.n, 1)
