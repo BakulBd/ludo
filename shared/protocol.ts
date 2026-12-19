@@ -76,6 +76,7 @@ export type Request = {
   action: string
   code?: string
   fromCode?: string
+  newTable?: true
   open?: boolean
   activitySeat?: string
   v?: number

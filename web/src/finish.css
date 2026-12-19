@@ -862,16 +862,62 @@ img.avatar {
   padding-block: max(12px, var(--inset-top)) max(12px, var(--inset-bottom));
 }
 .activityLaunch section {
-  width: min(420px, 100%);
+  width: min(440px, 100%);
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   display: grid;
   justify-items: center;
   gap: 12px;
   padding: clamp(16px, 5vw, 32px);
 }
+.activityIdentity,
+.activityFoot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  max-width: 100%;
+}
+.activityIdentity img {
+  filter: drop-shadow(0 4px 10px #9787ff45);
+}
+.activityLaunch h1 em {
+  display: inline;
+}
 .activityLaunch h1 {
-  font: 800 clamp(32px, 9vw, 52px)/1 var(--round);
+  font: 800 clamp(26px, 8.8vw, 42px)/1 var(--round);
+  margin: 0 0 6px;
+}
+.activityMenu {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.activityMenu .returnActivity {
+  border-radius: 16px;
+  font-size: 16px;
+  min-height: 44px;
+  font-weight: 800;
+}
+.activityLaunch .activityMenu button {
+  width: 100%;
+  gap: 8px;
+  justify-content: center;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 8px;
+}
+.activityLaunch .activityFoot .language {
+  padding: 4px 12px;
+  min-height: 38px;
+}
+.activityFoot .policies {
   margin: 0;
+  padding: 0;
+  font-size: 14px;
 }
 .activityLaunch strong {
   color: #c2c8ff;
@@ -961,7 +1007,7 @@ img.avatar {
     gap: 8px;
     padding: 12px;
   }
-  .activityLaunch section > img {
+  .activityLaunch .activityIdentity img {
     display: none;
   }
   .activityLaunch h1 {
@@ -1513,7 +1559,7 @@ dialog[open] {
 @media (max-height: 400px) and (min-width: 510px) {
   .activityLaunch section:has(.roomCode) {
     width: min(100%, 680px);
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     align-items: center;
     column-gap: 14px;
   }
@@ -1521,9 +1567,45 @@ dialog[open] {
     grid-area: 1 / 2 / 4;
     border: 0;
   }
+  .activityLaunch .activityChoices .activityFoot {
+    grid-area: 4 / 1 / auto / -1;
+  }
   .activityLaunch section:has(.roomCode) .gold {
     font-size: 16px;
     padding-inline: 4px;
+  }
+}
+@media (max-height: 360px) and (max-width: 509px) {
+  .app.activityLaunch section.activityChoices {
+    padding-block: 6px;
+    gap: 4px;
+  }
+  .activityLaunch section.activityChoices .activityIdentity {
+    display: none;
+  }
+  .activityLaunch .activityChoices .activityMenu {
+    gap: 8px;
+  }
+  .app.activityLaunch .activityChoices .activityMenu button {
+    min-height: 36px;
+    padding: 5px;
+    font-size: 15px;
+  }
+  .activityLaunch .activityChoices .activityFoot {
+    gap: 3px;
+  }
+}
+@media (max-width: 319px) {
+  .activityMenu svg {
+    display: none;
+  }
+  .activityLaunch .activityMenu .returnActivity {
+    font-size: 14px;
+    padding-inline: 2px;
+    min-height: 36px;
+  }
+  .activityFoot .policies {
+    font-size: 12px;
   }
 }
 .admin .matchStats {

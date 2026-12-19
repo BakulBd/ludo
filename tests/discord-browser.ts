@@ -455,8 +455,10 @@ try {
   await visitor.frame.getByText('Go home', { exact: true }).tap()
   for (const [width, height] of [
     [163, 473],
+    [320, 277],
     [320, 568],
     [568, 320],
+    [1488, 744],
     [390, 844],
   ]) {
     await visitor.page.setViewportSize({ width, height })
@@ -467,10 +469,54 @@ try {
       JSON.stringify({ width, height, field }),
     )
     if (process.env.UI_OUT)
-      await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'away-' + width + '.png') })
+      await visitor.page.screenshot({
+        path: join(process.env.UI_OUT, 'away-' + width + 'x' + height + '.png'),
+      })
+    for (const selector of [
+      '.newTable',
+      '.returnActivity',
+      '.roomCode button[type=submit], .roomCode > div button',
+    ]) {
+      const box = await visitor.frame.locator(selector).first().boundingBox()
+      assert(
+        box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1,
+        JSON.stringify({ selector, width, height, box }),
+      )
+    }
   }
+  await visitor.frame.locator('.activityFoot .language').tap()
+  await visitor.frame.getByRole('button', { name: 'নতুন খেলা শুরু করুন' }).waitFor()
+  if (process.env.UI_OUT) await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'new-bn.png') })
+  await visitor.frame.locator('.activityFoot .language').tap()
+  await visitor.frame.getByRole('button', { name: 'Play new game' }).tap()
+  const fresh = await visitor.lobby()
+  assert.notEqual(fresh, code)
+  assert.notEqual(fresh, target.code)
+  assert(await visitor.frame.locator('.tabs button').first().isEnabled())
+  await visitor.frame.getByRole('button', { name: 'Share room', exact: true }).tap()
+  assert.equal(await visitor.frame.locator('input[readonly]').inputValue(), origin + '/r/' + fresh)
+  assert(!(await visitor.calls()).some((c) => c.cmd === 'OPEN_INVITE_DIALOG'))
+  if (process.env.UI_OUT) await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'new-share.png') })
+  await visitor.page.reload()
+  assert.equal(await visitor.lobby(), fresh)
+  assert(!JSON.stringify(await visitor.calls()).includes(fresh))
+  const invited = await client(url)
+  assert((await invited.cmd('join', { code: fresh, name: 'Guest' })).state)
+  await visitor.frame.getByText(/start game/i).click()
+  await visitor.frame.locator('.boardDock').waitFor()
+  await visitor.frame.locator('.goHome').tap()
+  await visitor.frame.getByText('Go home', { exact: true }).tap()
+  assert.equal(await input.inputValue(), fresh)
+  await visitor.frame.locator('form.roomCode > div button').tap()
+  await visitor.frame.locator('.boardDock').waitFor()
+  await visitor.frame.locator('.goHome').tap()
+  await visitor.frame.getByText('Go home', { exact: true }).tap()
   await visitor.frame.getByText('Return to Activity').tap()
   assert.equal(await visitor.lobby(), code)
+  invited.s.disconnect()
+  console.log(
+    'New Discord table, private invitation, reload, play, leave, rejoin and return to original table passed',
+  )
   await visitor.frame.locator('.goHome').tap()
   await visitor.frame.getByText('Go home', { exact: true }).tap()
   await visitor.frame.getByText('Return to Activity').waitFor()
@@ -492,6 +538,7 @@ try {
   assert(await host.frame.locator('.discordInvite').isDisabled())
   const late = await launch('104')
   await late.frame.getByText(/room is full|room full/i).waitFor()
+  assert(await late.frame.locator('.newTable').isEnabled())
   await host.page.bringToFront()
   await host.frame.locator('.tabs button').nth(1).click()
   await host.frame.getByText(/start game/i).click()
@@ -565,7 +612,8 @@ try {
   await late.frame.getByLabel('Stop watching').click()
   await late.frame.getByText('Go home', { exact: true }).click()
   await late.frame.getByText('Return to Activity').waitFor()
-  await late.frame.locator('#externalRoom').fill('')
+  assert.equal(await late.frame.locator('#externalRoom').inputValue(), '')
+  assert(await late.frame.locator('.newTable').isEnabled())
   await host.frame.locator('.audienceButton b').waitFor({ state: 'detached' })
   console.log('Discord spectator, private link, read-only board, reload and exit OK')
   await host.frame.locator('.boardDock canvas').first().waitFor()
@@ -695,6 +743,7 @@ try {
   await host.frame.locator('.goHome').click()
   await host.frame.getByText('Go home', { exact: true }).click()
   await host.frame.getByText('Return to Activity').waitFor()
+  assert(await host.frame.locator('.newTable').isEnabled())
   await host.page.evaluate(
     ({ applicationId, activityOrigin }) => {
       document.querySelector('iframe')!.contentWindow!.postMessage(

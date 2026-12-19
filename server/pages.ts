@@ -139,6 +139,13 @@ export function publicPages(app: Express) {
         ),
       ],
       [
+        l('Start a new table', 'নতুন টেবিলে খেলুন'),
+        l(
+          'Choose Home, then Go home and Play new game. If others are still playing, use Share room to send friends the new code or link. They can paste it into Join by code. Return to Activity takes you back to the shared table.',
+          'হোম থেকে হোমে ফিরুন চাপুন। তারপর নতুন খেলা শুরু করুন বেছে নিন। আগের টেবিলে অন্যরা থাকলে রুম শেয়ার করুন থেকে নতুন কোড বা লিংক পাঠান। বন্ধুরা কোড দিয়ে যোগ দিন বেছে নিয়ে সেটি দিতে পারবেন। আগের টেবিলে যেতে Activity-তে ফিরুন চাপুন।',
+        ),
+      ],
+      [
         l('Choose your game', 'খেলার ধরন বাছুন'),
         l(
           'Play Classic with 2–4 people or pair up for 2v2. On your turn, tap the die and then a glowing piece.',

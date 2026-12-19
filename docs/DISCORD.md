@@ -159,3 +159,11 @@ Privacy এবং Terms পাতায় ওয়েব ও Activity, প্রো�
 | গাইড ও ছবি | `README.md`, `docs/QA.md`, `docs/DISCORD.md`, `docs/discord/`, `docs/screenshots/discord-*.png` |
 
 `npm test` এবং `npm run build && npm run test:discord` চালাতে Node 24, OpenSSL ও Chrome লাগবে। SDK, গেম, ডেটাবেস ও স্থানীয় TLS সংযোগ বাস্তব। Discord parent, OAuth, server API এবং avatar CDN সিমুলেট করা হয়। পরীক্ষার জন্য আসল credentials লাগে না। [লবি](screenshots/discord-lobby.png) · [বোর্ড](screenshots/discord-game.png) · [ল্যান্ডস্কেপ](screenshots/discord-landscape.png)
+
+## টেবিল ছাড়ার পর নতুন খেলা
+
+**Home → Go home → Play new game** চাপলে নতুন লবি তৈরি হয়। **Return to Activity** চাপলে মূল টেবিলে ফেরা যায়। রুম পূর্ণ থাকলে বা খেলা শুরু হয়ে গেলে অন্য টেবিলও খোলা যায়।
+
+- মূল টেবিলে খেলোয়াড় থাকলে নতুন লবির **Share room** থেকে কোড বা লিংক পাঠান। বন্ধুরা **Join by code** দিয়ে ঢুকতে পারবেন। সরাসরি Discord আমন্ত্রণ মূল টেবিলেই যায়।
+- সবাই নিজে টেবিল ছেড়ে গেলে প্রথম নতুন খেলাটি Discord-এর মূল টেবিল হয়। কারও সংযোগ সাময়িক বিচ্ছিন্ন হলে আগের টেবিলের আমন্ত্রণ অক্ষুণ্ণ থাকে।
+- সক্রিয় খেলা থেকে বের হলে আপনার জায়গায় বট খেলতে পারে। ব্যক্তিগত রুমে ফেরার জন্য কোড বা লিংকটি রেখে দিন।

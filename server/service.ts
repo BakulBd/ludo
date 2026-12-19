@@ -79,6 +79,7 @@ const schema = z.strictObject({
   action: z.uuid(),
   code: roomCode,
   fromCode: roomCode,
+  newTable: z.literal(true).optional(),
   activitySeat: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -130,6 +131,7 @@ export type RecordRoom = Omit<Room, 'players' | 'game'> & {
   stats?: PlayerStats[]
   partialStats?: boolean
   instance?: string
+  activityCreation?: string
   players: (Guest | null)[]
   channel: string
   autoAt?: number
@@ -744,7 +746,7 @@ export function service(
       game: r.game,
       stats: r.stats,
       partialStats: r.partialStats,
-      discord: !!r.instance,
+      discord: !!r.instance || r.cohort?.platform === 'Discord',
     }
   }
   const archive = matchHistory(app, db, clock, hash)
@@ -826,7 +828,7 @@ export function service(
               watch: '',
               expires: r.expires,
               autoAt: 0,
-              discord: !!r.instance,
+              discord: !!r.instance || r.cohort?.platform === 'Discord',
             }))
           : [],
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
@@ -1335,6 +1337,8 @@ export function service(
       const q = valid.data,
         now = clock()
       try {
+        if (q.newTable && (q.cmd !== 'activity' || q.code || q.fromCode || q.activitySeat))
+          return reply('invalid')
         if (q.cmd === 'unwatch') {
           if (q.code === s.data.spectating) audience.leave(s)
           return reply()
@@ -1381,6 +1385,10 @@ export function service(
         }
         if (s.data.spectating) return reply('observer')
         let previous: RecordRoom | undefined
+        let abandoned: RecordRoom | undefined
+        let bindInstance = true
+        const old = seen.get(uid, q.action)
+        const creation = q.newTable && identity ? hash(identity.instance + '/' + q.action) : undefined
         if ((q.fromCode || q.activitySeat) && q.cmd !== 'activity') return reply('invalid')
         if (q.cmd === 'activity') {
           if (!identity) return reply('session')
@@ -1390,6 +1398,22 @@ export function service(
           let mapped = rooms.get(instances.get(identity.instance) || '')
           if (mapped?.expires && mapped.expires <= now) {
             remove(mapped.code)
+            mapped = undefined
+          }
+          // An occupied Activity remains the destination for native invitations.
+          // A second table uses personal seat recovery and code/link invitations.
+          if (q.newTable) {
+            if (old) {
+              const created = rooms.get(String(old.code))
+              if (!created) return reply('expired')
+              if (created.activityCreation !== creation || locate(created, uid) < 0) return reply('seat')
+              q.code = created.code
+            } else if (mapped) {
+              // A temporary disconnect must never redirect a friend's invite.
+              // Only move the native entry point when everyone explicitly left.
+              if (mapped.players.some((p) => p && !p.left)) bindInstance = false
+              else abandoned = { ...mapped, instance: undefined }
+            }
             mapped = undefined
           }
           if (q.activitySeat && !q.code && !q.fromCode && s.rooms.size === 1) {
@@ -1420,7 +1444,6 @@ export function service(
         )
           return reply('seat')
         if (['join', 'sync'].includes(q.cmd) && !allow('search' + ip, 180)) return reply('slow')
-        const old = seen.get(uid, q.action)
         code = String(old?.code || q.code || '')
         if (old) {
           const cached = rooms.get(code)
@@ -1469,7 +1492,8 @@ export function service(
         const r: RecordRoom | undefined = fresh
           ? {
               code,
-              instance: identity?.instance,
+              instance: bindInstance ? identity?.instance : undefined,
+              activityCreation: creation,
               cohort: cohort(day(), !!identity, s.handshake.auth?.context),
               channel: randomUUID(),
               v: 0,
@@ -1544,7 +1568,7 @@ export function service(
             p.name = identity.name
             p.portrait = identity.portrait
           }
-          if (!previous) s.join(code)
+          if (!previous && !abandoned) s.join(code)
           if (p.online && !previous) {
             if (updated) commit(r)
             return reply()
@@ -1651,7 +1675,17 @@ export function service(
           apply(r, i, q, now)
         }
         reconcile(r, now, retention)
-        if (previous) {
+        if (abandoned) {
+          // Change both persisted rooms atomically. The old match stays
+          // resumable by code until its normal expiry.
+          commit(r, uid, q.action, false, {
+            previous: abandoned,
+            detach: () => {
+              instances.delete(identity!.instance)
+              s.join(code)
+            },
+          })
+        } else if (previous) {
           // Only surrender the old seat after all destination checks succeed.
           // A second window still in the old lobby keeps its own subscription.
           const source = structuredClone(previous)

@@ -397,6 +397,80 @@ test('Discord lobby switch is atomic, retry-safe and keeps the Activity with its
   assert.equal((await h.cmd('activity', { code: fromCode, fromCode: code })).error, 'started')
   assert((await h.cmd('sync')).state?.game)
 })
+test('Discord new game keeps the live Activity, works by code and recovers the same private host once', async (t) => {
+  const f = await boot(t)
+  const host = await f.user(),
+    friend = await f.user('102'),
+    web = await client(f.url)
+  const first = (await host.cmd('activity')).state!
+  await friend.cmd('activity')
+  await host.cmd('sync')
+  const game = (await host.cmd('start')).state!.game!
+  const create = { newTable: true as const, code: undefined, action: randomUUID() }
+  assert.equal((await host.cmd('activity', create)).error, 'seat')
+  assert.equal((await web.cmd('activity', create)).error, 'session')
+  assert.equal((await web.cmd('create', create)).error, 'invalid')
+  await host.cmd('leave')
+  assert.equal((await host.cmd('activity', { ...create, code: first.code })).error, 'invalid')
+  const table = (await host.cmd('activity', create)).state!
+  assert.notEqual(table.code, first.code)
+  assert.equal(table.game, null)
+  assert.equal(table.activityRoom, false)
+  assert(table.players[table.me]?.host && table.activitySeat)
+  assert(!JSON.stringify(table).includes('activityCreation'))
+  assert.equal((await host.cmd('activity', create)).state?.code, table.code)
+  assert.equal((await host.cmd('activity', { ...create, action: randomUUID() })).error, 'seat')
+  assert.equal((await (await f.user('103')).cmd('activity')).error, 'started')
+  assert.equal((await friend.cmd('sync')).state!.game?.id, game.id)
+  assert((await web.cmd('join', { name: 'Dawn', code: table.code })).state)
+  const invited = await f.user('104')
+  assert.equal((await invited.cmd('activity', { code: table.code })).state?.code, table.code)
+  host.s.disconnect()
+  await wait()
+  const back = await f.user()
+  assert.equal((await back.cmd('activity', create)).state?.me, table.me)
+  assert.equal(back.v.code, table.code)
+  assert.equal(back.v.players.filter(Boolean).length, 3)
+  await back.cmd('leave')
+  assert.equal((await back.cmd('activity', create)).error, 'seat')
+  assert.equal((await back.cmd('activity', { code: undefined })).state?.game?.id, game.id)
+})
+test('Play new game after the last player leaves gives friends a fresh native Discord table', async (t) => {
+  const f = await boot(t)
+  const host = await f.user()
+  const old = (await host.cmd('activity')).state!
+  await host.cmd('leave')
+  const table = (await host.cmd('activity', { newTable: true, code: undefined })).state!
+  assert.notEqual(table.code, old.code)
+  assert(table.activityRoom && table.players[table.me]?.host)
+  assert.equal((await (await f.user('102')).cmd('activity')).state?.code, table.code)
+})
+test('New games replace an explicitly abandoned match but keep detached players and old codes recoverable', async (t) => {
+  const f = await boot(t)
+  const host = await f.user(),
+    other = await f.user('102')
+  const first = (await host.cmd('activity')).state!
+  await other.cmd('activity')
+  await host.cmd('sync')
+  const id = (await host.cmd('start')).state!.game!.id
+  await host.cmd('leave')
+  other.s.disconnect()
+  await wait()
+  const fresh = { newTable: true as const, code: undefined }
+  const second = (await host.cmd('activity', fresh)).state!
+  assert.equal(second.activityRoom, false)
+  const back = await f.user('102')
+  assert.equal((await back.cmd('activity')).state?.game?.id, id)
+  await host.cmd('leave')
+  await back.cmd('leave')
+  const third = (await host.cmd('activity', fresh)).state!
+  assert(third.activityRoom && third.players[third.me]?.host)
+  assert.notEqual(third.code, first.code)
+  assert.equal((await (await f.user('103')).cmd('activity')).state?.code, third.code)
+  assert.equal((await back.cmd('activity', { code: first.code })).state?.game?.id, id)
+  assert.equal(back.v.activityRoom, false)
+  assert.equal((await (await f.user('104')).cmd('activity')).state?.code, third.code)
+})
 test('Full room keeps the original Discord host, duplicate windows stay in their own rooms', async (t) => {
   const f = await boot(t)
   const d = await f.user(),

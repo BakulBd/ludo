@@ -22,6 +22,8 @@ Short captures knock the other piece into a single tumble. A move of four or mor
 
 ## Discord Activity
 
+After leaving a table, choose **Play new game** to host a fresh lobby or **Return to Activity** to go back to the shared table. When friends are still at the original table, send your new **Share room** code or link to the people you want to join. They can enter it under **Join by code** in Discord or open the link in a browser.
+
 [বাংলা setup, verification and rollback guide](docs/DISCORD.md) · [Activity artwork](docs/discord) · [Phone lobby](docs/screenshots/discord-lobby.png)
 
 Launch from Discord to join the shared Activity table. **Join by code** sits next to **Invite Friends**. A six-character code or private link switches only your seat, and the original room stays intact if the destination is unavailable. On smaller screens, open **Rules** to review the settings. A reload in the same tab can restore a private seat when session storage is available. Keep the room code if you plan to close the Activity.

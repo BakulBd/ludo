@@ -341,7 +341,7 @@ function App() {
   }, [])
   const [activityStatus, setActivityStatus] = useState(embedded ? 'loading' : '')
   const activityPaused = useRef(false)
-  const activityJoin = useRef<(code?: string) => void>(() => {})
+  const activityJoin = useRef<(code?: string, newTable?: boolean) => void>(() => {})
   useEffect(() => {
     if (embedded) activity?.publish(online ? r : undefined)
   }, [online, r])
@@ -578,7 +578,12 @@ function App() {
     setTray(false)
     if (embedded) {
       activityPaused.current = true
-      if (lastRoom?.game && lastRoom.game.phase !== 'finished' && !lastRoom.activityRoom)
+      if (
+        lastRoom?.game &&
+        lastRoom.game.phase !== 'finished' &&
+        !lastRoom.activityRoom &&
+        !lastRoom.spectating
+      )
         setCode(lastRoom.code)
       setActivityStatus('away')
       return
@@ -721,6 +726,7 @@ function App() {
     if (cmd === 'swap') setSwap(undefined)
   }
   useEffect(() => {
+    type Entry = { code?: string; createId?: ReturnType<typeof crypto.randomUUID> }
     let booting = false,
       blocked = false,
       renewing = false,
@@ -730,20 +736,28 @@ function App() {
       retrySync = 0,
       renewActivity = false,
       renewed = false,
-      nextRoom: string | undefined,
+      nextRoom: Entry | undefined,
       joiningActivity = false
-    async function enterActivity(code?: string) {
+    async function enterActivity(entry: Entry) {
       if (joiningActivity || !socket.connected) return
+      const { code, createId } = entry
+      const connection = socket.id
+      nextRoom = entry
       joiningActivity = true
       activityPaused.current = false
       if (!current.current) setActivityStatus('loading')
-      const response = await send({
-        cmd: 'activity',
-        code,
-        activitySeat: code ? undefined : activity?.seat(),
-      })
+      const response = await send(
+        createId
+          ? { cmd: 'activity', newTable: true }
+          : { cmd: 'activity', code, activitySeat: code ? undefined : activity?.seat() },
+        createId,
+      )
+      // A reconnect retries the same creation receipt. Ignore a late reply
+      // from the previous socket instead of overwriting the recovered table.
+      if (!socket.connected || socket.id !== connection) return
+      nextRoom = undefined
       joiningActivity = false
-      if (!socket.connected || activityPaused.current) return
+      if (activityPaused.current) return
       if (response.state && !response.error) {
         receive(response, true)
         setManual('')
@@ -755,15 +769,18 @@ function App() {
       }
       setOnline(true)
     }
-    activityJoin.current = (code) => {
+    activityJoin.current = (code, newTable) => {
+      if (joiningActivity || lock.current) return
+      const entry = { code, createId: newTable ? crypto.randomUUID() : undefined }
+      if (newTable) activity?.rememberSeat()
       renewed = false
       blocked = false
       if (!socket.connected) {
-        nextRoom = code
+        nextRoom = entry
         activityPaused.current = false
         setActivityStatus('loading')
         void init()
-      } else void enterActivity(code)
+      } else void enterActivity(entry)
     }
     function recover() {
       if (current.current?.code === localCode) return
@@ -862,9 +879,7 @@ function App() {
         return
       }
       if (embedded && (connected || !c)) {
-        const code = nextRoom || c
-        nextRoom = undefined
-        if (!activityPaused.current) await enterActivity(code)
+        if (!activityPaused.current) await enterActivity(nextRoom ?? { code: c })
         else setOnline(true)
         return
       }
@@ -922,6 +937,7 @@ function App() {
         if (e.message === 'session') recover()
       })
       .on('disconnect', (reason) => {
+        joiningActivity = false
         playback.reset()
         setOnline(false)
         if (reason === 'io server disconnect') {
@@ -1676,6 +1692,11 @@ function App() {
           {watchLabel}
         </button>
       )}
+      {!r && code && !valid && (
+        <small role="status">
+          {l('Enter a six-character code or invite link.', '৬ অক্ষরের রুম কোড বা লিংক দিন।')}
+        </small>
+      )}
       {r && (
         <small role="status">
           {joinError
@@ -1695,16 +1716,21 @@ function App() {
   if (embedded && (!r || activityStatus)) {
     const loading = activityStatus === 'loading'
     const away = activityStatus === 'away'
+    const choose = !loading && !r && (online || away)
     return (
       <>
         <Sky />
         <main className="app activityLaunch">
-          <section className="panel">
-            <img src="/orbit.svg" width="76" height="76" alt="" />
-            <h1>
-              Orbit <em>Ludo</em>
-            </h1>
-            <strong>Discord Activity</strong>
+          <section className={'panel' + (choose ? ' activityChoices' : '')}>
+            <div className="activityIdentity">
+              <img src="/orbit.svg" width="60" height="60" alt="" />
+              <div>
+                <h1>
+                  Orbit <em>Ludo</em>
+                </h1>
+                <strong>Discord Activity</strong>
+              </div>
+            </div>
             <p role="status">
               {loading
                 ? l('Connecting to your table…', 'রুমে সংযোগ হচ্ছে…')
@@ -1712,31 +1738,48 @@ function App() {
                   ? l('You left the table.', 'আপনি রুম ছেড়েছেন।')
                   : l(...(errors[activityStatus] || errors.server))}
             </p>
-            {online && !valid && ['full', 'started'].includes(activityStatus) && (
-              <button
-                className="glass watchChoice"
-                disabled={busy}
-                onClick={() => spectate(valid ? cn : undefined)}
-              >
-                <Eye />
-                {watchLabel}
-              </button>
-            )}
             {!loading && (
-              <button
-                className="gold"
-                onClick={() => {
-                  setCode('')
-                  activityJoin.current()
-                }}
-              >
-                <RefreshCw size={18} />
-                {away ? l('Return to Activity', 'Activity-তে ফিরুন') : l('Try again', 'আবার চেষ্টা করুন')}
-              </button>
+              <div className="activityMenu">
+                {choose && (
+                  <button
+                    className="gold newTable"
+                    disabled={busy || !policy.accepting}
+                    onClick={() => activityJoin.current(undefined, true)}
+                  >
+                    <Plus size={21} aria-hidden="true" />
+                    {policy.accepting
+                      ? l('Play new game', 'নতুন খেলা শুরু করুন')
+                      : l('New rooms paused', 'নতুন রুম খোলা বন্ধ')}
+                  </button>
+                )}
+                {online && !valid && ['full', 'started'].includes(activityStatus) && (
+                  <button
+                    className="glass watchChoice"
+                    disabled={busy}
+                    onClick={() => spectate(valid ? cn : undefined)}
+                  >
+                    <Eye />
+                    {watchLabel}
+                  </button>
+                )}
+                <button
+                  className={choose ? 'glass returnActivity' : 'gold'}
+                  disabled={busy}
+                  onClick={() => {
+                    setCode('')
+                    activityJoin.current()
+                  }}
+                >
+                  <RefreshCw size={18} />
+                  {away ? l('Return to Activity', 'Activity-তে ফিরুন') : l('Try again', 'আবার চেষ্টা করুন')}
+                </button>
+              </div>
             )}
             {!loading && online && !r && roomForm}
-            {lang}
-            {policies}
+            <div className="activityFoot">
+              {lang}
+              {policies}
+            </div>
             {manual && (
               <input
                 aria-label={l('Copy link', 'লিংক কপি')}
@@ -2007,7 +2050,9 @@ function App() {
                     disabled={!!r.locked || r.players.every(Boolean) || !online}
                     onClick={async () => {
                       noteInvite()
-                      if (!r.activityRoom || !(await activity?.invite())) setManual(invite)
+                      if (!r.activityRoom) setModal('links')
+                      else if (!(await activity?.invite()) && current.current?.code === r.code)
+                        setManual(invite)
                     }}
                   >
                     <UsersRound size={18} />
@@ -2015,7 +2060,9 @@ function App() {
                       ? l('Lobby locked', 'রুম লক করা')
                       : r.players.every(Boolean)
                         ? l('Room full', 'রুম পূর্ণ')
-                        : l('Invite Friends', 'বন্ধুদের ডাকুন')}
+                        : r.activityRoom
+                          ? l('Invite Friends', 'বন্ধুদের ডাকুন')
+                          : l('Share room', 'রুম শেয়ার করুন')}
                   </button>
                   <button
                     className="joinByCode"
@@ -2456,6 +2503,14 @@ function App() {
           ) : (modal === 'links' || modal === 'audience') && r ? (
             <div className="inviteSheet">
               <h2>{modal === 'links' ? l('Share room', 'রুম শেয়ার করুন') : audienceLabel}</h2>
+              {modal === 'links' && embedded && !r.activityRoom && (
+                <p>
+                  {l(
+                    'In Discord, friends can select Join by code and paste this code or link.',
+                    'Discord-এ বন্ধুরা “কোড দিয়ে যোগ দিন” বেছে নিয়ে এই কোড বা লিংক দিতে পারবেন।',
+                  )}
+                </p>
+              )}
               {modal === 'audience' && (
                 <>
                   <div className="observerLine">
