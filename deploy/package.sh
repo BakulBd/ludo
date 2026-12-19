@@ -25,7 +25,11 @@ if [[ "$tag" != local ]]; then
   sed -i "s/TAG:-local/TAG:-$tag/g" "$temp/compose.yaml"
   sed -i "s/orbit-ludo:local/orbit-ludo:$tag/g;s|release/orbit-ludo-vps|$out/orbit-ludo-vps|g;s|release/SHA256SUMS|$out/SHA256SUMS|g" "$temp/docs/VPS-BN.md"
 fi
-docker build -t "orbit-ludo:$tag" "$temp"
+revision=dev
+if [[ -d .git ]] && command -v git >/dev/null && [[ -z $(git status --porcelain --untracked-files=normal) ]]; then
+  revision=$(git rev-parse --verify HEAD)
+fi
+docker build --build-arg REVISION="$revision" -t "orbit-ludo:$tag" "$temp"
 docker image save -o "$temp/orbit-ludo.image" "orbit-ludo:$tag"
 tar -C "$temp" -czf "$out/orbit-ludo-vps.tar.gz.partial" .
 mv "$out/orbit-ludo-vps.tar.gz.partial" "$out/orbit-ludo-vps.tar.gz"
