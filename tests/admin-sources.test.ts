@@ -236,12 +236,18 @@ test(
     assert.equal(updated.room.game.controls.revision, 1)
     assert.equal(updated.room.v, original)
     const roll = await actor.cmd('roll')
-    assert(roll.state?.game?.die)
+    // A blocked opening roll immediately clears the pending die. The action
+    // still carries the face that the observer should have seen.
+    const rolled = roll.state?.game?.last
+    assert(rolled && rolled.die >= 1 && rolled.die <= 6)
+    assert.equal(rolled.by, game.turn)
+    assert.equal(rolled.kind, rolled.die === 6 ? 'roll' : 'blocked')
+    assert.equal(roll.state?.game?.die, rolled.kind === 'blocked' ? 0 : rolled.die)
     assert.doesNotMatch(
       JSON.stringify(roll),
       /admin|watch|weights|custom|revision|controls|arrivals|subjects/,
     )
-    assert.equal((await next()).room.game.last.die, roll.state.game.die)
+    assert.deepEqual((await next()).room.game.last, rolled)
     await b.cmd('react', { emoji: 3 })
     assert.equal((await next()).emoji, 3)
     await c.cmd('chat', { body: 'unique in another room' })
