@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID, scryptSync } from 'node:crypto'
 import { defaults, start } from '../shared/game.ts'
-import { week } from '../shared/history.ts'
+import { week, type ArchivePage, type RoundDetail } from '../shared/history.ts'
 import { placeOf, pointsFor, type RankingAdmin, type Standings } from '../shared/standings.ts'
 import { boardDensity } from '../web/src/quality.ts'
 import { choose } from '../server/bot.ts'
@@ -88,6 +88,27 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
   const read = async (d = 'all') => (await h.s.timeout(3000).emitWithAck('standings', d)) as Standings
   assert.equal(await read('bogus'), null)
   assert.equal((await read()).total, 0)
+  const checkPlacements = async () => {
+    const { items } = (await (await api('history')).json()) as ArchivePage
+    assert.equal(items.length, 1)
+    const r = items[0]
+    const detail = (await (await api('history/detail?id=' + r.id)).json()) as RoundDetail
+    const finished = v.game!.phase === 'finished'
+    assert.equal(r.status, finished ? 'finished' : 'playing')
+    assert.equal(detail.scored, finished ? true : undefined)
+    for (const { players } of [r, detail.row]) {
+      assert.deepEqual(
+        players.filter((p) => p.place).map((p) => p.seat),
+        v.game!.ranks,
+      )
+      assert.deepEqual(
+        players.filter((p) => p.place).map((p) => p.place),
+        v.game!.ranks.map((_, i) => i + 1),
+      )
+      assert.equal(players.length, 4)
+      assert(players[0].left)
+    }
+  }
   let firstLeft = false
   while (v.game!.phase !== 'finished') {
     if (v.game!.ranks.length === 1 && !firstLeft) {
@@ -96,6 +117,7 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
       const next = players.find((p) => p !== first)!
       v = (await next.cmd('sync')).state!
       firstLeft = true
+      await checkPlacements()
     }
     const g = v.game!
     now = g.ready + 10
@@ -109,6 +131,7 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
     ).state!
   }
   assert(firstLeft)
+  await checkPlacements()
   const end = now
   assert.equal((await read('classic')).total, 0)
   const top = await read('sprint')

@@ -1,4 +1,4 @@
-import { ally, type Game } from './game.ts'
+import { type Game } from './game.ts'
 
 export const divisions = ['all', 'classic', 'sprint', 'teams'] as const
 export type Division = (typeof divisions)[number]
@@ -36,11 +36,21 @@ export type RankingAdmin = {
   total: number
   rows: (Omit<Standing, 'self' | 'place'> & { id: number; label: string; hidden: boolean })[]
 }
+export function placement(
+  mode: Game['mode'],
+  ranks: number[],
+  winner: number | null,
+  complete: boolean,
+  c: number,
+) {
+  if (mode === 'teams') return complete && winner !== null ? (c % 2 === winner % 2 ? 1 : 2) : 0
+  return ranks.indexOf(c) + 1
+}
 export function placeOf(g: Game, c: number) {
-  if (!g.order.includes(c)) return 0
-  if (g.mode === 'teams')
-    return g.phase === 'finished' && g.winner !== null ? (ally(g, c, g.winner) ? 1 : 2) : 0
-  return g.ranks.indexOf(c) + 1
+  return g.order.includes(c) ? placement(g.mode, g.ranks, g.winner, g.phase === 'finished', c) : 0
+}
+export function placeLabel(n: number, l: (en: string, bn: string) => string) {
+  return l(['', '1st', '2nd', '3rd', '4th'][n], ['', '১ম', '২য়', '৩য়', '৪র্থ'][n])
 }
 export function pointsFor(g: Game, c: number) {
   const place = placeOf(g, c)

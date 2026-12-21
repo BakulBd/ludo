@@ -146,8 +146,8 @@ export function Leaderboard({ l }: { l: (en: string, bn: string) => string }) {
               <b>{l('The podium is open', 'প্রথম স্থানটি এখনও খালি')}</b>
               <p>
                 {l(
-                  'Finish online matches with friends to earn a place.',
-                  'জায়গা পেতে বন্ধুদের সঙ্গে অনলাইন ম্যাচ শেষ করুন।',
+                  'Finish a match with friends online. Each player needs to roll at least once.',
+                  'বন্ধুদের সঙ্গে অনলাইন ম্যাচ শেষ করুন। সবাইকে অন্তত একবার নিজে দান দিতে হবে।',
                 )}
               </p>
             </div>
@@ -165,8 +165,8 @@ export function Leaderboard({ l }: { l: (en: string, bn: string) => string }) {
           </p>
           <small className="leaguePrivacy">
             {l(
-              'Only competitive matches count. Local and bot-assisted results stay off the board. Each player appears under an alias.',
-              'শুধু প্রতিযোগিতামূলক ম্যাচের ফল গোনা হয়। স্থানীয় খেলা ও বটের সহায়তায় শেষ হওয়া ম্যাচ বাদ থাকে। সবার জন্য আলাদা খেলার নাম দেওয়া হয়।',
+              'Friendly online matches count once everyone has rolled and the match ends. Room settings can vary. A missed turn or reconnect is fine. Names here are aliases.',
+              'অনলাইনে বন্ধুরা প্রত্যেকে অন্তত একবার দান দিলে ম্যাচ শেষে ফল যোগ হয়। রুমভেদে নিয়ম আলাদা হতে পারে। দান মিস করলে বা ফিরে এলে সমস্যা নেই। এখানে ছদ্মনাম দেখানো হয়।',
             )}
           </small>
         </>

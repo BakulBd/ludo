@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -14,6 +15,12 @@ let now = Date.now() - 7200000
 const sim = await boot(file, 900000, () => now)
 let cookie = ''
 try {
+  // A saved room preset must not cause the whole friendly board to stay empty.
+  const seed = new DatabaseSync(file)
+  seed
+    .prepare("INSERT INTO dice_defaults(subject,id,weights,expires,updated) VALUES ('global',?,?,0,?)")
+    .run(randomUUID(), JSON.stringify([10, 10, 10, 10, 10, 11]), now)
+  seed.close()
   const players = await group(sim.url, 4)
   cookie = players[0].cookie.split('=')[1]
   await players[0].cmd('rules', { rules: { ...defaults, sprint: true } })
@@ -156,6 +163,27 @@ try {
   await admin.setViewportSize({ width: 1366, height: 800 })
   await admin.locator('.openRanks').click()
   await inspect(admin, 'rank-admin-lg')
+  await admin.locator('.openHistory').click()
+  const title = admin.locator('.pastTitle').first()
+  const badges = ['1st', '2nd', '3rd', '4th']
+  await title.waitFor()
+  assert.deepEqual(await title.locator('.pastPlace').allTextContents(), badges)
+  await title.click()
+  await admin.locator('.pastCredit[data-counted=true]').waitFor()
+  assert.deepEqual(await admin.locator('.pastMember .pastPlace').allTextContents(), badges)
+  for (const [width, height, name] of [
+    [1366, 800, 'desktop'],
+    [390, 844, 'mobile'],
+    [320, 568, 'small'],
+  ] as const) {
+    await admin.setViewportSize({ width, height })
+    await title.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await inspect(admin, 'past-' + name)
+    for (const item of await admin.locator('.pastPlace').all()) {
+      const rect = await item.boundingBox()
+      assert(rect && rect.width > 16 && rect.x >= 0 && rect.x + rect.width <= width)
+    }
+  }
   assert.deepEqual(errors, [])
   console.log(
     'Leaderboard persistence, public aliases, layouts, filters, offline recovery, owner sorting and defaults passed',

@@ -1,5 +1,5 @@
 import { Leaderboard } from './standings.tsx'
-import { placeOf } from '../../shared/standings.ts'
+import { placeLabel, placeOf } from '../../shared/standings.ts'
 import { ResultShare } from './result-share.tsx'
 import { LobbyRules } from './lobby-rules.tsx'
 import { InviteLink, writeClipboard, shareLink } from './invite.tsx'
@@ -1436,7 +1436,7 @@ function App() {
             animating && last?.kind === 'move' && last.to === 56 && last.color === i && !done
               ? 0
               : placeOf(g, i)
-          const medal = l(['', '1st', '2nd', '3rd', '4th'][place], ['', '১ম', '২য়', '৩য়', '৪র্থ'][place])
+          const medal = placeLabel(place, l)
           const status = result
             ? g.captures[i] + l(g.captures[i] === 1 ? ' capture' : ' captures', 'টি কেটেছেন')
             : place

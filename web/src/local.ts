@@ -87,6 +87,8 @@ export function decodeLocal(raw: string | null): View | undefined {
       g.order.some((i) => !seats.includes(i) || !r.players[i]) ||
       !Array.isArray(g.ranks) ||
       g.ranks.some((i) => !g.order.includes(i)) ||
+      new Set(g.ranks).size !== g.ranks.length ||
+      (g.phase !== 'finished' && (g.ranks.includes(g.turn) || g.ranks.length >= g.order.length - 1)) ||
       ![g.pawns, g.captures, g.opening].every((a) => Array.isArray(a) && a.length === 4) ||
       !g.pawns.every(
         (row) =>

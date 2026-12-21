@@ -1,3 +1,4 @@
+import { friendlyScores } from './friendly.ts'
 import { standings } from './standings.ts'
 import { outcomes, cohort, type Cohort } from './outcomes.ts'
 import { erasure } from './erasure.ts'
@@ -754,6 +755,9 @@ export function service(
   const archive = matchHistory(app, db, clock, hash)
   const ladder = standings(app, db, clock, hash, adminEvent)
   const erased = erasure(app, db, clock, hash, rooms)
+  // Legacy snapshots did not store the collection state. Limit the upgrade to
+  // installations without any earlier owner changes to collection or resets.
+  const score = friendlyScores(db, clock, () => ladder.config().revision === 0 && ladder.config().enabled)
   const chat = db.prepare(
     'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender,room_code,round_id) VALUES(?,?,?,?,?,?,?,?,?)',
   )
@@ -1164,7 +1168,21 @@ export function service(
       counts.record(r, rooms.get(r.code))
     }
     archive.save(r, publicGame(r.game), rooms.get(r.code), restart)
-    if (!restart) ladder.score(r, rooms.get(r.code))
+    const previous = rooms.get(r.code)?.game
+    const g = r.game
+    if (
+      !restart &&
+      r.historyId &&
+      g?.phase === 'finished' &&
+      previous?.id === g.id &&
+      previous.phase !== 'finished' &&
+      !g.controls?.awarded &&
+      !r.partialStats &&
+      !r.cohort?.qa &&
+      ladder.config().enabled &&
+      g.order.every((c) => r.players[c] && r.players[c]!.bot === undefined)
+    )
+      score(r.historyId, g)
     upsert.run(r.code, snapshot(r))
   }
   function commit(
@@ -1267,9 +1285,10 @@ export function service(
     r.channel ??= randomUUID()
     r.rules.quick ??= false
     r.rules.pairs ??= false
-    r.rules.ranked ??= false
+    r.rules.ranked ??= defaults.ranked
     if (r.game) {
       r.game.ranks ??= []
+      if (r.game.phase === 'finished') r.game.deadline = 0
       if (
         r.game.controls &&
         r.game.phase !== 'finished' &&
@@ -1279,7 +1298,7 @@ export function service(
         adminEvent(r.code, 'Restored playable dice')
       }
       r.game.rules.pairs ??= false
-      r.game.rules.ranked ??= false
+      r.game.rules.ranked ??= r.rules.ranked
       r.game.opening ??= [3, 3, 3, 3]
       r.game.rules.quick ??= false
     }
@@ -1290,7 +1309,8 @@ export function service(
         p.until = now + grace
       }
     })
-    if (!r.expires && r.game && !r.paused) r.game.deadline = Math.max(r.game.deadline, now + 15000)
+    if (!r.expires && r.game && r.game.phase !== 'finished' && !r.paused)
+      r.game.deadline = Math.max(r.game.deadline, now + 15000)
     reconcile(r, now, retention)
     commit(r, undefined, undefined, true)
   }

@@ -218,8 +218,8 @@ export function publicPages(app: Express) {
       (rules ? play : guide).push([
         l('How does the leaderboard work?', 'লিডারবোর্ড কীভাবে কাজ করে?'),
         l(
-          'Tap the trophy on the home screen or in the lobby. The leaderboard covers the last seven days of eligible online matches. A win earns three points for each winner. In ranked Classic or Sprint, other players earn one point per opponent below them. A shared first place in 2v2 gives both partners the gold badge.',
-          'হোম স্ক্রিন বা লবির ট্রফিতে চাপুন। গত সাত দিনের যোগ্য অনলাইন ম্যাচের ফল এখানে থাকে। জয়ে ৩ পয়েন্ট। ক্লাসিক ও স্প্রিন্টে স্থান নির্ধারণ চালু থাকলে অন্যরা নিজের নিচের প্রতি প্রতিদ্বন্দ্বীর জন্য ১ পয়েন্ট পান। দল জিতলে দুজনই সোনালি ব্যাজ ও ৩ পয়েন্ট পান।',
+          'Tap the trophy on the home screen or in the lobby. The leaderboard covers seven days of friendly online results. Each player must roll at least once. A missed turn or reconnect is fine. A win earns three points for each winner. In ranked Classic or Sprint, other players earn one point per opponent below them. A shared first place in 2v2 gives both partners the gold badge.',
+          'হোম স্ক্রিন বা লবির ট্রফিতে চাপুন। বন্ধুরা প্রত্যেকে অন্তত একবার নিজে দান দিলে অনলাইন ম্যাচের ফল সাত দিন থাকে। মাঝখানে দান মিস করলে বা আবার যোগ দিলে ফল বাদ যায় না। জয়ে ৩ পয়েন্ট। ক্লাসিক ও স্প্রিন্টে স্থান নির্ধারণ চালু থাকলে অন্যরা নিজের নিচের প্রতি প্রতিদ্বন্দ্বীর জন্য ১ পয়েন্ট পান। দল জিতলে দুজনই সোনালি ব্যাজ ও ৩ পয়েন্ট পান।',
         ),
       ])
     const sections = rules ? play : how ? guide : path === '/privacy' ? privacy : terms

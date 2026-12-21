@@ -13,6 +13,7 @@ import {
   Timer,
   Dices,
 } from 'lucide-react'
+import { placeLabel } from '../../shared/standings.ts'
 import { colors, marks } from '../../shared/game.ts'
 import {
   week,
@@ -53,11 +54,12 @@ function label(key: RoundState, l: Label) {
     finished: l('Finished', 'শেষ'),
   }[key]
 }
-function winner(r: Round, p: PastPlayer) {
+function PlaceBadge({ place, l }: { place: number; l: Label }) {
   return (
-    !p.departed &&
-    r.winner !== null &&
-    (p.seat === r.winner || (r.mode === 'teams' && r.winner % 2 === p.seat % 2))
+    <span className="pastPlace" data-place={place}>
+      {place === 1 && <Crown aria-hidden size={13} />}
+      {placeLabel(place, l)}
+    </span>
   )
 }
 function color(seat: number, l: Label) {
@@ -171,6 +173,14 @@ function Tabs({
                     ? l('Final board', 'শেষ বোর্ড')
                     : l('Last recorded board', 'সর্বশেষ বোর্ড')}
               </small>
+              {detail.scored !== undefined && (
+                <div className="pastCredit" data-counted={detail.scored}>
+                  <Trophy size={15} />
+                  {detail.scored
+                    ? l('Leaderboard points recorded', 'লিডারবোর্ডে ফল যোগ হয়েছে')
+                    : l('No leaderboard points recorded', 'লিডারবোর্ডে ফল যোগ হয়নি')}
+                </div>
+              )}
               <div className="pastRules">
                 {[
                   rules.seconds + l('s turn', ' সে দান'),
@@ -178,7 +188,7 @@ function Tabs({
                   rules.pairs && l('Protected pairs', 'সুরক্ষিত জোড়া'),
                   rules.one && l('1 or 6', '১ বা ৬'),
                   rules.blockade && l('Blockades', 'বাধা'),
-                  rules.ranked && l('Ranked finish', 'সবার স্থান'),
+                  row.mode !== 'teams' && rules.ranked && l('Ranked finish', 'সবার স্থান'),
                   rules.capture && l('Capture bonus', 'কাটার বোনাস'),
                   rules.finish && l('Home bonus', 'ঘরের বোনাস'),
                   rules.penalty && l('Triple six penalty', 'তিন ছক্কার শাস্তি'),
@@ -192,20 +202,15 @@ function Tabs({
           )}
           <div className="pastRoster">
             {row.players.map((p) => {
-              const stat = p.stats,
-                rank = game && !p.departed ? game.ranks.indexOf(p.seat) : -1
+              const stat = p.stats
               return (
                 <div key={p.id} className={'pastMember c' + p.seat}>
                   <div className="pastName">
                     <Avatar i={p.avatar} />
                     <div>
                       <strong>
+                        {!!p.place && <PlaceBadge place={p.place} l={l} />}
                         <bdi dir="auto">{title(p)}</bdi>
-                        {winner(row, p) ? (
-                          <Crown size={16} aria-label={l('Winner', 'বিজয়ী')} />
-                        ) : (
-                          rank >= 0 && ' #' + (rank + 1)
-                        )}
                       </strong>
                       <span>
                         {color(p.seat, l)}
@@ -499,7 +504,6 @@ function Browse(props: Props) {
         <p>{l('No matching rooms in this period.', 'এই সময়ে কোনো রুম পাওয়া যায়নি।')}</p>
       ) : null}
       {rows?.map((r) => {
-        const winners = r.players.filter((p) => winner(r, p))
         const names = r.players.filter((p) => !p.departed)
         return (
           <article className="pastRound" key={r.id}>
@@ -514,14 +518,24 @@ function Browse(props: Props) {
                   <em data-status={r.status}>{label(r.status, l)}</em>
                   <small>{r.mode === 'teams' ? l('Teams', 'দল') : l('Classic', 'ক্লাসিক')}</small>
                 </span>
-                <strong>
-                  {winners.length > 0 && <Trophy size={15} />}
-                  <bdi>
-                    {(winners.length ? winners : names.length ? names : r.players)
-                      .map(title)
-                      .join(winners.length ? ' + ' : ' · ')}
-                  </bdi>
-                </strong>
+                {names.some((p) => p.place) ? (
+                  <span className="pastPlaces">
+                    {names.map((p) => (
+                      <span key={p.id} className={'pastEntry c' + p.seat} title={title(p)}>
+                        {p.place ? (
+                          <PlaceBadge place={p.place} l={l} />
+                        ) : (
+                          <i>{r.status === 'playing' ? l('Playing', 'চলছে') : l('Unplaced', 'স্থান নেই')}</i>
+                        )}
+                        <bdi dir="auto">{title(p)}</bdi>
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <strong>
+                    <bdi>{(names.length ? names : r.players).map(title).join(' · ')}</bdi>
+                  </strong>
+                )}
                 <small>
                   {when(r.started || r.created, l)} <Timer size={13} />
                   {duration(r, l)} <MessagesSquare size={13} />

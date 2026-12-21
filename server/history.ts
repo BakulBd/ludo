@@ -112,7 +112,7 @@ export function matchHistory(
       end ? 'finished' : game ? 'playing' : 'lobby',
       game?.winner ?? null,
       Number(!!r.game?.controls?.awarded),
-      JSON.stringify({ game, rules: r.rules, partial: !!r.partialStats }),
+      JSON.stringify({ game, rules: r.rules, partial: !!r.partialStats, qa: r.cohort?.qa || undefined }),
       id,
     )
     if (prev && prev.historyId === id)
@@ -185,6 +185,15 @@ export function matchHistory(
     const detail: RoundDetail = {
       ...JSON.parse(String(row.detail)),
       row: read(row),
+      scored:
+        row.status === 'finished'
+          ? !!db
+              .prepare(
+                `SELECT 1 FROM match_players m JOIN podium p ON m.id=p.player
+        WHERE m.parent=? AND p.stamp>? LIMIT 1`,
+              )
+              .get(id, cutoff())
+          : undefined,
       actions: list
         .slice(0, 50)
         .map((x) => ({ id: Number(x.id), name: String(x.name), action: JSON.parse(String(x.action)) })),

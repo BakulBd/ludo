@@ -1,16 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Express } from 'express'
 import { z } from 'zod'
-import type { RecordRoom } from './service.ts'
+
 import { week } from '../shared/history.ts'
-import {
-  divisions,
-  placeOf,
-  pointsFor,
-  type RankingRules,
-  type Standings,
-  type RankingAdmin,
-} from '../shared/standings.ts'
+import { divisions, type RankingRules, type Standings, type RankingAdmin } from '../shared/standings.ts'
 
 const divisionSchema = z.enum(divisions)
 const settings = z.strictObject({
@@ -50,8 +43,7 @@ export function standings(
   hash: (s: string) => string,
   audit: (code: string, detail: string) => void,
 ) {
-  // An entry cannot outlive its private match participant. Nothing is backfilled
-  // from historical rooms whose eligibility we cannot verify.
+  // A score expires with its match participant, including on privacy erasure.
   db.exec(`CREATE TABLE IF NOT EXISTS podium(
  player INTEGER PRIMARY KEY REFERENCES match_players(id) ON DELETE CASCADE,
  stamp INTEGER NOT NULL, division TEXT NOT NULL, points INTEGER NOT NULL, wins INTEGER NOT NULL, captures INTEGER NOT NULL);
@@ -67,9 +59,6 @@ export function standings(
       revision: 0,
     }
   const write = db.prepare("INSERT OR REPLACE INTO configuration VALUES ('podium',?)")
-  const put = db.prepare(
-    `INSERT OR IGNORE INTO podium SELECT id,?,?,?,?,? FROM match_players WHERE parent=? AND person=?`,
-  )
   const erase = db.prepare('DELETE FROM podium WHERE stamp<=?')
   const forget = db.prepare(
     'DELETE FROM podium_hidden WHERE until<=? OR NOT EXISTS (SELECT 1 FROM match_players WHERE person=podium_hidden.person)',
@@ -80,47 +69,6 @@ export function standings(
   }
   clean()
   const who = (uid: string) => hash('history/' + uid)
-  function score(r: RecordRoom, old?: RecordRoom) {
-    const g = r.game
-    if (
-      !g ||
-      g.phase !== 'finished' ||
-      old?.game?.id !== g.id ||
-      old.game.phase === 'finished' ||
-      !r.historyId ||
-      !g.ended ||
-      g.winner === null
-    )
-      return
-    // Only completed online player matches. A forced single legal move is
-    // not a takeover. QA rooms, interventions and abandoned matches stay out.
-    if (
-      g.controls ||
-      r.partialStats ||
-      r.cohort?.bot ||
-      r.cohort?.qa ||
-      !config().enabled ||
-      g.order.some(
-        (i) =>
-          !r.players[i] ||
-          (r.players[i]!.left && !old.game!.ranks.includes(i)) ||
-          r.players[i]!.bot !== undefined ||
-          r.stats?.[i].autoRolls,
-      )
-    )
-      return
-    const division = g.mode === 'teams' ? 'teams' : g.rules.sprint ? 'sprint' : 'classic'
-    for (const i of g.order)
-      put.run(
-        g.ended,
-        division,
-        pointsFor(g, i),
-        Number(placeOf(g, i) === 1),
-        g.captures[i],
-        r.historyId,
-        who(r.players[i]!.uid),
-      )
-  }
   function identity(person: string) {
     const id = hash('podium/' + person)
     const avatar = parseInt(id[0], 16) % 8
@@ -259,5 +207,5 @@ export function standings(
     audit('Orbit', 'Standings · ' + detail)
     res.json({ ok: true })
   })
-  return { score, list, clean }
+  return { list, clean, config }
 }

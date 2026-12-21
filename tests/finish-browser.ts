@@ -14,8 +14,9 @@ const browser = await chromium.launch({
 })
 const errors: string[] = []
 try {
-  for (const mode of ['duel', 'three', 'ranked', 'teams', 'cpu']) {
-    const three = mode === 'ranked' || mode === 'cpu'
+  for (const mode of ['first', 'second', 'duel', 'three', 'ranked', 'teams', 'cpu']) {
+    const intermediate = mode === 'first' || mode === 'second'
+    const three = mode === 'ranked' || mode === 'cpu' || mode === 'second'
     const n = mode === 'duel' ? 2 : mode === 'three' ? 3 : 4
     const state = localStart(
       ['Mira', 'Bakul', 'Kai', 'Luna'].slice(0, n).map((name, avatar) => ({
@@ -34,7 +35,7 @@ try {
     for (const seat of g.order) g.pawns[seat] = [56, 56, 56, 55]
     if (partner) g.pawns[3][3] = 56
     else if (mode !== 'cpu') {
-      g.ranks = g.order.filter((c) => c !== 3).slice(0, n - 2)
+      g.ranks = g.order.filter((c) => c !== 3).slice(0, mode === 'first' ? 0 : mode === 'second' ? 1 : n - 2)
       for (const c of g.ranks) g.pawns[c][3] = 56
       g.winner = g.ranks[0] ?? null
     }
@@ -69,6 +70,23 @@ try {
       rect.x + rect.width / 2 + (x - 7) * unit,
       rect.y + rect.height / 2 + (y - 7) * unit,
     )
+    if (intermediate) {
+      const rank = g.ranks.length + 1
+      await p.locator('.rail .score.c3[data-place="' + rank + '"] .finishPlace').waitFor()
+      await p.locator('.rail .score.active:not([data-place])').waitFor()
+      assert.equal(await p.locator('.rail .finishPlace').count(), rank)
+      assert.equal(await p.locator('.ranking,.resultsButton,.score.active[data-place]').count(), 0)
+      const current = await p.evaluate((key) => JSON.parse(localStorage[key]).game, localKey)
+      assert.equal(current.phase, 'roll')
+      assert.deepEqual(current.ranks, [...g.ranks, 3])
+      assert.equal(current.winner, current.ranks[0])
+      assert(!current.ranks.includes(current.turn))
+      await p.waitForTimeout(850)
+      if (process.env.UI_OUT) await p.screenshot({ path: process.env.UI_OUT + '/finish-' + mode + '.png' })
+      await p.close()
+      console.log(mode, 'placement stays on board and the next seat can play')
+      continue
+    }
     await p.locator('.viewBoard').waitFor()
     const places = await p.locator('.ranking .finishPlace').allTextContents()
     assert.deepEqual(

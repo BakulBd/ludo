@@ -42,6 +42,19 @@ for (const [n, mode] of [
           : await client.cmd('move', { ...msg, token: choose(g) })
       assert(!response.error, response.error)
       assert.equal(response.state!.v, view.v + 1)
+      const after = response.state!.game!
+      assert.deepEqual(after.ranks.slice(0, g.ranks.length), g.ranks)
+      assert.equal(new Set(after.ranks).size, after.ranks.length)
+      if (mode === 'classic' && after.phase !== 'finished') {
+        assert.equal(after.winner, after.ranks[0] ?? null)
+        assert.equal(after.ended, 0)
+        assert(!after.ranks.includes(after.turn))
+        if (after.ranks.length > g.ranks.length) {
+          assert.equal(after.ranks.at(-1), g.turn)
+          assert.equal(count(after, g.turn), 4)
+          assert.equal((await client.s.timeout(3000).emitWithAck('standings', 'all')).total, 0)
+        }
+      }
       view = response.state!
     }
     winner(view.game!)

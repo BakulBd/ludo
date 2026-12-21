@@ -16,6 +16,16 @@ const people = [
   { name: 'CPU Blaze', avatar: 2, bot: 0 as const },
   { name: 'CPU Pixel', avatar: 3, bot: 1 as const },
 ]
+test('resuming a private board rejects duplicate placements and an already finished turn', () => {
+  const room = localStart(people, 'classic', defaults)
+  const g = room.game!
+  const other = g.order.find((c) => c !== g.turn)!
+  assert(decodeLocal(JSON.stringify(room)))
+  for (const ranks of [[other, other], [g.turn], g.order.filter((c) => c !== g.turn)]) {
+    g.ranks = ranks
+    assert.equal(decodeLocal(JSON.stringify(room)), undefined)
+  }
+})
 test('computer seats keep their skill and people are seated first', () => {
   const view = localStart(people, 'classic', defaults)
   assert.deepEqual(

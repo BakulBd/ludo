@@ -121,8 +121,8 @@ export function RankingPanel({
             </div>
             <small>
               {l(
-                'Pausing stops new entries and hides the public board. Only completed online games without bots or match overrides qualify.',
-                'বন্ধ থাকলে স্কোর যোগ হবে না এবং তালিকা প্রকাশ হবে না। শুধু বট বা বিশেষ নিয়ন্ত্রণ ছাড়া শেষ হওয়া অনলাইন ম্যাচ গোনা হয়।',
+                'Pausing hides the board and stops scoring. Friendly matches with saved settings and occasional automatic turns count if everyone rolls in person. Tests, awarded wins and abandoned games are excluded.',
+                'বন্ধ রাখলে তালিকা ও নতুন স্কোর দুটোই বন্ধ থাকবে। সবাই নিজে দান দিলে সংরক্ষিত সেটিংস বা মাঝে স্বয়ংক্রিয় দানসহ বন্ধুত্বপূর্ণ ম্যাচও গোনা হয়। পরীক্ষা, অসম্পূর্ণ ম্যাচ ও অ্যাডমিনের দেওয়া জয় বাদ থাকে।',
               )}
             </small>
             <div className="ops">

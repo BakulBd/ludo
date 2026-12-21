@@ -553,3 +553,71 @@
     margin-left: 6px;
   }
 }
+
+/* Show the finishing order in both the list and each player's full record. */
+.pastInfo > .pastPlaces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+  gap: 5px 10px;
+  margin-block: 4px;
+}
+.pastEntry {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+}
+.pastEntry bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f4f2ff;
+}
+.pastEntry i {
+  font-size: 11px;
+  color: #c3c5e7;
+  font-style: normal;
+}
+.pastPanel .pastPlace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 39px;
+  min-height: 22px;
+  gap: 3px;
+  padding: 1px 6px;
+  font: 900 12px/1.25 var(--round);
+  color: #18172d;
+  border-radius: 7px;
+  background: linear-gradient(#dedcf5, #a7a6c7);
+  box-shadow:
+    inset 0 1px #fff9,
+    0 2px 5px #090a2244;
+}
+.pastPanel .pastPlace[data-place='1'] {
+  color: #3d2405;
+  background: linear-gradient(#fff4ae, #ffb32c);
+}
+.pastPanel .pastPlace[data-place='2'] {
+  background: linear-gradient(#ffffff, #b2cbef);
+}
+.pastPanel .pastPlace[data-place='3'] {
+  background: linear-gradient(#ffe4c8, #dd9063);
+}
+.pastPanel .pastPlace svg {
+  color: inherit;
+  fill: #8f500b42;
+}
+.pastCredit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #cccae6;
+  font-weight: 800;
+}
+.pastCredit[data-counted='true'] {
+  color: #8af0d2;
+}

@@ -1,5 +1,6 @@
 import { type DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 import { week, type ArchivePage, type PastPlayer, type Round } from '../shared/history.ts'
+import { placement } from '../shared/standings.ts'
 import { z } from 'zod'
 type Row = Record<string, SQLOutputValue>
 export const key = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER)
@@ -28,25 +29,37 @@ export function rowReader(db: DatabaseSync, clock: () => number) {
   const messages = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE round_id=? AND stamp>?')
   function read(row: Row): Round {
     const id = Number(row.id)
+    const ranks = JSON.parse(String(row.ranks ?? '[]'))
+    const mode = row.mode as Round['mode']
+    const winner = row.winner === null ? null : Number(row.winner)
     const players: PastPlayer[] = roster
       .all(id, cutoff())
-      .map(({ profile, ...p }) => ({ ...p, ...JSON.parse(String(profile)) }))
+      .map(({ profile, ...p }) => {
+        const place =
+          p.departed || !Array.isArray(ranks)
+            ? 0
+            : placement(mode, ranks, winner, row.status === 'finished', Number(p.seat))
+        return { ...p, ...JSON.parse(String(profile)), place: place >= 1 && place <= 4 ? place : undefined }
+      })
+      .sort((a, b) => (a.place ?? 5) - (b.place ?? 5))
     return {
       id,
       code: String(row.code),
       status: row.status as Round['status'],
-      mode: row.mode as Round['mode'],
+      mode,
       created: Number(row.created),
       updated: Number(row.updated),
       started: Number(row.started),
       ended: Number(row.ended),
-      winner: row.winner === null ? null : Number(row.winner),
+      winner,
       awarded: !!row.awarded,
       players,
       messages: Number(messages.get(id, cutoff())!.n),
     }
   }
-  const fields = 'h.id,h.code,h.created,h.updated,h.started,h.ended,h.mode,h.status,h.winner,h.awarded'
+  const fields =
+    'h.id,h.code,h.created,h.updated,h.started,h.ended,h.mode,h.status,h.winner,h.awarded,' +
+    "CASE WHEN json_valid(h.detail) AND json_type(h.detail,'$.game.ranks')='array' THEN json_extract(h.detail,'$.game.ranks') END AS ranks"
 
   return { read, fields }
 }

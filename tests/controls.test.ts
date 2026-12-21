@@ -161,6 +161,8 @@ for (const team of [false, true])
       assert.equal(report.finished, 1)
       assert.equal(report.custom, 1)
       assert.equal(report.awarded, 1)
+      const standings = await players[0].s.timeout(3000).emitWithAck('standings', 'all')
+      assert.equal(standings.total, 0)
       assert.equal(
         report.history.filter((e) => e.activity === 'admin' && !e.details.startsWith('owner ·')).length,
         5,

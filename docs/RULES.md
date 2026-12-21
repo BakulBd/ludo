@@ -22,7 +22,9 @@ Turning off the pair rule allows a lone piece to take any number of rivals on an
 
 ## Winning
 
-In Classic, the first player to finish all four wins. By default that player remains ranked first, while others continue for later places. Finishing removes the player from rotation without a bonus. The last remaining player takes the final place. Disable ranking to end immediately at the first win.
+In Classic, the first player to finish all four wins. By default that player remains ranked first, while others continue for later places. Finishing removes the player from rotation without a bonus. The last remaining player takes the final place. The optional first-win house rule ends play after the winner. In that case no further finishers are invented.
+
+Friendly online standings count completed games in which every participant rolled manually. Room settings and occasional automatic turns are allowed. Local play, test rounds, awarded victories and unfinished or abandoned games stay outside the seven-day leaderboard. Finishing first and leaving while the other players continue preserves the first-place result.
 
 In Teams, red and green are A. Yellow and blue are B. Finish your own four first. On your turns after that, move only your partner's remaining pieces using their route, deployment and lane. A finish bonus may carry over. The first team home with eight wins immediately. A rematch needs a vote from every player still at the table and resets the match ID, opening assistance, pieces, timing, ranking, votes and captures. Players who left, or stayed away past the one-minute reconnect window, give up their seat instead of blocking it. Two remaining players are seated opposite each other. If too few remain for the mode (Teams needs four), the room returns to its lobby, where the same link admits new players.
 

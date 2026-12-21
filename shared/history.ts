@@ -17,6 +17,7 @@ export type PastPlayer = {
   departed?: number
   left: boolean
   reconnects: number
+  place?: number
   stats?: PlayerStats
 }
 export type Round = {
@@ -39,6 +40,7 @@ export type RoundDetail = {
   rules: Rules
   game: Game | null
   partial: boolean
+  scored?: boolean
   actions: PastAction[]
   more: boolean
 }
