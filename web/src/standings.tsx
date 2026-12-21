@@ -12,38 +12,41 @@ export function Leaderboard({ l }: { l: (en: string, bn: string) => string }) {
   const [loading, wait] = useState(false)
   const [rev, retry] = useState(0)
   useEffect(() => {
-    let cancelled = false,
-      reading = false
+    let active: symbol | undefined
+    function offline() {
+      // A previous socket's late reply must not put its private rank back.
+      active = undefined
+      wait(false)
+      show(undefined)
+      fail(true)
+    }
     async function load() {
-      if (reading || document.hidden || cancelled) return
-      if (!socket.connected) {
-        fail(true)
-        return
-      }
-      reading = true
+      if (active || document.hidden) return
+      if (!socket.connected) return offline()
+      const request = Symbol()
+      active = request
       wait(true)
       try {
         const page: Standings = await socket.timeout(6000).emitWithAck('standings', division)
-        if (cancelled) return
+        if (active !== request) return
         if (!page) throw Error('unavailable')
         show(page)
         fail(false)
       } catch {
-        if (!cancelled) fail(true)
+        if (active === request) offline()
       } finally {
-        reading = false
-        if (!cancelled) wait(false)
+        if (active === request) {
+          active = undefined
+          wait(false)
+        }
       }
-    }
-    function offline() {
-      fail(true)
     }
     void load()
     socket.on('connect', load).on('disconnect', offline)
     const timer = setInterval(load, 20000)
     document.addEventListener('visibilitychange', load)
     return () => {
-      cancelled = true
+      active = undefined
       clearInterval(timer)
       socket.off('connect', load).off('disconnect', offline)
       document.removeEventListener('visibilitychange', load)
@@ -102,7 +105,7 @@ export function Leaderboard({ l }: { l: (en: string, bn: string) => string }) {
                 <b>{l('Your rank', 'আপনার স্থান')}</b>
                 <small>{me.alias}</small>
               </div>
-              <span>{unit(me.points, 'pt', 'পয়েন্ট')}</span>
+              <span>{points ? unit(me.points, 'pt', 'পয়েন্ট') : unit(me.wins, 'win', 'জয়')}</span>
             </div>
           )}
           {result.rows.length ? (
@@ -116,8 +119,8 @@ export function Leaderboard({ l }: { l: (en: string, bn: string) => string }) {
                   <div>
                     <b>{x.alias}</b>
                     <small>
-                      {unit(x.wins, 'win', 'জয়')} · {unit(x.games, 'game', 'ম্যাচ')} ·{' '}
-                      {unit(x.captures, 'capture', 'কাটা')}
+                      {points ? unit(x.wins, 'win', 'জয়') : unit(x.points, 'pt', 'পয়েন্ট')} ·{' '}
+                      {unit(x.games, 'game', 'ম্যাচ')} · {unit(x.captures, 'capture', 'কাটা')}
                     </small>
                   </div>
                   <strong>
@@ -150,8 +153,11 @@ export function Leaderboard({ l }: { l: (en: string, bn: string) => string }) {
             </div>
           )}
           <p className="leagueRules">
-            {l('Minimum', 'অন্তত')} {number(result.minimum)}{' '}
-            {l('completed online match' + (result.minimum === 1 ? '' : 'es') + '.', 'টি সম্পূর্ণ অনলাইন ম্যাচ।')}{' '}
+            {l('Minimum', 'অন্তত')} {number(result.minimum)}
+            {l(
+              ' completed online match' + (result.minimum === 1 ? '' : 'es') + '.',
+              'টি সম্পূর্ণ অনলাইন ম্যাচ।',
+            )}{' '}
             {l(
               'A win earns 3 points. In ranked Classic and Sprint, other places earn 1 per opponent below them. Both winning teammates earn 3.',
               'জয়ে ৩ পয়েন্ট। ক্লাসিক ও স্প্রিন্টে অন্যরা নিজের নিচের প্রতি প্রতিদ্বন্দ্বীর জন্য ১ পয়েন্ট পান। দল জিতলে দুজনই ৩ পয়েন্ট পান।',

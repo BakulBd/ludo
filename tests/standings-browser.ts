@@ -59,6 +59,17 @@ async function inspect(p: Page, n: string) {
 try {
   const p = await phone()
   await p.context().addCookies([{ url, name: 'orbit', value: cookie }])
+  let dropLink: () => Promise<void>
+  let resume: () => void
+  let reconnect: Promise<void> | undefined
+  await p.routeWebSocket('**/socket.io/**', async (route) => {
+    if (reconnect) await reconnect
+    const server = route.connectToServer()
+    dropLink = async () => {
+      await route.close()
+      await server.close()
+    }
+  })
   await p.goto(url)
   await p.locator('.front .gold:enabled').first().waitFor()
   await inspect(p, 'rank-home')
@@ -92,7 +103,11 @@ try {
   await p.locator('.leagueLink').tap()
   await p.locator('.leagueRows').waitFor()
   await inspect(p, 'rank-bn')
-  await p.close()
+  assert.match(await p.locator('.myPlace span').innerText(), /পয়েন্ট/)
+  reconnect = new Promise((resolve) => (resume = resolve))
+  await dropLink!()
+  await p.locator('.retryRank').waitFor()
+  assert.equal(await p.locator('.leagueRows, .myPlace').count(), 0)
   const admin = await phone()
   await admin.goto(url + '/admin')
   await admin.locator('[name=username]').fill(process.env.ADMIN_USERNAME || 'Bakul')
@@ -108,6 +123,15 @@ try {
   await admin.locator('dialog button[type=submit]').click()
   await admin.getByText('Leaderboard updated').waitFor()
   assert.equal(await admin.locator('.rankFields select').inputValue(), 'wins')
+  await p.bringToFront()
+  resume!()
+  reconnect = undefined
+  await p.locator('.leagueRows .myself').waitFor()
+  assert.match(await p.locator('.myPlace span').innerText(), /জয়/)
+  assert.match(await p.locator('.myself div small').innerText(), /পয়েন্ট/)
+  assert.equal(await p.locator('.retryRank').count(), 0)
+  await inspect(p, 'rank-wins')
+  await p.close()
   await admin.setViewportSize({ width: 320, height: 568 })
   await inspect(admin, 'rank-admin-small')
   await admin.getByRole('button', { name: 'Room defaults', exact: true }).tap()
@@ -121,7 +145,7 @@ try {
   await inspect(admin, 'rank-admin-lg')
   assert.deepEqual(errors, [])
   console.log(
-    'Leaderboard persistence, public aliases, responsive layouts, filters, owner verification and defaults passed',
+    'Leaderboard persistence, public aliases, layouts, filters, offline recovery, owner sorting and defaults passed',
   )
 } finally {
   await browser.close()
