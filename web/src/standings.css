@@ -461,3 +461,71 @@ dialog[open] section:has(.league) {
     padding-inline: 3px;
   }
 }
+
+/* In narrow browser sidebars keep all five home actions reachable. */
+@media (max-width: 255px) {
+  .app.landing {
+    padding-inline: max(6px, var(--inset-left)) max(6px, var(--inset-right));
+  }
+  .app.landing header {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    height: auto;
+    justify-items: center;
+    gap: 5px;
+    padding: 6px 0;
+  }
+  .app.landing header .tools {
+    display: contents;
+  }
+  .app.landing header .guide {
+    grid-column: span 2;
+    font-size: 12px;
+    line-height: 1.1;
+    width: 100%;
+    padding: 2px;
+  }
+  .app.landing header .guide svg,
+  .app.landing .nickname > svg {
+    display: none;
+  }
+  .app.landing .front form {
+    width: 100%;
+    min-width: 0;
+    gap: 9px;
+  }
+  .app.landing .front :is(.gold, .glass, .nickname, .resume, .passLinks button) {
+    padding-inline: 4px;
+    width: 100%;
+    min-width: 0;
+    gap: 5px;
+    font-size: 14px;
+    white-space: normal;
+  }
+  .app.landing .front .passLinks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .app.landing .front .nickname input {
+    font-size: 16px;
+  }
+  .app.landing .front .code {
+    padding-inline: 3px;
+    min-width: 0;
+  }
+  .app.landing .front .code::placeholder {
+    font-size: clamp(11px, 6.8vw, 14px);
+    letter-spacing: 0;
+  }
+  .app.landing .front .tag {
+    white-space: normal;
+    font-size: 12px;
+  }
+  .app.landing footer,
+  .app.landing .policies {
+    flex-wrap: wrap;
+    max-width: 100%;
+    justify-content: center;
+  }
+}

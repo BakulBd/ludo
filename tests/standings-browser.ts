@@ -73,6 +73,19 @@ try {
   await p.goto(url)
   await p.locator('.front .gold:enabled').first().waitFor()
   await inspect(p, 'rank-home')
+  // A desktop sidebar uses the actual CSS width, even below 240px.
+  const narrow = await browser.newPage({ viewport: { width: 163, height: 473 } })
+  await narrow.goto(url)
+  await narrow.locator('.front .gold:enabled').first().waitFor()
+  await inspect(narrow, 'rank-sidebar')
+  for (const item of await narrow.locator('.landing header button').all()) {
+    const rect = await item.boundingBox()
+    assert(rect && rect.x >= 0 && rect.x + rect.width <= 164)
+  }
+  await narrow.getByRole('button', { name: 'Join Room' }).click()
+  await narrow.locator('input.code').waitFor()
+  await inspect(narrow, 'rank-sidebar-join')
+  await narrow.close()
   await p.getByLabel('Leaderboard', { exact: true }).tap()
   await p.locator('.leagueRows .myself').waitFor()
   assert.equal(await p.locator('.leagueRows li').count(), 4)
