@@ -2256,6 +2256,7 @@ dialog[open] {
 @media (orientation: portrait) and (max-width: 700px) {
   /* Compact online cards keep the accessible color and the progress count.
      The board already shows seat shapes and the current color is in the timer. */
+  .app.playing:not(.tabletop) .rail .scores.byCorner .score .scoreTeam .seatColor,
   .app.playing:not(.tabletop) .rail .scores.byCorner .score small.scoreColor {
     position: absolute;
     width: 1px;

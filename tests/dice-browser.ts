@@ -128,9 +128,13 @@ try {
     [2560, 1440],
     [4096, 2304],
   ]) {
+    // A 4K framebuffer read on a software WebGL runner can stall the
+    // automation protocol. Keep the same pixel and motion tolerances.
+    p.setDefaultTimeout(width >= 4096 ? 45000 : 12000)
     await p.setViewportSize({ width, height })
     await p.waitForTimeout(650)
     await inspect('die-' + width)
+    p.setDefaultTimeout(12000)
   }
   await p.setViewportSize({ width: 390, height: 844 })
   await p.waitForTimeout(700)

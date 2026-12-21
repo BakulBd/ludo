@@ -1528,7 +1528,7 @@ function App() {
                   <b dir="auto">{name(i)}</b>
                   {i === you && <em>{l('You', 'আপনি')}</em>}
                 </div>
-                <small className={!team && (!status || place) ? 'scoreColor' : undefined}>
+                <small className={!status || place ? (team ? 'scoreTeam' : 'scoreColor') : undefined}>
                   {marks[i]} {(!fixed || result) && <span className="seatColor">{color(i)}</span>}
                   {team && ' · ' + teamName}
                   {fixed && !result && (

@@ -48,8 +48,13 @@
     0 0 0 0.2cqw #39132d9c,
     0 0.3cqw 0.6cqw #09042075;
 }
-.yardLabel[data-active] .yardMark {
-  color: #381638;
+.yardPointer {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-block: 0.39em solid transparent;
+  border-left: 0.62em solid #30163e;
+  filter: drop-shadow(0 1px 0 #fff9);
 }
 .yardLabel[data-place] {
   padding-left: 0.43cqw;

@@ -70,6 +70,8 @@ try {
       assert.equal(await p.locator('.rollPad').count(), 1)
       assert.equal(await p.locator('.score.active').getAttribute('data-corner'), String(c))
       const board = (await p.locator('.match .board').boundingBox())!
+      assert.equal(await p.locator('.board .yardPointer').count(), 1)
+      assert(await p.locator('.board .yardLabel.c' + c + ' .yardPointer').isVisible())
       const labels = p.locator('.board .yardLabel')
       assert.equal(await labels.count(), r.game!.order.length)
       for (const i of r.game!.order) {

@@ -56,17 +56,20 @@ export function HomeLabels({
         if (!name) return null
         const corner = (seat + rot) % 4
         const place = shownPlace(game, seat, !!settling)
+        const current = game.phase !== 'finished' && active === seat
         return (
           <span
             key={seat}
             className={'yardLabel c' + seat}
             data-corner={corner}
-            data-active={(game.phase !== 'finished' && active === seat) || undefined}
+            data-active={current || undefined}
             data-place={place || undefined}
             style={homeCenter(corner, !!game.rules.sprint, flat, top)}
           >
             {place ? (
               <span className={'finishPlace p' + place}>{placeLabel(place, l)}</span>
+            ) : current ? (
+              <span className="yardPointer" />
             ) : (
               <span className="yardMark">{marks[seat]}</span>
             )}
