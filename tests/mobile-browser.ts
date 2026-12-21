@@ -178,7 +178,9 @@ try {
   await p.locator('.reactions').waitFor({ state: 'hidden' })
   assert.equal(await p.locator('.choices button').count(), 4, 'all distinct moves remain available')
   await p.locator('.controls .icon').first().tap()
-  await p.locator('.skins').waitFor()
+  await p.locator('.dicePalette').waitFor()
+  assert.equal(await p.locator('.preferences').count(), 0)
+  if (process.env.UI_OUT) await p.screenshot({ path: process.env.UI_OUT + '/palette-wide.png' })
   for (const [w, h] of [
     [320, 568],
     [390, 844],

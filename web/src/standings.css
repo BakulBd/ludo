@@ -334,20 +334,21 @@ dialog[open] section:has(.league) {
     transform: translateY(7px);
   }
 }
-/* Pin awards to the portrait, so long names cannot squeeze out a place. */
+/* The result keeps the same badge next to the name without covering the avatar. */
 .score .finishPlace {
-  position: absolute;
-  left: 50%;
-  bottom: -2px;
-  transform: translateX(-50%);
-  min-width: max(100%, 24px);
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-width: 28px;
   text-align: center;
   background: linear-gradient(#d5d4ef, #9b9cc8);
   color: #161332;
   font-size: clamp(10px, 1.5vw, 12px);
   font-weight: 950;
   line-height: 1.2;
-  padding: 1px 3px;
+  padding: 3px 5px;
   border-radius: 6px;
   box-shadow:
     inset 0 1px #fff9,
@@ -400,10 +401,10 @@ dialog[open] section:has(.league) {
 @keyframes placePop {
   0% {
     opacity: 0;
-    transform: translate(-50%, -4px) scale(0.56);
+    transform: translateY(-4px) scale(0.56);
   }
   100% {
-    transform: translate(-50%, 0) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 .app.waiting .leagueLink {

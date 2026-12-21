@@ -6,7 +6,7 @@ import './fx.css'
 // Big moments get a short banner timed to land with the animation on the board.
 type Burst = {
   key: number
-  tone: 'capture' | 'home' | 'six' | 'lost' | 'turn' | 'rank'
+  tone: 'capture' | 'home' | 'six' | 'lost' | 'turn'
   title: string
   sub?: string
 }
@@ -79,15 +79,8 @@ export function Fx({
       } else {
         if (chain.by !== last.by || !last.bonus) chain.n = 0
       }
-      if (g.phase === 'finished' || g.ranks.includes(last.color)) {
-        const place = g.ranks.indexOf(last.color)
-        if (place >= 0 && g.phase !== 'finished')
-          next = {
-            tone: 'rank',
-            title: '#' + (place + 1) + ' ' + name(last.color),
-            sub: l('All four home', 'চারটি গুটি ঘরে'),
-          }
-      }
+      // The player nameplate receives the medal as the last piece lands.
+      if (g.ranks.includes(last.color)) next = undefined
     } else if (last.kind === 'third') {
       next = { tone: 'lost', title: l('Three sixes!', 'তিনটি ছক্কা!'), sub: l('Turn lost', 'পালা বাতিল') }
       streak.current.n = 0

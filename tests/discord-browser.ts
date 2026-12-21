@@ -427,8 +427,11 @@ try {
   assert(field && field.x >= 0 && field.x + field.width <= 163)
   await visitor.page.setViewportSize({ width: 320, height: 568 })
   assert(await visitor.frame.locator('form.roomCode > div button').isDisabled())
+  const joinButton = visitor.frame.locator('form.roomCode > div button')
+  await visitor.page.waitForFunction(() => document.querySelector('iframe')!.clientWidth === 320)
   await input.fill('AAAAAA')
-  await visitor.frame.locator('form.roomCode > div button').click()
+  await visitor.frame.locator('form.roomCode .watchChoice:enabled').waitFor()
+  await joinButton.tap()
   await visitor.frame
     .locator('form.roomCode')
     .getByText(/expired/)
@@ -512,7 +515,30 @@ try {
   await visitor.frame.locator('.goHome').tap()
   await visitor.frame.getByText('Go home', { exact: true }).tap()
   assert.equal(await input.inputValue(), fresh)
+  await visitor.frame.locator('.resumeActivity').waitFor()
+  if (process.env.UI_OUT) {
+    await visitor.page.waitForTimeout(400)
+    await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'resume-match.png') })
+  }
   await visitor.frame.locator('form.roomCode > div button').tap()
+  await visitor.frame.locator('.boardDock').waitFor()
+  await visitor.frame.locator('.goHome').tap()
+  await visitor.frame.getByText('Go home', { exact: true }).tap()
+  await visitor.frame.getByText('Return to Activity').tap()
+  assert.equal(await visitor.lobby(), code)
+  // A fresh Discord view without the old sessionStorage hint can still recover a private game.
+  await visitor.page.reload()
+  assert.equal(await visitor.lobby(), code)
+  await visitor.frame.locator('.resumeActivity').tap()
+  await visitor.frame.locator('.boardDock').waitFor()
+  assert.equal(await visitor.frame.locator('.score:has(em)').getAttribute('data-corner'), '3')
+  assert.equal(
+    await visitor.frame.locator('.yardLabel[data-corner="3"] bdi').innerText(),
+    await visitor.frame.locator('.score:has(em) .seatName b').innerText(),
+  )
+  await visitor.frame.locator('.goHome').tap()
+  await visitor.frame.getByText('Go home', { exact: true }).tap()
+  await visitor.frame.locator('.resumeActivity').tap()
   await visitor.frame.locator('.boardDock').waitFor()
   await visitor.frame.locator('.goHome').tap()
   await visitor.frame.getByText('Go home', { exact: true }).tap()
@@ -571,6 +597,10 @@ try {
   assert.equal(await late.frame.locator('.watchAngle').count(), 4)
   await late.frame.locator('.score.active .watchAngle').click()
   await late.frame.locator('.score[data-corner="3"] .watchAngle[aria-pressed="true"]').waitFor()
+  assert.equal(
+    await late.frame.locator('.yardLabel[data-corner="3"] bdi').innerText(),
+    await late.frame.locator('.score[data-corner="3"] .seatName b').innerText(),
+  )
   assert.equal(await late.frame.locator('.rollPad:enabled,.choices button').count(), 0)
   if (process.env.UI_OUT)
     await late.page.screenshot({ path: join(process.env.UI_OUT, 'spectator-angle.png') })

@@ -1,5 +1,6 @@
 import { Leaderboard } from './standings.tsx'
-import { placeLabel, placeOf } from '../../shared/standings.ts'
+import { shownPlace } from './home-labels.tsx'
+import { placeLabel } from '../../shared/standings.ts'
 import { ResultShare } from './result-share.tsx'
 import { LobbyRules } from './lobby-rules.tsx'
 import { InviteLink, writeClipboard, shareLink } from './invite.tsx'
@@ -638,7 +639,7 @@ function App() {
     const old = current.current
     if (old?.code === state.code && old.v > state.v) return
     if (['shareResult', 'league'].includes(opened.current) && state.game?.id !== old?.game?.id) setModal('')
-    if (state.game && !old?.game && ['profile', 'roomCode', 'roomRules'].includes(opened.current))
+    if (state.game && !old?.game && ['profile', 'roomCode', 'roomRules', 'resume'].includes(opened.current))
       setModal('')
     if (old && old.code !== state.code) {
       clearUnread()
@@ -732,6 +733,19 @@ function App() {
       if (res.error) socket.disconnect()
       home()
       return
+    }
+    if (cmd === 'activity' && args.resumeId) {
+      setModal('')
+      if (res.error) {
+        if (res.error === 'expired' || res.error === 'seat')
+          setResume((list) => list.filter((m) => m.resumeId !== args.resumeId))
+        if (!r) setActivityStatus(res.error)
+        else toast(res.error)
+        return
+      }
+      activityPaused.current = false
+      setCode('')
+      setJoinError('')
     }
     if (cmd === 'activity' && res.error) {
       setJoinError(res.error)
@@ -1073,7 +1087,31 @@ function App() {
     void init()
   }, [])
   useEffect(() => {
-    if (r) return
+    if (!embedded) return
+    setResume([])
+    if (!online || g || watching || activityStatus === 'loading') return
+    let live = true
+    const refresh = async () => {
+      if (!socket.connected || document.hidden) return
+      const id = socket.id
+      try {
+        const list: ResumeMatch[] = await socket.timeout(4500).emitWithAck('activityMatches')
+        if (live && socket.id === id && Array.isArray(list)) setResume(list)
+      } catch {
+        // Native return, new game and manual room codes work independently.
+      }
+    }
+    void refresh()
+    const timer = setInterval(refresh, 30000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      live = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [online, !!g, watching, r?.code, activityStatus])
+  useEffect(() => {
+    if (r || embedded) return
     const expires = Math.min(...resume.map((m) => m.expires || Infinity))
     if (Number.isFinite(expires)) {
       const id = setTimeout(
@@ -1432,10 +1470,7 @@ function App() {
           if (edge && corner(i) < 2 !== (edge === 'north')) return null
           const player = r.players[i]!
           const active = i === displayed && !result && g.phase !== 'finished'
-          const place =
-            animating && last?.kind === 'move' && last.to === 56 && last.color === i && !done
-              ? 0
-              : placeOf(g, i)
+          const place = shownPlace(g, i, !!animating)
           const medal = placeLabel(place, l)
           const status = result
             ? g.captures[i] + l(g.captures[i] === 1 ? ' capture' : ' captures', 'টি কেটেছেন')
@@ -1476,11 +1511,6 @@ function App() {
               )}
               <span className="portrait">
                 <Avatar i={player.avatar} photo={player.photo} />
-                {place > 0 && (
-                  <span className={'finishPlace p' + place} aria-label={l('Place ', 'স্থান ') + medal}>
-                    {medal}
-                  </span>
-                )}
                 {status && !result && !place && (
                   <span className="seatStatus" role="img" aria-label={status}>
                     {player.bot !== undefined || (active && !r.paused) ? <Bot /> : <WifiOff />}
@@ -1489,17 +1519,17 @@ function App() {
               </span>
               <div className="identity">
                 <div className="seatName">
-                  <b>
-                    {(result || reviewing) && g.winner !== null && ally(g, i, g.winner) && (
-                      <Crown size={15} aria-hidden="true" />
-                    )}
-
-                    {name(i)}
-                  </b>
+                  {result && place > 0 && (
+                    <span className={'finishPlace p' + place} aria-label={l('Place ', 'স্থান ') + medal}>
+                      {place === 1 && <Crown size={14} aria-hidden="true" />}
+                      {medal}
+                    </span>
+                  )}
+                  <b dir="auto">{name(i)}</b>
                   {i === you && <em>{l('You', 'আপনি')}</em>}
                 </div>
-                <small>
-                  {marks[i]} <span className="seatColor">{color(i)}</span>
+                <small className={!team && (!status || place) ? 'scoreColor' : undefined}>
+                  {marks[i]} {(!fixed || result) && <span className="seatColor">{color(i)}</span>}
                   {team && ' · ' + teamName}
                   {fixed && !result && (
                     <span className="tableCount">
@@ -1507,7 +1537,9 @@ function App() {
                       · {count(g, i)}/{goal(g.rules)}
                     </span>
                   )}
-                  {status && <span className={result ? '' : 'statusDetail'}>{' · ' + status}</span>}
+                  {status && (result || !place) && (
+                    <span className={result ? '' : 'statusDetail'}>{' · ' + status}</span>
+                  )}
                 </small>
               </div>
               <strong className="homeTotal">
@@ -1620,7 +1652,9 @@ function App() {
             flat={flat}
           />
         </Suspense>
-        {!fixed && last && !rolling && <span className="face">{last.die}</span>}
+        {last && !rolling && (!fixed || (last.by === displayed && !canRoll)) && (
+          <span className="face">{last.die}</span>
+        )}
       </span>
       {canRoll && !fixed && <ChevronsLeft />}
     </button>
@@ -1629,8 +1663,8 @@ function App() {
     <div className="hint" role="status">
       {animating
         ? ''
-        : g.ranks.includes(me)
-          ? '#' + (g.ranks.indexOf(me) + 1) + l(' · Finished', ' · শেষ')
+        : last?.kind === 'move' && last.to === 56 && g.ranks.includes(last.color)
+          ? ''
           : mine && moving(g) !== me
             ? l('Moving your partner’s pieces', 'সঙ্গীর গুটি চালছেন') + ' · ' + color(moving(g))
             : chosen
@@ -1652,7 +1686,7 @@ function App() {
                         ? perspective === undefined
                           ? l('Tap a player to rotate the board', 'বোর্ড ঘোরাতে খেলোয়াড়ের নাম চাপুন')
                           : l('Viewing from ', 'দেখছেন · ') + name(perspective) + ' · ' + color(perspective)
-                        : mode(team)}
+                        : ''}
     </div>
   )
   const policies = (
@@ -1747,8 +1781,14 @@ function App() {
           {busy ? '…' : watchInvite(code) ? l('Watch', 'দেখুন') : l('Join', 'যোগ দিন')}
         </button>
       </div>
-      {valid && cn !== r?.code && !watchInvite(code) && (
-        <button className="watchChoice" type="button" disabled={!online || busy} onClick={() => spectate(cn)}>
+      {/* Reserve the action row in the lobby. The Join button must stay put while typing. */}
+      {(r || valid) && !watchInvite(code) && (
+        <button
+          className="watchChoice"
+          type="button"
+          disabled={!online || busy || !valid || cn === r?.code}
+          onClick={() => spectate(cn)}
+        >
           <Eye size={17} />
           {watchLabel}
         </button>
@@ -1773,6 +1813,83 @@ function App() {
         </small>
       )}
     </form>
+  )
+  const diceStyles =
+    modal === 'diceStyle' || modal === 'options' ? (
+      <>
+        <small className="skinHeading">
+          <Dices size={18} />
+          {l('Dice', 'পাশা')} · {skins[skin][opt.bn ? 1 : 0]}
+        </small>
+        <div className={modal === 'diceStyle' ? 'skins dicePalette' : 'skins'}>
+          {skins.map(([en, bn, fill, pip], k) => (
+            <button
+              title={l(en, bn)}
+              aria-label={l(en, bn)}
+              aria-pressed={skin === k}
+              key={en}
+              onClick={() => {
+                skinSet(k)
+                remember('skin', k)
+              }}
+            >
+              <span aria-hidden="true" style={{ backgroundColor: fill, color: pip }}>
+                {pips[5].map((n) => (
+                  <i key={n} style={{ gridArea: Math.floor(n / 3) + 1 + ' / ' + ((n % 3) + 1) }} />
+                ))}
+              </span>
+              {modal === 'diceStyle' && <b>{l(en, bn)}</b>}
+            </button>
+          ))}
+        </div>
+      </>
+    ) : null
+  const resumeSeat = (m: ResumeMatch) => {
+    if (!embedded) return void act('sync', { code: m.code })
+    if (!m.resumeId || g || watching || !online) return
+    void act('activity', { code: m.code, fromCode: r?.code, resumeId: m.resumeId })
+  }
+  const resumeList = (
+    <div className="matchList">
+      <h2>{l('Resume Match', 'আবার খেলুন')}</h2>
+      {!resume.length && <p>{l('No available seats', 'ফিরে যাওয়ার মতো রুম নেই')}</p>}
+      {resume.map((m) => (
+        <button className={'c' + m.seat} key={m.code} disabled={disabled} onClick={() => resumeSeat(m)}>
+          <span>
+            <b>
+              {marks[m.seat]} {m.code}
+            </b>
+            <br />
+            {color(m.seat)} · {m.mode === 'teams' ? '2v2' : l('Classic', 'ক্লাসিক')}
+          </span>
+          <small>{m.names.join(' · ')}</small>
+          <strong>
+            {m.phase === 'lobby'
+              ? l('Lobby', 'লবি')
+              : m.phase === 'playing'
+                ? l('In play', 'চলছে')
+                : l('Results', 'ফলাফল')}
+          </strong>
+        </button>
+      ))}
+    </div>
+  )
+  const resumeActivity = embedded && online && !watching && !g && resume.length > 0 && (
+    <button
+      className="resumeActivity"
+      disabled={busy}
+      onClick={() => (resume.length === 1 ? resumeSeat(resume[0]) : setModal('resume'))}
+    >
+      <RefreshCw size={16} aria-hidden />
+      {l('Resume match', 'ফিরে খেলুন')}
+      {resume.length === 1 ? (
+        <span className={'c' + resume[0].seat} aria-label={color(resume[0].seat)}>
+          {marks[resume[0].seat]}
+        </span>
+      ) : (
+        <span>{resume.length}</span>
+      )}
+    </button>
   )
   if (embedded && (!r || activityStatus)) {
     const loading = activityStatus === 'loading'
@@ -1801,6 +1918,7 @@ function App() {
             </p>
             {!loading && (
               <div className="activityMenu">
+                {resumeActivity}
                 {choose && (
                   <button
                     className="gold newTable"
@@ -1852,6 +1970,7 @@ function App() {
             )}
           </section>
         </main>
+        {modal === 'resume' && <Modal close={() => setModal('')}>{resumeList}</Modal>}
         {modal === 'league' && (
           <Modal close={() => setModal('')}>
             <Leaderboard l={l} />
@@ -2102,7 +2221,7 @@ function App() {
           <main className="lobby panel">
             <div className="lobbySeats">
               <h2>
-                {l('Room lobby', 'খেলার রুম')}{' '}
+                {resumeActivity || l('Room lobby', 'খেলার রুম')}{' '}
                 <span className="lobbyCount" role="status" aria-live="polite" aria-atomic="true">
                   <UsersRound size={15} aria-hidden="true" />
                   <span aria-hidden="true">{countOnline}/4</span>
@@ -2268,6 +2387,8 @@ function App() {
           <main className="match">
             <div className="boardDock">
               <Board
+                homeNames={r.players.map((p) => p?.name)}
+                settling={!!animating}
                 overlay={
                   (fx.length || peeks.length) && !modal && !done ? (
                     <div className="reactionLayer" aria-live="polite">
@@ -2350,6 +2471,7 @@ function App() {
                 <div
                   className={'turn c' + displayed + (mine && !animating ? ' mine' : '')}
                   aria-live="polite"
+                  aria-atomic={fixed || undefined}
                 >
                   {!local && (
                     <i
@@ -2362,11 +2484,7 @@ function App() {
                     {marks[displayed]} {color(displayed)}
                   </b>
                   <span>{title}</span>
-                  {fixed && last && !rolling && last.by === displayed ? (
-                    <strong className="turnDie">
-                      {String.fromCodePoint(0x2680 + last.die - 1)} {last.die}
-                    </strong>
-                  ) : local ? (
+                  {local ? (
                     <Smartphone size={18} />
                   ) : (
                     <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>
@@ -2435,7 +2553,7 @@ function App() {
                           setModal('audience'),
                         )
                       : local
-                        ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('options'))
+                        ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('diceStyle'))
                         : chat}
                     {!fixed && dieButton}
                     {fixed && !(chosen && ready) && moveHint}
@@ -2657,34 +2775,7 @@ function App() {
               {roomForm}
             </>
           ) : modal === 'resume' ? (
-            <div className="matchList">
-              <h2>{l('Resume Match', 'আবার খেলুন')}</h2>
-              {!resume.length && <p>{l('No available seats', 'ফিরে যাওয়ার মতো রুম নেই')}</p>}
-              {resume.map((m) => (
-                <button
-                  className={'c' + m.seat}
-                  key={m.code}
-                  disabled={disabled}
-                  onClick={() => void act('sync', { code: m.code })}
-                >
-                  <span>
-                    <b>
-                      {marks[m.seat]} {m.code}
-                    </b>
-                    <br />
-                    {color(m.seat)} · {m.mode === 'teams' ? '2v2' : l('Classic', 'ক্লাসিক')}
-                  </span>
-                  <small>{m.names.join(' · ')}</small>
-                  <strong>
-                    {m.phase === 'lobby'
-                      ? l('Lobby', 'লবি')
-                      : m.phase === 'playing'
-                        ? l('In play', 'চলছে')
-                        : l('Results', 'ফলাফল')}
-                  </strong>
-                </button>
-              ))}
-            </div>
+            resumeList
           ) : modal === 'profile' && r && !g ? (
             <>
               <h2>{l('Your seat', 'আপনার আসন')}</h2>
@@ -2836,6 +2927,15 @@ function App() {
                 {l('Stay here', 'এখানেই থাকুন')}
               </button>
             </>
+          ) : modal === 'diceStyle' ? (
+            <>
+              <h2>{l('Dice style', 'পাশার রং')}</h2>
+              {diceStyles}
+              <button className="back" onClick={() => setModal('')}>
+                <Check size={18} />
+                {l('Back to game', 'খেলায় ফিরুন')}
+              </button>
+            </>
           ) : modal === 'help' ? (
             <>
               <h2>{how}</h2>
@@ -2911,30 +3011,7 @@ function App() {
           ) : (
             <>
               <h2>{l('Settings', 'সেটিংস')}</h2>
-              <small className="skinHeading">
-                <Dices size={18} />
-                {l('Dice', 'পাশা')} · {skins[skin][opt.bn ? 1 : 0]}
-              </small>
-              <div className="skins">
-                {skins.map(([en, bn, fill, pip], k) => (
-                  <button
-                    title={l(en, bn)}
-                    aria-label={l(en, bn)}
-                    aria-pressed={skin === k}
-                    key={en}
-                    onClick={() => {
-                      skinSet(k)
-                      remember('skin', k)
-                    }}
-                  >
-                    <span aria-hidden="true" style={{ backgroundColor: fill, color: pip }}>
-                      {pips[5].map((n) => (
-                        <i key={n} style={{ gridArea: Math.floor(n / 3) + 1 + ' / ' + ((n % 3) + 1) }} />
-                      ))}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {!(local && g) && diceStyles}
               <h3 className="preferenceTitle">
                 <Gamepad2 size={20} />
                 {l('Play and display', 'খেলা ও ডিসপ্লে')}

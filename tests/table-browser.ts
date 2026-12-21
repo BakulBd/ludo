@@ -70,6 +70,18 @@ try {
       assert.equal(await p.locator('.rollPad').count(), 1)
       assert.equal(await p.locator('.score.active').getAttribute('data-corner'), String(c))
       const board = (await p.locator('.match .board').boundingBox())!
+      const labels = p.locator('.board .yardLabel')
+      assert.equal(await labels.count(), r.game!.order.length)
+      for (const i of r.game!.order) {
+        const label = p.locator('.board .yardLabel.c' + i)
+        assert.equal(await label.locator('bdi').textContent(), r.players[i]!.name)
+        assert.equal(await label.getAttribute('data-corner'), String(i))
+        assert.equal(await label.evaluate((el) => getComputedStyle(el).pointerEvents), 'none')
+        const rect = (await label.boundingBox())!
+        assert.equal(rect.x + rect.width / 2 < board.x + board.width / 2, [0, 3].includes(i))
+        assert.equal(rect.y + rect.height / 2 < board.y + board.height / 2, i < 2)
+      }
+      assert.equal(await p.locator('.board .yardLabel[data-active]').getAttribute('data-corner'), String(c))
       const box = (await btn.boundingBox())!
       assert(Math.min(box.width, box.height) >= 44)
       const x = box.x + box.width / 2,

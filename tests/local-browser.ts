@@ -75,6 +75,21 @@ try {
     await button('Start game').click()
     await p.waitForSelector('.rollNow')
     assert.equal(await p.locator('.score').count(), Math.min(n, 4))
+    if (index === 0) {
+      const pending = await read()
+      assert.equal(await button('Settings').count(), 1)
+      await button('Dice style').click()
+      assert.equal(await p.locator('.dicePalette button').count(), 6)
+      assert.equal(await p.locator('.preferences').count(), 0)
+      await button('Ruby').click()
+      assert.equal(await button('Ruby').getAttribute('aria-pressed'), 'true')
+      await button('Back to game').click()
+      await button('Settings').click()
+      await p.locator('.preferences').waitFor()
+      assert.equal(await p.locator('.skins').count(), 0)
+      await p.keyboard.press('Escape')
+      assert.deepEqual((await read()).game, pending.game)
+    }
     const saved = await read()
     assert.equal(saved.game.mode, n === 5 ? 'teams' : 'classic')
     assert.equal(saved.players[1].avatar, 5)
@@ -107,7 +122,15 @@ try {
     for (let i = 0; i < Math.min(n, 4) * 3; i++) {
       await p.locator('.rollNow').waitFor()
       const before = await read()
-      assert((await p.locator('.turn').innerText()).includes(before.players[before.me].name))
+      const playerName = before.players[before.me].name
+      // At a shared table the name is visible in the yard. The turn announcement
+      // is available to assistive technology even when the text is clipped.
+      const active = p.locator('.yardLabel[data-active] bdi')
+      assert(await active.isVisible())
+      assert.equal(await active.innerText(), playerName)
+      assert.equal(await p.locator('.yardLabel[data-active]').getAttribute('data-corner'), String(before.me))
+      assert((await p.locator('.rollNow').getAttribute('aria-label'))?.includes(playerName))
+      assert((await p.locator('.turn').textContent())?.includes(playerName))
       visited.add(before.me)
       await p.locator('.rollNow').tap()
       const after = await read()

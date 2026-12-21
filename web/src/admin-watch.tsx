@@ -470,6 +470,8 @@ export function Watch({
               <div className="watchBoard">
                 <Board
                   game={g}
+                  homeNames={r.players.map((p) => p?.name)}
+                  bn={l('en', 'bn') === 'bn'}
                   me={-1}
                   fixed
                   active={g.turn}

@@ -1,0 +1,92 @@
+/* One layer for both renderers. Labels never intercept a pawn or camera tap. */
+.board .yardLabels {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  container-type: inline-size;
+}
+.yardLabel {
+  box-sizing: border-box;
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  transform: translate(-50%, -50%);
+  min-width: 13cqw;
+  max-width: 31cqw;
+  height: 4.85cqw;
+  padding: 0 1.65cqw;
+  border-radius: 2.5cqw;
+  color: white;
+  background: linear-gradient(180deg, #272446, #0e1027);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 26%, #15162d), #0e1027);
+  box-shadow:
+    inset 0 0 0 max(0.65px, 0.17cqw) #ffffff68,
+    0 0.28cqw 0.54cqw #0c062c72;
+  font: 850 min(3.15cqw, 32px)/1.24 var(--round);
+  white-space: nowrap;
+}
+.yardLabel bdi {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yardMark {
+  flex: none;
+  color: var(--c);
+  font-size: 0.8em;
+}
+.yardLabel[data-active] {
+  color: #241438;
+  background: linear-gradient(#fffef7, #ffdf90);
+  box-shadow:
+    inset 0 0 0 0.23cqw white,
+    0 0 0 0.2cqw #39132d9c,
+    0 0.3cqw 0.6cqw #09042075;
+}
+.yardLabel[data-active] .yardMark {
+  color: #381638;
+}
+.yardLabel[data-place] {
+  padding-left: 0.43cqw;
+}
+.yardLabel .finishPlace {
+  flex: none;
+  line-height: 1.36;
+  padding: 0 1cqw;
+  border-radius: 2cqw;
+  font-size: 0.92em;
+  font-weight: 950;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(#dedcf5, #aaa8cf);
+  color: #16132c;
+}
+.yardLabel .p1 {
+  background: linear-gradient(#fff7b4, #ffb534);
+  color: #4b2806;
+}
+.yardLabel .p2 {
+  background: linear-gradient(#fff, #b2d2ff);
+}
+.yardLabel .p3 {
+  background: linear-gradient(#ffe2cb, #ed9353);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce) .yardLabel .finishPlace {
+    animation: homeBadge 0.46s cubic-bezier(0.2, 0.9, 0.3, 1.5) both;
+  }
+}
+@keyframes homeBadge {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

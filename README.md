@@ -22,6 +22,10 @@ Short captures knock the other piece into a single tumble. A move of four or mor
 
 ## Discord Activity
 
+Each online player sees their own home at the lower left. Names and place badges rotate with the colored homes when a spectator changes view. Pass & play keeps the board fixed, with a die at the active seat. The dice button opens a style picker and the gear opens gameplay and display settings.
+
+After a disconnect, reopen the Activity to recover your seat. If you opened a different instance or lost the original tab, **Resume match** can return you to an unfinished game under the same Discord account. When more than one game is available, choose by color and players. Only the account that occupied a seat can recover it.
+
 After leaving a table, choose **Play new game** to host a fresh lobby or **Return to Activity** to go back to the shared table. When friends are still at the original table, send your new **Share room** code or link to the people you want to join. They can enter it under **Join by code** in Discord or open the link in a browser.
 
 [বাংলা setup, verification and rollback guide](docs/DISCORD.md) · [Activity artwork](docs/discord) · [Phone lobby](docs/screenshots/discord-lobby.png)

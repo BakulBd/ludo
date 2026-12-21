@@ -72,9 +72,16 @@ try {
     )
     if (intermediate) {
       const rank = g.ranks.length + 1
-      await p.locator('.rail .score.c3[data-place="' + rank + '"] .finishPlace').waitFor()
+      await p.locator('.board .yardLabel.c3[data-place="' + rank + '"] .finishPlace').waitFor()
       await p.locator('.rail .score.active:not([data-place])').waitFor()
-      assert.equal(await p.locator('.rail .finishPlace').count(), rank)
+      assert.equal(await p.locator('.board .finishPlace').count(), rank)
+      assert.equal(await p.locator('.board .yardLabel.c1 bdi').innerText(), 'Bakul')
+      assert.equal(await p.locator('.board .yardLabel.c3 bdi').innerText(), 'Mira')
+      assert.equal(
+        await p.locator('.board .yardLabel[data-active]').getAttribute('data-corner'),
+        await p.locator('.rail .score.active').getAttribute('data-corner'),
+      )
+      assert.equal(await p.locator('.fx-rank').count(), 0)
       assert.equal(await p.locator('.ranking,.resultsButton,.score.active[data-place]').count(), 0)
       const current = await p.evaluate((key) => JSON.parse(localStorage[key]).game, localKey)
       assert.equal(current.phase, 'roll')
@@ -94,7 +101,9 @@ try {
       partner ? ['1st', '1st', '2nd', '2nd'] : ['1st', '2nd', '3rd', '4th'].slice(0, n),
     )
     await p.locator('.viewBoard').tap()
-    assert.equal(await p.locator('.rail .finishPlace').count(), n)
+    assert.equal(await p.locator('.board .finishPlace').count(), n)
+    assert.equal(await p.locator('.board .yardLabel').count(), n)
+    assert.equal(await p.locator('.board .yardLabel[data-active]').count(), 0)
     const saved = await p.evaluate((key) => JSON.parse(localStorage[key]), localKey)
     assert.equal(saved.game.last.color, color)
     assert.equal(saved.game.last.by, 3)

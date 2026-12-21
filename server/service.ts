@@ -82,6 +82,7 @@ const schema = z.strictObject({
   code: roomCode,
   fromCode: roomCode,
   newTable: z.literal(true).optional(),
+  resumeId: z.uuid().optional(),
   activitySeat: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -1351,6 +1352,24 @@ export function service(
         db.exec('ROLLBACK')
       }
     })
+    // Private to the signed-in Discord user. A new client or instance need not have
+    // the old tab's seat hint. Never publish other rooms in a shared room snapshot.
+    s.on('activityMatches', (ack: (list: ResumeMatch[]) => void) => {
+      if (typeof ack !== 'function') return
+      if (!identity || identity.expires <= clock() || !allow('activity-list:' + uid, 12, 10000))
+        return ack([])
+      ack(
+        resumable(uid)
+          // Return to Activity already reclaims the native table on the exit screen.
+          .filter(
+            (m) =>
+              m.phase === 'playing' &&
+              !s.rooms.has(m.code) &&
+              (s.rooms.size > 1 || m.code !== instances.get(identity.instance)),
+          )
+          .map((m) => ({ ...m, resumeId: rooms.get(m.code)!.game!.id })),
+      )
+    })
     s.on('standings', (division: unknown, ack: (v: unknown) => void) => {
       if (typeof ack !== 'function') return
       if (
@@ -1387,6 +1406,7 @@ export function service(
       const q = valid.data,
         now = clock()
       try {
+        if (q.resumeId && (q.cmd !== 'activity' || !q.code || q.activitySeat)) return reply('invalid')
         if (q.newTable && (q.cmd !== 'activity' || q.code || q.fromCode || q.activitySeat))
           return reply('invalid')
         if (q.cmd === 'unwatch') {
@@ -1443,6 +1463,19 @@ export function service(
         if (q.cmd === 'activity') {
           if (!identity) return reply('session')
           if (!allow('activity:' + uid, 24)) return reply('slow')
+          // A stale recovery button must never join a replacement lobby or
+          // remove the user from their current lobby on failure.
+          if (q.resumeId) {
+            const target = rooms.get(q.code!)
+            if (
+              !target?.game ||
+              target.game.id !== q.resumeId ||
+              target.game.phase === 'finished' ||
+              (target.expires && target.expires <= now) ||
+              !target.players.some((p) => p?.uid === uid)
+            )
+              return reply('expired')
+          }
           // Resolve and claim a seat synchronously in the same turn as commit.
           // An explicit browser invite is personal and never remaps the Activity.
           let mapped = rooms.get(instances.get(identity.instance) || '')

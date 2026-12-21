@@ -489,6 +489,41 @@ test('Full room keeps the original Discord host, duplicate windows stay in their
   assert(original.players[original.me]?.online)
   assert.equal((await d.cmd('sync', { code: fromCode })).error, 'seat')
 })
+test('a different Activity offers only the current Discord account its unfinished games and keeps a lobby on failed recovery', async (t) => {
+  const f = await boot(t)
+  const host = await client(f.url)
+  const { code } = (await host.cmd('create', { name: 'Web friend' })).state!
+  const guest = await f.user()
+  const { me } = (await guest.cmd('activity', { code })).state!
+  await host.cmd('sync')
+  const { id } = (await host.cmd('start')).state!.game!
+  guest.s.disconnect()
+  await wait()
+  const fresh = await f.user('101', '43', 'i-next')
+  const { code: fromCode } = (await fresh.cmd('activity')).state!
+  const list = await fresh.s.timeout(2000).emitWithAck('activityMatches')
+  assert.equal(list.length, 1)
+  assert.equal(list[0].resumeId, id)
+  assert.equal(list[0].seat, me)
+  assert.equal(list[0].code, code)
+  const stranger = await f.user('102')
+  for (const outsider of [host, stranger])
+    assert.deepEqual(await outsider.s.timeout(2000).emitWithAck('activityMatches'), [])
+  assert.equal((await stranger.cmd('activity', { code, resumeId: id })).error, 'expired')
+  assert.equal((await fresh.cmd('activity', { code, fromCode, resumeId: randomUUID() })).error, 'expired')
+  assert.equal((await fresh.cmd('sync', { code: fromCode })).state?.code, fromCode)
+  const back = (await fresh.cmd('activity', { code, fromCode, resumeId: id })).state!
+  assert.equal(back.me, me)
+  assert.equal(back.game?.id, id)
+  assert.deepEqual(await fresh.s.timeout(2000).emitWithAck('activityMatches'), [])
+  await fresh.cmd('leave')
+  const newer = (await fresh.cmd('activity', { newTable: true, code: undefined })).state!
+  assert.notEqual(newer.code, code)
+  const again = (await fresh.cmd('activity', { code, fromCode: newer.code, resumeId: id })).state!
+  assert.equal(again.me, me)
+  assert.equal(again.game?.id, id)
+})
+
 test('A private seat hint only restores its owner in the same Activity and expires on leave', async (t) => {
   const f = await boot(t)
   const web = await client(f.url)

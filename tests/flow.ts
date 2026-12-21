@@ -180,6 +180,10 @@ try {
     await viewer.locator('.score.active').getAttribute('data-corner'),
     await viewer.locator('.turnMarker').getAttribute('data-corner'),
   )
+  assert.equal(
+    await viewer.locator('.yardLabel[data-corner="3"] bdi').innerText(),
+    await viewer.locator('.score[data-corner="3"] .seatName b').innerText(),
+  )
   await chosen.tap()
   assert.equal(await viewer.locator('.watchAngle[aria-pressed="true"]').count(), 0)
   const switchView = viewer.getByLabel('Change view')

@@ -25,6 +25,7 @@ export type Room = {
   viewingLocked?: boolean
 }
 export type ResumeMatch = {
+  resumeId?: string
   code: string
   mode: Mode
   phase: 'lobby' | 'playing' | 'finished'
@@ -77,6 +78,7 @@ export type Request = {
   code?: string
   fromCode?: string
   newTable?: true
+  resumeId?: string
   open?: boolean
   activitySeat?: string
   v?: number

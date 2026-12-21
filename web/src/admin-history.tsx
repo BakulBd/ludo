@@ -164,7 +164,20 @@ function Tabs({
           {game && (
             <div className="pastBoard">
               <div className="watchBoard">
-                <Board game={game} me={-1} fixed flat top ready reduce />
+                <Board
+                  game={game}
+                  me={-1}
+                  fixed
+                  flat
+                  top
+                  ready
+                  reduce
+                  homeNames={[0, 1, 2, 3].map((i) => {
+                    const p = row.players.find((x) => !x.departed && x.seat === i)
+                    return p && title(p)
+                  })}
+                  bn={l('en', 'bn') === 'bn'}
+                />
               </div>
               <small>
                 {row.awarded

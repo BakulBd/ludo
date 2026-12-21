@@ -1,3 +1,4 @@
+import { HomeLabels, type HomeLabelsProps } from './home-labels.tsx'
 import { Pips, type DiceProps } from './pips.tsx'
 import {
   Component,
@@ -32,7 +33,7 @@ export const cells = [
   ...ring.map((p, i) => ({ p, c: i % 13 === 0 ? i / 13 : -1, star: safe.includes(i) })),
   ...seats.flatMap((c) => [51, 52, 53, 54, 55].map((n) => ({ p: point(c, n), c, star: false }))),
 ]
-export type BoardProps = {
+export type BoardProps = HomeLabelsProps & {
   overlay?: ReactNode
   game?: Game | null
   me?: number
@@ -469,9 +470,10 @@ export const Board = memo(
   function Board(props: BoardProps) {
     const [lost, set] = useState(false)
     const backup = <Flat {...props} />
+    const flat = lost || !!props.flat || !available()
     return (
       <div className={'board ' + (props.hero ? 'hero' : '')}>
-        {lost || props.flat || !available() ? (
+        {flat ? (
           backup
         ) : (
           <Guard backup={backup} onFallback={props.onFallback}>
@@ -494,12 +496,27 @@ export const Board = memo(
             data-corner={boardCorner(props.active, props.perspective ?? props.me ?? 3, !!props.fixed)}
           />
         )}
+        {!props.hero && props.homeNames && props.game && (
+          <HomeLabels
+            game={props.game}
+            homeNames={props.homeNames}
+            active={props.active}
+            bn={props.bn}
+            settling={props.settling}
+            rot={boardRotation(props.perspective ?? props.me, props.fixed)}
+            flat={flat}
+            top={!!props.top}
+          />
+        )}
         {props.overlay}
       </div>
     )
   },
   (a, b) =>
     a.overlay === b.overlay &&
+    a.bn === b.bn &&
+    a.settling === b.settling &&
+    (a.homeNames === b.homeNames || seats.every((c) => a.homeNames?.[c] === b.homeNames?.[c])) &&
     a.game === b.game &&
     a.me === b.me &&
     a.perspective === b.perspective &&

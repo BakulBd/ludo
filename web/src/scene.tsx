@@ -1,3 +1,4 @@
+import { boardTilt, boardSpan } from './home-labels.tsx'
 import { boardDensity } from './quality.ts'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -287,10 +288,10 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
   const actors = useRef<T.Group>(null)
   const angle = hero ? -0.225 : (-rot * pi) / 2
   useLayoutEffect(() => {
-    const tilt = hero ? 0.59 : top ? 0 : 0.26
+    const tilt = hero ? 0.59 : top ? 0 : boardTilt
     camera.position.set(0, -35 * Math.sin(tilt), 35 * Math.cos(tilt))
     camera.rotation.set(tilt, 0, 0)
-    camera.zoom = Math.min(size.width, size.height) / (hero ? 20.3 : 16.2)
+    camera.zoom = Math.min(size.width, size.height) / (hero ? 20.3 : boardSpan)
     camera.updateProjectionMatrix()
     invalidate()
   }, [size, hero, top])

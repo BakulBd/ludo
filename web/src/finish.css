@@ -2223,3 +2223,85 @@ dialog[open] {
   padding: 10px;
   border-radius: 10px;
 }
+
+/* Allow the same Discord account to recover a seat after the old tab closes. */
+.app .resumeActivity,
+.activityLaunch .activityMenu .resumeActivity {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #68eec982;
+  background: linear-gradient(#194748, #1b2b40);
+  border-radius: 13px;
+  font: 800 14px/1.2 var(--round);
+  color: #b7ffe4;
+  padding: 5px 10px;
+  min-height: 36px;
+  max-width: 100%;
+}
+.activityLaunch .activityMenu .resumeActivity {
+  min-height: 44px;
+}
+.resumeActivity span {
+  color: var(--c, inherit);
+}
+@media (max-width: 340px) {
+  .app .resumeActivity {
+    font-size: 12px;
+    padding-inline: 6px;
+    gap: 3px;
+  }
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  /* Compact online cards keep the accessible color and the progress count.
+     The board already shows seat shapes and the current color is in the timer. */
+  .app.playing:not(.tabletop) .rail .scores.byCorner .score small.scoreColor {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+/* Offline dice button opens the finish picker without leaving the pending turn. */
+dialog .skins.dicePalette {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin: 10px auto 16px;
+}
+dialog .dicePalette button {
+  display: flex;
+  flex-direction: column;
+  min-height: 76px;
+  padding: 8px 2px;
+  gap: 7px;
+  color: #f4f1ff;
+  font: 800 13px/1.15 var(--round);
+  background: linear-gradient(160deg, #3a3d65, #181933);
+  overflow-wrap: anywhere;
+  border: 1px solid #a5aaff40;
+}
+dialog .dicePalette button[aria-pressed='true'] {
+  background: linear-gradient(145deg, #594130, #242040);
+  color: #ffe89e;
+}
+dialog .dicePalette button span {
+  width: 34px;
+  padding: 4px;
+}
+@media (max-width: 320px) {
+  dialog .skins.dicePalette {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-height: 420px) and (min-width: 480px) {
+  dialog .skins.dicePalette {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+  }
+  dialog .dicePalette button {
+    font-size: 11px;
+  }
+}

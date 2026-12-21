@@ -1121,6 +1121,20 @@ dialog.shallow .messages {
   margin: 0;
   padding: 0;
 }
+/* The highlighted name and corner die identify the player on a shared table.
+   Retain turn announcements for screen readers without consuming a board row. */
+.app.tabletop .match .rail .turn:not(.finalTurn) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .tabletop .rail .turn {
   grid-area: turn;
   width: 100%;
@@ -1241,8 +1255,11 @@ dialog.shallow .messages {
 .tabletop .controls .gold {
   min-height: 44px;
 }
-.tabletop .turnDie {
-  white-space: nowrap;
+.tabletop .seatDie .face {
+  --badge: clamp(13px, 28cqi, 17px);
+  font-size: clamp(9px, 22cqi, 12px);
+  right: 0;
+  bottom: 0;
 }
 @media (max-width: 420px) {
   .tabletop .score.active .portrait {
@@ -1330,8 +1347,7 @@ dialog.shallow .messages {
     max-width: 100%;
     line-height: 1.2;
   }
-  .tabletop .turn > svg,
-  .tabletop .turnDie {
+  .tabletop .turn > svg {
     display: none;
   }
   .tabletop .rail .teamLine {
@@ -1463,11 +1479,6 @@ dialog.shallow .messages {
 }
 .tabletop .tableRow .identity {
   container-type: inline-size;
-}
-@container (max-width:88px) {
-  .tabletop .tableRow .seatColor {
-    display: none;
-  }
 }
 @container (max-width:57px) {
   .tabletop .tableRow .score small {
