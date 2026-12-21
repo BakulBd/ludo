@@ -1,3 +1,4 @@
+import { RankingPanel } from './admin-standings.tsx'
 import { Outcomes } from './admin-metrics.tsx'
 import { StaffView, Verification } from './admin-access.tsx'
 import {
@@ -36,7 +37,7 @@ import { useEffect, useState, useRef } from 'react'
 import { Sky } from './sky.tsx'
 import { Avatar } from './avatar.tsx'
 import type { Report, AdminRoom, PlayerStats } from '../../shared/protocol.ts'
-import { colors, count, seats, type Rules } from '../../shared/game.ts'
+import { colors, count, seats, defaults, type Rules } from '../../shared/game.ts'
 function platforms(room: AdminRoom) {
   const sources = room.arrivals.map(
     (visit, i) =>
@@ -467,19 +468,23 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
             </button>
             <button
               className="back"
-              disabled={busy || !(mixed || rows?.[seat === -1 ? g.order[0] : seat] || draft)}
-              onClick={() => {
-                if (!mixed && !rows?.[seat === -1 ? g.order[0] : seat]) setDraft(undefined)
-                else
-                  void apply(
-                    { cmd: 'odds', target, weights: null },
-                    l('Reset odds', 'সমান সম্ভাবনা') + ' · ' + scope,
-                  )
-              }}
+              disabled={busy}
+              onClick={() =>
+                void apply(
+                  { cmd: 'odds', target, weights: null },
+                  l('Restore saved defaults for ', 'সংরক্ষিত হার ফিরিয়ে আনুন · ') + scope,
+                )
+              }
             >
-              {l('Reset odds', 'রিসেট')}
+              {l('Restore defaults', 'মূল হার ফিরিয়ে আনুন')}
             </button>
           </div>
+          <small>
+            {l(
+              'Restore uses the personal setting first, then the server setting, then equal chances. Choose Equal and apply to override for this match.',
+              'প্রথমে ব্যক্তিগত, এরপর সার্ভারের হার ফিরবে। দুটোই না থাকলে সমান হার। শুধু এই ম্যাচে সমান করতে সমান বেছে প্রয়োগ করুন।',
+            )}
+          </small>
         </section>
         <section>
           <h4>{l('Exchange colors', 'রং বদল')}</h4>
@@ -962,7 +967,7 @@ export default function Admin() {
               </span>
             </div>
             {editing && (
-              <section className="panel editor">
+              <section id="presetEditor" className="panel editor">
                 <label>
                   <input
                     type="checkbox"
@@ -981,6 +986,51 @@ export default function Admin() {
                   value={editing.notice}
                   onChange={(e) => change({ ...editing, notice: e.target.value })}
                 />
+                <h3>{l('New room defaults', 'নতুন রুমের মূল নিয়ম')}</h3>
+                <div className="presetFields">
+                  {ruleList.map(([key, label]) => (
+                    <label key={key}>
+                      {label}
+                      <input
+                        type="checkbox"
+                        checked={!!(editing.rules ?? (defaults as Rules))[key]}
+                        onChange={(e) =>
+                          change({
+                            ...editing,
+                            rules: { ...defaults, ...editing.rules, [key]: e.target.checked },
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <label>
+                    {l('Decision time', 'চালের সময়')}
+                    <select
+                      value={editing.rules?.seconds ?? defaults.seconds}
+                      onChange={(e) =>
+                        change({
+                          ...editing,
+                          rules: { ...defaults, ...editing.rules, seconds: +e.target.value },
+                        })
+                      }
+                    >
+                      {[15, 30, 60].map((n) => (
+                        <option key={n} value={n}>
+                          {n}s
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <small>
+                  {l(
+                    'Applies to new online rooms and hosts who restore defaults. Existing matches keep their rules.',
+                    'নতুন অনলাইন রুমে এবং হোস্ট নিয়ম রিসেট করলে প্রযোজ্য। চালু ম্যাচে নিয়ম অপরিবর্তিত থাকবে।',
+                  )}
+                </small>
+                <button className="back" onClick={() => change({ ...editing, rules: undefined })}>
+                  {l('Use original rules', 'গেমের মূল নিয়ম নিন')}
+                </button>
                 <button className="back" onClick={savePolicy}>
                   {l('Save changes', 'সেভ করুন')}
                 </button>
@@ -1025,6 +1075,28 @@ export default function Admin() {
                 <History size={16} />
                 {l('History', 'ইতিহাস')}
               </button>
+              <button
+                className="openRanks"
+                onClick={() => {
+                  const panel = document.getElementById('rankAdmin')
+                  panel?.setAttribute('open', '')
+                  panel?.scrollIntoView({ block: 'start' })
+                }}
+              >
+                <Trophy size={16} />
+                {l('Leaderboard', 'লিডারবোর্ড')}
+              </button>
+              <button
+                onClick={() => {
+                  change(editing ?? data.policy)
+                  requestAnimationFrame(() =>
+                    document.getElementById('presetEditor')?.scrollIntoView({ block: 'start' }),
+                  )
+                }}
+              >
+                <Settings2 size={16} />
+                {l('Room defaults', 'রুমের নিয়ম')}
+              </button>
             </nav>
             <div className="stats topStats">
               {stat?.slice(0, 3).map(statCell)}
@@ -1052,6 +1124,7 @@ export default function Admin() {
               <div className="stats">{stat?.map((item, i) => i >= 3 && i !== 6 && statCell(item, i))}</div>
             </details>
             <Outcomes l={l} />
+            <RankingPanel l={l} api={api} />
             <FutureSettings
               data={data}
               l={l}
@@ -1425,6 +1498,12 @@ export default function Admin() {
                             ))}
                           </select>
                         </label>
+                        <button
+                          className="back"
+                          onClick={() => manage(r, 'rules', 0, 0, { ...defaults, ...data.policy.rules })}
+                        >
+                          {l('Restore room defaults', 'রুমের মূল নিয়ম ফিরিয়ে আনুন')}
+                        </button>
                       </details>
                     )}
                     <div className="ops">

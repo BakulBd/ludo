@@ -1,3 +1,5 @@
+import { Leaderboard } from './standings.tsx'
+import { placeOf } from '../../shared/standings.ts'
 import { ResultShare } from './result-share.tsx'
 import { LobbyRules } from './lobby-rules.tsx'
 import { InviteLink, writeClipboard, shareLink } from './invite.tsx'
@@ -49,6 +51,7 @@ import {
   WifiOff,
 } from 'lucide-react'
 import {
+  defaults,
   goal,
   colors,
   marks,
@@ -340,10 +343,13 @@ function App() {
   const [angle, setAngle] = useState<{ game: string; seat: number }>()
   const [viewers, showViewers] = useState(0)
   const watching = !!r?.spectating
-  const [hot, setHot] = useState(false)
+  const [heat, setHeat] = useState(0)
   useEffect(() => {
     if (!embedded) return
-    const thermal = (e: Event) => setHot((e as CustomEvent<number>).detail >= 2)
+    const thermal = (e: Event) => {
+      const level = (e as CustomEvent<number>).detail
+      if ([0, 1, 2, 3].includes(level)) setHeat(level)
+    }
     addEventListener('orbit-thermal', thermal)
     return () => removeEventListener('orbit-thermal', thermal)
   }, [])
@@ -631,7 +637,7 @@ function App() {
   function presentRoom(state: View, motionClock: number, serverClock: number) {
     const old = current.current
     if (old?.code === state.code && old.v > state.v) return
-    if (opened.current === 'shareResult' && state.game?.id !== old?.game?.id) setModal('')
+    if (['shareResult', 'league'].includes(opened.current) && state.game?.id !== old?.game?.id) setModal('')
     if (state.game && !old?.game && ['profile', 'roomCode', 'roomRules'].includes(opened.current))
       setModal('')
     if (old && old.code !== state.code) {
@@ -1231,6 +1237,19 @@ function App() {
       {l('বাংলা', 'EN')}
     </button>
   )
+  const leagueTitle = l('Leaderboard', 'লিডারবোর্ড')
+  const leagueButton = (
+    <button
+      type="button"
+      className={'leagueLink' + (r ? ' icon' : '')}
+      title={leagueTitle}
+      aria-label={leagueTitle}
+      onClick={() => setModal('league')}
+    >
+      <Trophy />
+      <span>{leagueTitle}</span>
+    </button>
+  )
   const settings = icon(l('Settings', 'সেটিংস'), <Settings />, () => setModal('options'))
   const mute = icon(
     opt.mute ? l('Unmute', 'শব্দ চালু') : l('Mute', 'শব্দ বন্ধ'),
@@ -1413,9 +1432,14 @@ function App() {
           if (edge && corner(i) < 2 !== (edge === 'north')) return null
           const player = r.players[i]!
           const active = i === displayed && !result && g.phase !== 'finished'
+          const place =
+            animating && last?.kind === 'move' && last.to === 56 && last.color === i && !done
+              ? 0
+              : placeOf(g, i)
+          const medal = l(['', '1st', '2nd', '3rd', '4th'][place], ['', '১ম', '২য়', '৩য়', '৪র্থ'][place])
           const status = result
-            ? g.captures[i] + l(' captures', 'টি কেটেছেন')
-            : g.ranks.includes(i)
+            ? g.captures[i] + l(g.captures[i] === 1 ? ' capture' : ' captures', 'টি কেটেছেন')
+            : place
               ? l('Finished', 'শেষ')
               : player.bot !== undefined
                 ? l('CPU · ', 'সিপিইউ · ') + skill(player.bot)
@@ -1436,7 +1460,8 @@ function App() {
               key={i}
               data-corner={corner(i)}
               aria-current={active ? 'true' : undefined}
-              title={[name(i), color(i), teamName, status].filter(Boolean).join(' · ')}
+              data-place={place || undefined}
+              title={[name(i), color(i), teamName, medal, status].filter(Boolean).join(' · ')}
             >
               {watching && !result && (
                 <button
@@ -1451,7 +1476,12 @@ function App() {
               )}
               <span className="portrait">
                 <Avatar i={player.avatar} photo={player.photo} />
-                {status && !result && (
+                {place > 0 && (
+                  <span className={'finishPlace p' + place} aria-label={l('Place ', 'স্থান ') + medal}>
+                    {medal}
+                  </span>
+                )}
+                {status && !result && !place && (
                   <span className="seatStatus" role="img" aria-label={status}>
                     {player.bot !== undefined || (active && !r.paused) ? <Bot /> : <WifiOff />}
                   </span>
@@ -1463,7 +1493,7 @@ function App() {
                     {(result || reviewing) && g.winner !== null && ally(g, i, g.winner) && (
                       <Crown size={15} aria-hidden="true" />
                     )}
-                    {g.ranks.includes(i) ? '#' + (g.ranks.indexOf(i) + 1) + ' ' : ''}
+
                     {name(i)}
                   </b>
                   {i === you && <em>{l('You', 'আপনি')}</em>}
@@ -1674,6 +1704,7 @@ function App() {
   const lobbyRules = r && !g && (
     <LobbyRules
       {...{ r, team, host: !!host, advanced, l }}
+      reset={() => act('rules', { rules: { ...defaults, ...policy.rules } })}
       summary={ruleText(r.rules)}
       update={(rules) => act('rules', { rules })}
     />
@@ -1807,6 +1838,7 @@ function App() {
             )}
             {!loading && online && !r && roomForm}
             <div className="activityFoot">
+              {online && leagueButton}
               {lang}
               {policies}
             </div>
@@ -1820,6 +1852,11 @@ function App() {
             )}
           </section>
         </main>
+        {modal === 'league' && (
+          <Modal close={() => setModal('')}>
+            <Leaderboard l={l} />
+          </Modal>
+        )}
       </>
     )
   }
@@ -1863,6 +1900,7 @@ function App() {
             </button>
           )}
           <div className="tools">
+            {!g && leagueButton}
             {g &&
               icon(
                 full.active
@@ -2276,7 +2314,8 @@ function App() {
                 {...opt}
                 flat={flat}
                 onFallback={fallback}
-                low={opt.low || hot}
+                low={opt.low}
+                heat={heat}
               />
             </div>
             <div className="rail">
@@ -2496,6 +2535,7 @@ function App() {
             )}
             <div className="resultActions">
               {!local && chat}
+              {!local && leagueButton}
               {!watching && (
                 <button
                   className="shareResult"
@@ -2523,7 +2563,9 @@ function App() {
             setManual('')
           }}
         >
-          {modal === 'shareResult' && g?.phase === 'finished' ? (
+          {modal === 'league' ? (
+            <Leaderboard l={l} />
+          ) : modal === 'shareResult' && g?.phase === 'finished' ? (
             <ResultShare key={g.id} game={g} l={l} embedded={embedded} />
           ) : manual ? (
             <>
@@ -2922,6 +2964,14 @@ function App() {
                             '৩ডি বন্ধ হয়েছে। আবার চেষ্টা করতে ৩ডি বেছে নিন।',
                           )
                         : l('This browser supports the 2D board only.', 'এই ব্রাউজারে শুধু ২ডি বোর্ড চলবে।')}
+                  </small>
+                )}
+                {heat >= 2 && boardMode !== 'flat' && (
+                  <small role="status">
+                    {l(
+                      'Cooling mode is on. Sharpness returns automatically when the device cools.',
+                      'ফোন গরম হওয়ায় গ্রাফিক্স সাময়িক কমেছে। ঠান্ডা হলে নিজে থেকেই আগের মানে ফিরবে।',
+                    )}
                   </small>
                 )}
                 {options.map(([key, label]) => (

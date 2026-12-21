@@ -374,6 +374,11 @@ try {
     [768, 1024],
   ])
     await inspect(w, h, 'lobby')
+  await host.frame.locator('.leagueLink').tap()
+  await host.frame.locator('.leagueEmpty').waitFor()
+  await host.frame.locator('.divisions button').last().tap()
+  await host.frame.locator('.leagueEmpty').waitFor()
+  await host.frame.locator('dialog .close').tap()
   await host.frame.locator('.language').click()
   await inspect(163, 473, 'bn')
   await inspect(340, 335, 'bn')
@@ -618,6 +623,25 @@ try {
   console.log('Discord spectator, private link, read-only board, reload and exit OK')
   await host.frame.locator('.boardDock canvas').first().waitFor()
   await host.shot('game')
+  // The board should sharpen automatically after a thermal warning clears.
+  for (const level of [3, 0]) {
+    const surface = host.frame.locator('.boardDock canvas').first()
+    await surface.evaluate(
+      (_, value) => window.dispatchEvent(new CustomEvent('orbit-thermal', { detail: value })),
+      level,
+    )
+    const ratio = await surface.evaluate(async (el, value) => {
+      const canvas = el as HTMLCanvasElement
+      for (let index = 0; index < 140; index++) {
+        const ratio = canvas.width / canvas.getBoundingClientRect().width
+        if (value === 3 ? ratio > 0 && ratio < 1.4 : ratio >= 1.75) return ratio
+        await new Promise(requestAnimationFrame)
+      }
+      return 0
+    }, level)
+    assert(ratio > 0, 'thermal resolution ' + level)
+    console.log('Discord board scale', level, ratio)
+  }
   for (const [width, height] of [
     [163, 473],
     [180, 550],

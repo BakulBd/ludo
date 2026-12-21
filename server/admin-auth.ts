@@ -92,7 +92,7 @@ export function adminAuth(
       return res.sendStatus(403)
     const risky =
       write &&
-      (['/policy', '/match', '/defaults', '/erase'].includes(path) ||
+      (['/policy', '/match', '/defaults', '/erase', '/standings'].includes(path) ||
         (path === '/manage' && ['revoke', 'clear', 'close'].includes(cmd)))
     if (risky && user.verified <= clock()) return res.sendStatus(428)
     if (write && (risky || moderate)) {

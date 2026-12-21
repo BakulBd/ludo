@@ -1,0 +1,170 @@
+import { useEffect, useState } from 'react'
+import { Crown, RefreshCw, Trophy } from 'lucide-react'
+import { divisions, type Division, type Standings } from '../../shared/standings.ts'
+import { socket } from './net.ts'
+import { Avatar } from './avatar.tsx'
+import './standings.css'
+
+export function Leaderboard({ l }: { l: (en: string, bn: string) => string }) {
+  const [division, select] = useState<Division>('all')
+  const [result, show] = useState<Standings>()
+  const [error, fail] = useState(false)
+  const [loading, wait] = useState(false)
+  const [rev, retry] = useState(0)
+  useEffect(() => {
+    let cancelled = false,
+      reading = false
+    async function load() {
+      if (reading || document.hidden || cancelled) return
+      if (!socket.connected) {
+        fail(true)
+        return
+      }
+      reading = true
+      wait(true)
+      try {
+        const page: Standings = await socket.timeout(6000).emitWithAck('standings', division)
+        if (cancelled) return
+        if (!page) throw Error('unavailable')
+        show(page)
+        fail(false)
+      } catch {
+        if (!cancelled) fail(true)
+      } finally {
+        reading = false
+        if (!cancelled) wait(false)
+      }
+    }
+    function offline() {
+      fail(true)
+    }
+    void load()
+    socket.on('connect', load).on('disconnect', offline)
+    const timer = setInterval(load, 20000)
+    document.addEventListener('visibilitychange', load)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+      socket.off('connect', load).off('disconnect', offline)
+      document.removeEventListener('visibilitychange', load)
+    }
+  }, [division, rev])
+  const number = (n: number) => n.toLocaleString(l('en', 'bn'))
+  const unit = (n: number, one: string, bn: string) => number(n) + ' ' + l(one + (n === 1 ? '' : 's'), bn)
+  const me = result?.me
+  const labels = [l('All', 'সব'), l('Classic', 'ক্লাসিক'), l('Sprint', 'স্প্রিন্ট'), l('Teams', 'দল')]
+  const points = result?.order !== 'wins'
+  return (
+    <div className="league">
+      <div className="leagueTitle">
+        <Trophy aria-hidden />
+        <div>
+          <h2>{l('Leaderboard', 'লিডারবোর্ড')}</h2>
+          <small>
+            {l('Last 7 days', 'গত ৭ দিন')}
+            {result?.enabled ? ' · ' + unit(result.total, 'player', 'জন') : ''}
+          </small>
+        </div>
+      </div>
+      <div className="divisions" role="group" aria-label={l('Game type', 'খেলার ধরন')}>
+        {divisions.map((d, i) => (
+          <button
+            key={d}
+            aria-pressed={d === division}
+            onClick={() => {
+              if (d !== division) {
+                show(undefined)
+                fail(false)
+                select(d)
+              }
+            }}
+          >
+            {labels[i]}
+          </button>
+        ))}
+      </div>
+      {error && (
+        <button className="back retryRank" disabled={loading} onClick={() => retry((n) => n + 1)}>
+          <RefreshCw size={16} />
+          {l('Could not update · Retry', 'আপডেট হয়নি · আবার চেষ্টা করুন')}
+        </button>
+      )}
+      {!result ? (
+        !error && <p role="status">{l('Loading scores…', 'স্কোর আসছে…')}</p>
+      ) : !result.enabled ? (
+        <p role="status">{l('The leaderboard is paused.', 'লিডারবোর্ড সাময়িক বন্ধ।')}</p>
+      ) : (
+        <>
+          {me && (
+            <div className="myPlace">
+              <strong>#{number(me.place)}</strong>
+              <div>
+                <b>{l('Your rank', 'আপনার স্থান')}</b>
+                <small>{me.alias}</small>
+              </div>
+              <span>{unit(me.points, 'pt', 'পয়েন্ট')}</span>
+            </div>
+          )}
+          {result.rows.length ? (
+            <ol className="leagueRows" aria-label={l('Top players', 'সেরা খেলোয়াড়')}>
+              {result.rows.map((x, i) => (
+                <li key={i} className={'medal' + x.place + (x.self ? ' myself' : '')}>
+                  <b className="placeNo">
+                    {x.place === 1 ? <Crown aria-label={l('First', 'প্রথম')} size={22} /> : number(x.place)}
+                  </b>
+                  <Avatar i={x.avatar} />
+                  <div>
+                    <b>{x.alias}</b>
+                    <small>
+                      {unit(x.wins, 'win', 'জয়')} · {unit(x.games, 'game', 'ম্যাচ')} ·{' '}
+                      {unit(x.captures, 'capture', 'কাটা')}
+                    </small>
+                  </div>
+                  <strong>
+                    {number(points ? x.points : x.wins)}
+                    <small>
+                      {points
+                        ? l(x.points === 1 ? 'pt' : 'pts', 'পয়েন্ট')
+                        : l(x.wins === 1 ? 'win' : 'wins', 'জয়')}
+                    </small>
+                  </strong>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="leagueEmpty">
+              <div aria-hidden>
+                <i>2</i>
+                <i>
+                  <Crown size={23} />1
+                </i>
+                <i>3</i>
+              </div>
+              <b>{l('The podium is open', 'প্রথম স্থানটি এখনও খালি')}</b>
+              <p>
+                {l(
+                  'Finish online matches with friends to earn a place.',
+                  'জায়গা পেতে বন্ধুদের সঙ্গে অনলাইন ম্যাচ শেষ করুন।',
+                )}
+              </p>
+            </div>
+          )}
+          <p className="leagueRules">
+            {l('Minimum', 'অন্তত')} {number(result.minimum)}{' '}
+            {l('completed online match' + (result.minimum === 1 ? '' : 'es') + '.', 'টি সম্পূর্ণ অনলাইন ম্যাচ।')}{' '}
+            {l(
+              'A win earns 3 points. In ranked Classic and Sprint, other places earn 1 per opponent below them. Both winning teammates earn 3.',
+              'জয়ে ৩ পয়েন্ট। ক্লাসিক ও স্প্রিন্টে অন্যরা নিজের নিচের প্রতি প্রতিদ্বন্দ্বীর জন্য ১ পয়েন্ট পান। দল জিতলে দুজনই ৩ পয়েন্ট পান।',
+            )}
+          </p>
+          <small className="leaguePrivacy">
+            {l(
+              'Only competitive matches count. Local and bot-assisted results stay off the board. Each player appears under an alias.',
+              'শুধু প্রতিযোগিতামূলক ম্যাচের ফল গোনা হয়। স্থানীয় খেলা ও বটের সহায়তায় শেষ হওয়া ম্যাচ বাদ থাকে। সবার জন্য আলাদা খেলার নাম দেওয়া হয়।',
+            )}
+          </small>
+        </>
+      )}
+    </div>
+  )
+}

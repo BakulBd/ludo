@@ -1,0 +1,48 @@
+import { ally, type Game } from './game.ts'
+
+export const divisions = ['all', 'classic', 'sprint', 'teams'] as const
+export type Division = (typeof divisions)[number]
+export type RankingRules = {
+  enabled: boolean
+  minimum: number
+  order: 'points' | 'wins'
+  cutoff: number
+  revision: number
+}
+export type Standing = {
+  alias: string
+  avatar: number
+  place: number
+  points: number
+  wins: number
+  games: number
+  captures: number
+  self: boolean
+}
+export type Standings = {
+  enabled: boolean
+  minimum: number
+  order: RankingRules['order']
+  since: number
+  rows: Standing[]
+  total: number
+  me?: Standing
+}
+export type RankingAdmin = {
+  rules: RankingRules
+  games: number
+  players: number
+  hidden: number
+  total: number
+  rows: (Omit<Standing, 'self' | 'place'> & { id: number; label: string; hidden: boolean })[]
+}
+export function placeOf(g: Game, c: number) {
+  if (!g.order.includes(c)) return 0
+  if (g.mode === 'teams')
+    return g.phase === 'finished' && g.winner !== null ? (ally(g, c, g.winner) ? 1 : 2) : 0
+  return g.ranks.indexOf(c) + 1
+}
+export function pointsFor(g: Game, c: number) {
+  const place = placeOf(g, c)
+  return place === 1 ? 3 : !place || g.mode === 'teams' ? 0 : g.order.length - place
+}

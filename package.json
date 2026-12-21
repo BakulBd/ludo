@@ -21,6 +21,7 @@
     "flow": "node tests/flow.ts",
     "test:local": "node tests/local-browser.ts",
     "test:views": "node tests/views-browser.ts",
+    "test:standings": "node tests/standings-browser.ts",
     "test:render": "node tests/render-browser.ts",
     "test:sprint": "node tests/sprint-browser.ts",
     "test:capture": "node tests/capture-browser.ts",

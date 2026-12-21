@@ -28,6 +28,13 @@ export function publicPages(app: Express) {
     ]
     const privacy: Section[] = [
       [
+        l('Weekly leaderboard', 'সাত দিনের লিডারবোর্ড'),
+        l(
+          'Completed online matches can contribute points, wins and captures for seven days. Other players see a generated game alias and an illustrated avatar. Your room name, Discord profile and chat stay off this board. You can request removal through the contact link below.',
+          'অনলাইন ম্যাচ শেষ হলে সাত দিন পর্যন্ত পয়েন্ট, জয় ও গুটি কাটার হিসাব দেখানো হতে পারে। অন্যরা একটি স্বয়ংক্রিয় খেলার নাম ও আঁকা অবতার দেখেন। রুমে ব্যবহৃত নাম, Discord প্রোফাইল ও চ্যাট এখানে দেখানো হয় না। তথ্য সরাতে নিচের যোগাযোগের লিংক ব্যবহার করুন।',
+        ),
+      ],
+      [
         l('Service counts and deletion', 'সমষ্টিগত হিসাব ও তথ্য মোছা'),
         l(
           'We keep daily counts for game starts, invite use, outcomes and rematches for up to 90 days. These counts have no player IDs or messages. After a deletion, a separate record of opaque deletion keys lasts up to seven days so restoring a backup does not bring the content back.',
@@ -207,6 +214,14 @@ export function publicPages(app: Express) {
         : path === '/privacy'
           ? l('Privacy Policy', 'গোপনীয়তা নীতি')
           : l('Terms of Service', 'ব্যবহারের শর্ত')
+    if (rules || how)
+      (rules ? play : guide).push([
+        l('How does the leaderboard work?', 'লিডারবোর্ড কীভাবে কাজ করে?'),
+        l(
+          'Tap the trophy on the home screen or in the lobby. The leaderboard covers the last seven days of eligible online matches. A win earns three points for each winner. In ranked Classic or Sprint, other players earn one point per opponent below them. A shared first place in 2v2 gives both partners the gold badge.',
+          'হোম স্ক্রিন বা লবির ট্রফিতে চাপুন। গত সাত দিনের যোগ্য অনলাইন ম্যাচের ফল এখানে থাকে। জয়ে ৩ পয়েন্ট। ক্লাসিক ও স্প্রিন্টে স্থান নির্ধারণ চালু থাকলে অন্যরা নিজের নিচের প্রতি প্রতিদ্বন্দ্বীর জন্য ১ পয়েন্ট পান। দল জিতলে দুজনই সোনালি ব্যাজ ও ৩ পয়েন্ট পান।',
+        ),
+      ])
     const sections = rules ? play : how ? guide : path === '/privacy' ? privacy : terms
     const desc = rules
       ? l(

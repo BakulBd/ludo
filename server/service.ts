@@ -1,3 +1,4 @@
+import { standings } from './standings.ts'
 import { outcomes, cohort, type Cohort } from './outcomes.ts'
 import { erasure } from './erasure.ts'
 import { adminAuth } from './admin-auth.ts'
@@ -493,6 +494,7 @@ export function service(
     profiles.clean()
     cleanChat.run(clock() - retentionChat)
     archive.clean()
+    ladder.clean()
     erased.clean()
     counts.clean()
     for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
@@ -750,6 +752,7 @@ export function service(
     }
   }
   const archive = matchHistory(app, db, clock, hash)
+  const ladder = standings(app, db, clock, hash, adminEvent)
   const erased = erasure(app, db, clock, hash, rooms)
   const chat = db.prepare(
     'INSERT OR IGNORE INTO messages(channel,stamp,receipt,name,avatar,body,sender,room_code,round_id) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -769,7 +772,7 @@ export function service(
   })
   app.post('/api/admin/policy', (req, res) => {
     const result = z
-      .strictObject({ accepting: z.boolean(), notice: z.string().trim().max(140) })
+      .strictObject({ accepting: z.boolean(), notice: z.string().trim().max(140), rules: schema.shape.rules })
       .safeParse(req.body)
     if (!result.success) return res.sendStatus(400)
     db.prepare("INSERT OR REPLACE INTO configuration VALUES('policy',?)").run(JSON.stringify(result.data))
@@ -903,6 +906,15 @@ export function service(
     const g = r?.game
     if (!r || !g || g.id !== q.match || g.phase === 'finished' || (g.controls?.revision ?? 0) !== q.revision)
       return res.sendStatus(409)
+    // Restoring an already standard room is a no-op, not an intervention.
+    if (
+      q.cmd === 'odds' &&
+      q.weights === null &&
+      !g.controls &&
+      (q.target === null || g.order.includes(q.target)) &&
+      g.order.every((c) => (q.target !== null && q.target !== c) || !profiles.resolve(r.players[c]!.uid))
+    )
+      return res.json({ ok: true })
     const ctl = (g.controls ??= { revision: 0, weights: seats.map(() => null), swaps: 0 })
     if (q.cmd === 'exchange') {
       const { a, b } = q
@@ -918,8 +930,11 @@ export function service(
     } else {
       if (q.target !== null && !g.order.includes(q.target)) return res.sendStatus(409)
       if (q.cmd === 'odds') {
-        const row = uniform(q.weights)
-        for (const c of g.order) if (q.target === null || c === q.target) ctl.weights[c] = row
+        // Reset follows the player's effective default even after an exchange.
+        // An explicit set of equal weights is a separate, temporary override.
+        for (const c of g.order)
+          if (q.target === null || c === q.target)
+            ctl.weights[c] = q.weights === null ? profiles.resolve(r.players[c]!.uid) : uniform(q.weights)
       } else {
         g.winner = q.target
         g.ranks = g.mode === 'teams' ? [] : [q.target]
@@ -1149,6 +1164,7 @@ export function service(
       counts.record(r, rooms.get(r.code))
     }
     archive.save(r, publicGame(r.game), rooms.get(r.code), restart)
+    if (!restart) ladder.score(r, rooms.get(r.code))
     upsert.run(r.code, snapshot(r))
   }
   function commit(
@@ -1313,6 +1329,20 @@ export function service(
         r.cohort.invite = true
       } catch {
         db.exec('ROLLBACK')
+      }
+    })
+    s.on('standings', (division: unknown, ack: (v: unknown) => void) => {
+      if (typeof ack !== 'function') return
+      if (
+        !allow('ladder' + uid, 12, 10000) ||
+        !allow('rank-ip' + ip, 600) ||
+        (identity ? identity.expires <= clock() : !getGuest.get(uid, clock()))
+      )
+        return ack(null)
+      try {
+        ack(ladder.list(uid, division))
+      } catch {
+        ack(null)
       }
     })
     s.on('command', (data: unknown, ack: (r: Reply) => void) => {
@@ -1498,7 +1528,7 @@ export function service(
               channel: randomUUID(),
               v: 0,
               mode: 'classic',
-              rules: { ...defaults },
+              rules: { ...defaults, ...policy.rules },
               players: [null, null, null, null],
               game: null,
               expires: 0,

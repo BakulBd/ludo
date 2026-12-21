@@ -69,7 +69,14 @@ try {
       rect.x + rect.width / 2 + (x - 7) * unit,
       rect.y + rect.height / 2 + (y - 7) * unit,
     )
+    await p.locator('.viewBoard').waitFor()
+    const places = await p.locator('.ranking .finishPlace').allTextContents()
+    assert.deepEqual(
+      places,
+      partner ? ['1st', '1st', '2nd', '2nd'] : ['1st', '2nd', '3rd', '4th'].slice(0, n),
+    )
     await p.locator('.viewBoard').tap()
+    assert.equal(await p.locator('.rail .finishPlace').count(), n)
     const saved = await p.evaluate((key) => JSON.parse(localStorage[key]), localKey)
     assert.equal(saved.game.last.color, color)
     assert.equal(saved.game.last.by, 3)

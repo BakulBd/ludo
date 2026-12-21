@@ -38,18 +38,21 @@ export function diceDefaults(db: DatabaseSync, clock: () => number) {
     }
     remove.run(String(row.subject))
   }
+  function resolve(uid: string) {
+    const now = clock()
+    const row = get.get(subject(uid), now) ?? get.get('global', now)
+    return row ? uniform(decode(row).weights) : null
+  }
   return {
+    resolve,
     clean,
     list: () => read.all(clock()).map(decode),
     forget: (uid: string) => remove.run(subject(uid)),
     // Only act at match creation. Changes never affect an already-rolled die.
     initialize(g: ManagedGame, players: ({ uid: string } | null)[]) {
-      const now = clock()
-      const base = get.get('global', now)
       const weights = players.map((p, i) => {
         if (!p || !g.order.includes(i)) return null
-        const row = get.get(subject(p.uid), now) ?? base
-        return row ? uniform(decode(row).weights) : null
+        return resolve(p.uid)
       })
       if (weights.some(Boolean)) g.controls = { revision: 1, weights, swaps: 0 }
     },

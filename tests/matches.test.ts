@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { placeOf, pointsFor, type Standings } from '../shared/standings.ts'
 import { boot, group } from './client.ts'
 import { count, defaults, legal, seats, type Game } from '../shared/game.ts'
 import { choose } from '../server/bot.ts'
@@ -44,9 +45,23 @@ for (const [n, mode] of [
       view = response.state!
     }
     winner(view.game!)
+    const final = view.game!
+    for (const rival of all) {
+      const board = (await rival.s.timeout(3000).emitWithAck('standings', mode)) as Standings
+      assert.equal(board.total, n)
+      assert.equal(board.me?.points, pointsFor(final, rival.v.me))
+      assert.equal(board.me?.wins, Number(placeOf(final, rival.v.me) === 1))
+      assert.equal(board.me?.captures, final.captures[rival.v.me])
+      assert.equal(board.rows.filter((x) => x.self).length, 1)
+      assert.equal(board.rows.filter((x) => x.place === 1).length, mode === 'teams' ? 2 : 1)
+      assert.doesNotMatch(JSON.stringify(board), /player[0-3]|username|subject|discord|arrival|cookie|uid/)
+    }
     for (const c of all) assert.deepEqual((await c.cmd('sync')).state?.game, view.game)
     for (const c of all) view = (await c.cmd('rematch', { v: view.v, id: match })).state!
     assert.notEqual(view.game!.id, match)
+    const after = (await all[0].s.timeout(3000).emitWithAck('standings', 'all')) as Standings
+    assert.equal(after.total, n)
+    assert(after.rows.every((x) => x.games === 1))
     assert(!view.game!.ranks.length)
     assert(view.game!.opening.every((v) => !v))
     assert(view.game!.pawns.flat().every((p) => p === -1))

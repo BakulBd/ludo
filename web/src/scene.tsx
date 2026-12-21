@@ -1,3 +1,4 @@
+import { boardDensity } from './quality.ts'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
@@ -230,15 +231,14 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     // the fill cost of supersampling a full-size desktop board.
     let query: MediaQueryList
     function resize() {
-      const target = Math.max(low ? 1 : Math.max(1.45, Math.min(2, 560 / edge)), window.devicePixelRatio || 1)
-      props.resolution(Math.max(1, Math.min(target, low ? 1.25 : 2.5, (low ? 1024 : 1792) / edge)))
+      props.resolution(boardDensity(edge, window.devicePixelRatio, low, props.heat))
       invalidate()
       query = matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)')
       query.addEventListener('change', resize, { once: true })
     }
     resize()
     return () => query.removeEventListener('change', resize)
-  }, [size.width, size.height, low, props.resolution, invalidate])
+  }, [size.width, size.height, low, props.heat, props.resolution, invalidate])
   const { pieces, path, rot, occupied, targetSize } = useMemo(
     () => layout(props),
     [g, select, props.me, props.perspective, props.fixed, props.ready, !!pick],
@@ -469,7 +469,9 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
   )
 }
 export default function Scene({ placeholder, ...props }: Props & { placeholder: React.ReactNode }) {
-  const low = props.low || navigator.hardwareConcurrency <= 4
+  // Embedded clients may report very few CPU cores on a capable GPU.
+  // Keep the antialiasing context stable when thermal throttling ends.
+  const low = props.low || props.heat === 3
   const [dpr, resolution] = useState(1)
   const [shown, show] = useState(false)
   // The JS chunk can resolve well before the GPU has compiled its shaders.
@@ -483,7 +485,7 @@ export default function Scene({ placeholder, ...props }: Props & { placeholder: 
         orthographic
         frameloop="demand"
         dpr={dpr}
-        gl={{ antialias: !low, alpha: true, powerPreference: 'low-power' }}
+        gl={{ antialias: true, alpha: true, powerPreference: 'default' }}
       >
         <World
           {...props}

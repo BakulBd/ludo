@@ -44,6 +44,7 @@ export type BoardProps = {
   confirm?: () => void
   top?: boolean
   low?: boolean
+  heat?: number
   flat?: boolean
   reduce?: boolean
   hero?: boolean
@@ -511,6 +512,7 @@ export const Board = memo(
     a.flat === b.flat &&
     a.reduce === b.reduce &&
     a.low === b.low &&
+    a.heat === b.heat &&
     a.offset === b.offset &&
     a.hero === b.hero &&
     a.onPaint === b.onPaint &&

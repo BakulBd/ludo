@@ -48,6 +48,16 @@ Open the production home page over HTTPS or localhost while online. Wait for **R
 
 Quick opening, protected pairs and playing for remaining places are enabled by default. Switch off Quick opening for independent random rolls from the start in a standard match. The host can also block passing over rival pairs. The terms explain that online settings may vary by player and during play. Dice settings, intervention history and analytics are restricted to the administrator. See [rules](docs/RULES.md) for the exact policy.
 
+## Standings and board quality
+
+Open the trophy on the home screen, Discord lobby or online result. A gold, silver or bronze badge marks each place as players finish. The two members of a winning team share first place. The active player has a highlighted card, a ring on their avatar and a matching marker on the board.
+
+The top 50 and your own rank cover a rolling seven days of completed online matches. Filters cover Classic, Sprint and teams, including team Sprint under teams. Each winner gets three points. In ranked individual games each other finisher receives one point per player below them. Points break ties when sorting by wins, and wins break ties when sorting by points. Equal results share a rank. Only generated aliases and illustrated avatars appear on this list. The server excludes test sessions, assisted play, incomplete results and matches with administrative overrides. Local matches keep their own results on the device.
+
+The owner can pause collection, change sorting and minimum games, hide or restore players, and restart scoring without deleting match history. **Restore 7 days** restores the rolling window. **Room defaults** sets the rules for new online lobbies. A host can restore those rules in Advanced settings. A live dice reset resolves the current personal default first, then the server default, then equal weights. An explicit Equal override still works for one match.
+
+The 3D renderer sizes its buffer to the board and screen density. It keeps antialiasing even if Discord reports a low CPU count. A serious or critical thermal event temporarily reduces load. When the client reports normal temperature it restores the previous preference.
+
 ## Run locally
 
 Use Node 24 LTS with npm. Run from the project root.
@@ -123,6 +133,7 @@ npm run test:skins
 npm run test:feedback
 npm run test:finish
 npm run test:opponent
+npm run test:standings
 UHD=1 npm run e2e
 npm run load
 ```

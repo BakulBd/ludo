@@ -239,6 +239,16 @@ test('private defaults survive restarts, bind to guest sessions, and only change
   assert.deepEqual(active.rooms[0].game?.controls?.weights[a.v.me], personal.weights)
   assert.deepEqual(active.rooms[0].game?.controls?.weights[b.v.me], global.weights)
   assert.equal(active.custom, 1)
+  const match = { cmd: 'odds', code: a.v.code, match: a.v.game!.id, target: null }
+  const even = [1, 1, 1, 1, 1, 1]
+  assert.equal((await post('match', { ...match, revision: 1, weights: even })).status, 200)
+  assert.deepEqual((await report()).rooms[0].game!.controls!.weights, [null, null, null, null])
+  assert.equal((await post('match', { ...match, revision: 2, target: a.v.me, weights: null })).status, 200)
+  const oneReset = (await report()).rooms[0].game!.controls!.weights
+  assert.deepEqual(oneReset[a.v.me], personal.weights)
+  assert.equal(oneReset[b.v.me], null)
+  assert.equal((await post('match', { ...match, revision: 3, weights: null })).status, 200)
+  assert.deepEqual((await report()).rooms[0].game!.controls!.weights, active.rooms[0].game!.controls!.weights)
   const actor = a.v.game!.turn === a.v.me ? a : b
   await actor.cmd('sync')
   const action = randomUUID()

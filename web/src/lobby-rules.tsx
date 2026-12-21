@@ -10,6 +10,7 @@ export function LobbyRules({
   advanced,
   l,
   update,
+  reset,
 }: {
   r: View
   team: boolean
@@ -17,6 +18,7 @@ export function LobbyRules({
   summary: string
   advanced: [keyof Rules, string][]
   l: L
+  reset?: () => void
   update: (rules: Rules) => void
 }) {
   return (
@@ -54,6 +56,11 @@ export function LobbyRules({
               ))}
             </select>
           </label>
+          {reset && (
+            <button type="button" className="back" onClick={reset}>
+              {l('Restore room defaults', 'রুমের মূল নিয়ম ফিরিয়ে আনুন')}
+            </button>
+          )}
         </details>
       )}
     </>

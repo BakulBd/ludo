@@ -99,7 +99,7 @@ export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export function normalize(s: string) {
   return s.trim().split(/[?#]/)[0].replace(/\/$/, '').split('/').pop()!.replace(/[\s-]/g, '').toUpperCase()
 }
-export type Policy = { accepting: boolean; notice: string }
+export type Policy = { accepting: boolean; notice: string; rules?: Rules }
 export type ManagedGame = Game & { controls?: import('./odds.ts').MatchControls }
 export type PlayerStats = {
   faces: number[]
