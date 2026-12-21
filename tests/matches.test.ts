@@ -62,6 +62,7 @@ for (const [n, mode] of [
     for (const rival of all) {
       const board = (await rival.s.timeout(3000).emitWithAck('standings', mode)) as Standings
       assert.equal(board.total, n)
+      assert(board.rows.every((x) => x.tied === (mode === 'teams')))
       assert.equal(board.me?.points, pointsFor(final, rival.v.me))
       assert.equal(board.me?.wins, Number(placeOf(final, rival.v.me) === 1))
       assert.equal(board.me?.captures, final.captures[rival.v.me])

@@ -6,7 +6,7 @@ type Row = Record<string, SQLOutputValue>
 export const key = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 export const query = z.strictObject({
   q: z.string().trim().max(80).optional(),
-  mode: z.enum(['classic', 'teams']).optional(),
+  mode: z.enum(['classic', 'sprint', 'teams']).optional(),
   state: z.enum(['playing', 'lobby', 'finished', 'closed']).optional(),
   days: z.coerce
     .number()
@@ -21,6 +21,10 @@ export type Job = { at: number } & (
   { kind: 'history'; data: Search } | { kind: 'chat'; before: number; q?: string; round?: number }
 )
 export type Result = ArchivePage | Row[]
+// Historical rows may predate the Sprint option. The played game takes
+// precedence over the lobby settings if both are present.
+const sprintFlag = `CASE WHEN json_valid(h.detail) THEN
+  coalesce(json_extract(h.detail,'$.game.rules.sprint'),json_extract(h.detail,'$.rules.sprint'),0) ELSE 0 END`
 export function rowReader(db: DatabaseSync, clock: () => number) {
   const cutoff = () => clock() - week
   const roster = db.prepare(
@@ -47,6 +51,7 @@ export function rowReader(db: DatabaseSync, clock: () => number) {
       code: String(row.code),
       status: row.status as Round['status'],
       mode,
+      sprint: !!row.sprint,
       created: Number(row.created),
       updated: Number(row.updated),
       started: Number(row.started),
@@ -58,7 +63,7 @@ export function rowReader(db: DatabaseSync, clock: () => number) {
     }
   }
   const fields =
-    'h.id,h.code,h.created,h.updated,h.started,h.ended,h.mode,h.status,h.winner,h.awarded,' +
+    `h.id,h.code,h.created,h.updated,h.started,h.ended,h.mode,h.status,h.winner,h.awarded,${sprintFlag} AS sprint,` +
     "CASE WHEN json_valid(h.detail) AND json_type(h.detail,'$.game.ranks')='array' THEN json_extract(h.detail,'$.game.ranks') END AS ranks"
 
   return { read, fields }
@@ -92,7 +97,11 @@ export function reader(db: DatabaseSync) {
     }
     if (mode) {
       criteria.push('h.mode=?')
-      params.push(mode)
+      params.push(mode === 'teams' ? 'teams' : 'classic')
+      if (mode !== 'teams') {
+        criteria.push(`(${sprintFlag})=?`)
+        params.push(mode === 'sprint' ? 1 : 0)
+      }
     }
     const code = q?.toUpperCase()
     if (code && /^[A-Z2-9]{6}$/.test(code) && codeMatch.get(code, at)) {

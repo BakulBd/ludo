@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { RefreshCw, Trophy } from 'lucide-react'
-import type { RankingAdmin, RankingRules } from '../../shared/standings.ts'
+import { RankModes } from './rank-modes.tsx'
+import type { Division, RankingAdmin, RankingRules } from '../../shared/standings.ts'
 type L = (en: string, bn: string) => string
 export function RankingPanel({
   l,
@@ -14,7 +15,9 @@ export function RankingPanel({
   const [busy, wait] = useState(false)
   const [notice, say] = useState('')
   const [page, select] = useState(0)
-  async function load(n: number, cmd?: object) {
+  const division = report?.division ?? 'all'
+  const number = (n: number) => n.toLocaleString(l('en', 'bn'))
+  async function load(n: number, cmd?: object, filter: Division = division) {
     if (busy) return
     say('')
     wait(true)
@@ -30,7 +33,7 @@ export function RankingPanel({
         else if (!res?.ok) throw Error()
         else message = l('Leaderboard updated', 'লিডারবোর্ড আপডেট হয়েছে')
       }
-      const res = await api('standings?page=' + n)
+      const res = await api('standings?page=' + n + '&division=' + filter)
       if (!res?.ok) throw Error()
       const fresh = (await res.json()) as RankingAdmin
       set(fresh)
@@ -44,14 +47,14 @@ export function RankingPanel({
     }
   }
   const rules = draft ?? report?.rules
-  function run(n: number, cmd?: object) {
+  function run(n: number, cmd?: object, filter: Division = division) {
     if (
       draft &&
       (!cmd || !('cmd' in cmd) || cmd.cmd !== 'save') &&
       !confirm(l('Discard unsaved edits?', 'অসংরক্ষিত পরিবর্তন বাতিল করবেন?'))
     )
       return
-    void load(n, cmd)
+    void load(n, cmd, filter)
   }
   return (
     <details
@@ -74,18 +77,23 @@ export function RankingPanel({
         </div>
         {report && rules && (
           <>
+            <RankModes l={l} value={division} disabled={busy} change={(d) => run(0, undefined, d)} />
             <div className="rankTotals">
-              {[
-                [l('Matches', 'ম্যাচ'), report.games],
-                [l('Players', 'খেলোয়াড়'), report.players],
-                [l('Hidden', 'গোপন'), report.hidden],
-              ].map(([k, v]) => (
+              {(
+                [
+                  [l('Matches', 'ম্যাচ'), report.games],
+                  [l('Players', 'খেলোয়াড়'), report.players],
+                  [l('Ranked', 'তালিকায়'), report.ranked],
+                  [l('Hidden', 'গোপন'), report.hidden],
+                ] as const
+              ).map(([k, v]) => (
                 <div key={k}>
                   <small>{k}</small>
-                  <strong>{v}</strong>
+                  <strong>{number(v)}</strong>
                 </div>
               ))}
             </div>
+            <h4>{l('Settings for all modes', 'সব বিভাগের সেটিংস')}</h4>
             <div className="rankFields">
               <label>
                 {l('Record and show scores', 'স্কোর রাখুন ও দেখান')}
@@ -153,8 +161,8 @@ export function RankingPanel({
                   if (
                     confirm(
                       l(
-                        'Start scores from now? You can restore the last seven days.',
-                        'এখন থেকে স্কোর শুরু করবেন? গত সাত দিনের ফল ফিরিয়ে আনা যাবে।',
+                        'Restart scores for all modes from now? You can restore the last seven days.',
+                        'সব বিভাগের স্কোর এখন থেকে শুরু করবেন? গত সাত দিনের ফল ফিরিয়ে আনা যাবে।',
                       ),
                     )
                   )
@@ -176,14 +184,26 @@ export function RankingPanel({
             {report.rows.map((x) => (
               <div className="rankRecord" key={x.id}>
                 <div>
-                  <b>{x.label}</b>
+                  <b>
+                    <span className="rankStatus" data-ranked={!!x.place}>
+                      {x.hidden
+                        ? l('Hidden', 'গোপন')
+                        : !report.rules.enabled
+                          ? l('Paused', 'বন্ধ')
+                          : x.place
+                            ? (x.tied ? '=' : '#') + number(x.place)
+                            : number(x.games) + '/' + number(report.rules.minimum)}
+                    </span>{' '}
+                    <bdi>{x.label}</bdi>
+                  </b>
                   <small>{x.alias}</small>
                 </div>
                 <div>
-                  {x.points} {l(x.points === 1 ? 'pt' : 'pts', 'পয়েন্ট')}
+                  {number(x.points)} {l(x.points === 1 ? 'pt' : 'pts', 'পয়েন্ট')}
                   <small>
-                    {x.wins} {l(x.wins === 1 ? 'win' : 'wins', 'জয়')} · {x.games}{' '}
-                    {l(x.games === 1 ? 'game' : 'games', 'ম্যাচ')}
+                    {number(x.wins)} {l(x.wins === 1 ? 'win' : 'wins', 'জয়')} · {number(x.games)}{' '}
+                    {l(x.games === 1 ? 'game' : 'games', 'ম্যাচ')} · {number(x.captures)}{' '}
+                    {l(x.captures === 1 ? 'capture' : 'captures', 'কাটা')}
                   </small>
                 </div>
                 <button
@@ -195,8 +215,8 @@ export function RankingPanel({
                         x.alias +
                           ' · ' +
                           (x.hidden
-                            ? l('Show scores again?', 'আবার দেখাবেন?')
-                            : l('Hide for seven days?', 'সাত দিন লুকিয়ে রাখবেন?')),
+                            ? l('Show scores in all modes again?', 'সব বিভাগে আবার দেখাবেন?')
+                            : l('Hide across all modes for seven days?', 'সব বিভাগে সাত দিন লুকিয়ে রাখবেন?')),
                       )
                     )
                       run(page, { cmd: 'visibility', id: x.id, hidden: !x.hidden })
@@ -214,7 +234,7 @@ export function RankingPanel({
                 <button className="back" disabled={busy || !page} onClick={() => run(page - 1)}>
                   {l('Previous', 'আগের')}
                 </button>
-                {page + 1}
+                {number(page + 1)} / {number(Math.max(1, Math.ceil(report.total / 30)))}
                 <button
                   disabled={busy || (page + 1) * 30 >= report.total}
                   className="back"

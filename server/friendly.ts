@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { goal, seats, type Game } from '../shared/game.ts'
 import { week } from '../shared/history.ts'
 import type { PlayerStats } from '../shared/protocol.ts'
-import { placeOf, pointsFor } from '../shared/standings.ts'
+import { divisionFor, placeOf, pointsFor } from '../shared/standings.ts'
 
 // Both the live commit and the one-time import use the final seat assignments.
 // A lobby visitor may have occupied the same color before the match started.
@@ -92,7 +92,7 @@ export function friendlyScores(db: DatabaseSync, clock: () => number, enabled: (
       }
     }
     if (!friendlyResult(game, players)) return
-    const division = game.mode === 'teams' ? 'teams' : game.rules.sprint ? 'sprint' : 'classic'
+    const division = divisionFor(game)
     for (const { id: player, seat } of players)
       insert.run(
         player,

@@ -196,6 +196,7 @@ function Tabs({
               )}
               <div className="pastRules">
                 {[
+                  rules.sprint && l('Sprint · 2 pieces each', 'দ্রুত ম্যাচ · জনপ্রতি ২ গুটি'),
                   rules.seconds + l('s turn', ' সে দান'),
                   rules.quick && l('Quick start', 'দ্রুত শুরু'),
                   rules.pairs && l('Protected pairs', 'সুরক্ষিত জোড়া'),
@@ -499,7 +500,8 @@ function Browse(props: Props) {
           }}
         >
           <option value="">{l('All modes', 'সব ধরন')}</option>
-          <option value="classic">{l('Classic', 'ক্লাসিক')}</option>
+          <option value="classic">{l('Classic · 4 pieces', 'ক্লাসিক · ৪ গুটি')}</option>
+          <option value="sprint">{l('Sprint · 2 pieces', 'দ্রুত ম্যাচ · ২ গুটি')}</option>
           <option value="teams">{l('Teams', 'দল')}</option>
         </select>
       </div>
@@ -529,7 +531,15 @@ function Browse(props: Props) {
                 <span>
                   <code>{r.code}</code>
                   <em data-status={r.status}>{label(r.status, l)}</em>
-                  <small>{r.mode === 'teams' ? l('Teams', 'দল') : l('Classic', 'ক্লাসিক')}</small>
+                  <small>
+                    {r.mode === 'teams'
+                      ? r.sprint
+                        ? l('Teams · Sprint', 'দল · দ্রুত ম্যাচ')
+                        : l('Teams', 'দল')
+                      : r.sprint
+                        ? l('Sprint', 'দ্রুত ম্যাচ')
+                        : l('Classic', 'ক্লাসিক')}
+                  </small>
                 </span>
                 {names.some((p) => p.place) ? (
                   <span className="pastPlaces">

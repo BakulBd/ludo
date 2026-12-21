@@ -1,6 +1,6 @@
 import { Leaderboard } from './standings.tsx'
 import { shownPlace } from './home-labels.tsx'
-import { placeLabel } from '../../shared/standings.ts'
+import { divisionFor, placeLabel } from '../../shared/standings.ts'
 import { ResultShare } from './result-share.tsx'
 import { LobbyRules } from './lobby-rules.tsx'
 import { InviteLink, writeClipboard, shareLink } from './invite.tsx'
@@ -191,7 +191,7 @@ const errors: Record<string, [string, string]> = {
   name: ['Enter a nickname', 'একটি ডাকনাম দিন'],
   offline: ['Waiting for reconnection', 'আবার সংযোগের অপেক্ষায়'],
 }
-function Modal({ close, children }: { close: () => void; children: ReactNode }) {
+function Modal({ close, children, label }: { close: () => void; children: ReactNode; label?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current!
@@ -216,6 +216,7 @@ function Modal({ close, children }: { close: () => void; children: ReactNode }) 
   return (
     <dialog
       ref={ref}
+      aria-label={label}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close()
@@ -224,7 +225,7 @@ function Modal({ close, children }: { close: () => void; children: ReactNode }) 
       <section>
         <button
           className="close icon"
-          aria-label="×"
+          aria-label={label ? (document.documentElement.lang === 'bn' ? 'বন্ধ করুন' : 'Close') : '×'}
           title={document.documentElement.lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
           onClick={close}
         >
@@ -1972,7 +1973,7 @@ function App() {
         </main>
         {modal === 'resume' && <Modal close={() => setModal('')}>{resumeList}</Modal>}
         {modal === 'league' && (
-          <Modal close={() => setModal('')}>
+          <Modal label={leagueTitle} close={() => setModal('')}>
             <Leaderboard l={l} />
           </Modal>
         )}
@@ -2676,13 +2677,14 @@ function App() {
       )}
       {(modal || manual) && (
         <Modal
+          label={modal === 'league' ? leagueTitle : undefined}
           close={() => {
             setModal('')
             setManual('')
           }}
         >
           {modal === 'league' ? (
-            <Leaderboard l={l} />
+            <Leaderboard l={l} initial={g?.phase === 'finished' ? divisionFor(g) : 'all'} />
           ) : modal === 'shareResult' && g?.phase === 'finished' ? (
             <ResultShare key={g.id} game={g} l={l} embedded={embedded} />
           ) : manual ? (

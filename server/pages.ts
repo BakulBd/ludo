@@ -218,8 +218,8 @@ export function publicPages(app: Express) {
       (rules ? play : guide).push([
         l('How does the leaderboard work?', 'লিডারবোর্ড কীভাবে কাজ করে?'),
         l(
-          'Tap the trophy on the home screen or in the lobby. The leaderboard covers seven days of friendly online results. Each player must roll at least once. A missed turn or reconnect is fine. A win earns three points for each winner. In ranked Classic or Sprint, other players earn one point per opponent below them. A shared first place in 2v2 gives both partners the gold badge.',
-          'হোম স্ক্রিন বা লবির ট্রফিতে চাপুন। বন্ধুরা প্রত্যেকে অন্তত একবার নিজে দান দিলে অনলাইন ম্যাচের ফল সাত দিন থাকে। মাঝখানে দান মিস করলে বা আবার যোগ দিলে ফল বাদ যায় না। জয়ে ৩ পয়েন্ট। ক্লাসিক ও স্প্রিন্টে স্থান নির্ধারণ চালু থাকলে অন্যরা নিজের নিচের প্রতি প্রতিদ্বন্দ্বীর জন্য ১ পয়েন্ট পান। দল জিতলে দুজনই সোনালি ব্যাজ ও ৩ পয়েন্ট পান।',
+          'Tap the trophy for the last seven days of friendly online results. Classic uses 4 pieces per player. For a shorter game, the host can enable Sprint in Advanced settings. Sprint uses 2 pieces each. All 2v2 results appear under Teams, including Sprint. Each player must roll at least once. A missed turn or reconnect is fine. A win earns three points for each winner. In ranked Classic or Sprint, other players earn one point per opponent below them. Players with equal points and wins share a rank. A shared first place in 2v2 gives both partners the gold badge.',
+          'ট্রফিতে চাপুন। ক্লাসিকে জনপ্রতি ৪টি গুটি। কম সময়ে খেলতে হোস্ট অতিরিক্ত সেটিংস থেকে দ্রুত ম্যাচ চালু করতে পারেন। তখন জনপ্রতি ২টি গুটি থাকে। ২ বনাম ২ খেললে দ্রুত ম্যাচের ফলও দল বিভাগে যায়। বন্ধুরা প্রত্যেকে অন্তত একবার নিজে দান দিলে অনলাইন ম্যাচের ফল সাত দিন থাকে। মাঝখানে দান মিস করলে বা আবার যোগ দিলে ফল বাদ যায় না। জয়ে ৩ পয়েন্ট। পয়েন্ট ও জয় সমান হলে স্থানও সমান। ক্লাসিক ও দ্রুত ম্যাচে স্থান নির্ধারণ চালু থাকলে অন্যরা নিজের নিচের প্রতি প্রতিদ্বন্দ্বীর জন্য ১ পয়েন্ট পান। দল জিতলে দুজনই সোনালি ব্যাজ ও ৩ পয়েন্ট পান।',
         ),
       ])
     const sections = rules ? play : how ? guide : path === '/privacy' ? privacy : terms

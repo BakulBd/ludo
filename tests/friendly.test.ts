@@ -112,3 +112,22 @@ test('a paused or previously configured leaderboard cannot be rebuilt on a futur
   migrate()
   assert.deepEqual(scores(), [])
 })
+
+test('two pieces rank in Sprint individually and Teams for 2v2, never in both', (t) => {
+  const { db, archive, migrate, scores } = fixture()
+  t.after(() => db.close())
+  for (const [id, mode] of [
+    [1, 'classic'],
+    [2, 'teams'],
+  ] as const) {
+    const g = result(mode)
+    g.rules = { ...g.rules, sprint: true }
+    g.pawns = g.pawns.map((p) => p.slice(0, 2))
+    archive(id, g)
+  }
+  migrate()
+  assert.deepEqual(
+    scores().map((x) => x[2]),
+    ['sprint', 'sprint', 'sprint', 'sprint', 'teams', 'teams', 'teams', 'teams'],
+  )
+})

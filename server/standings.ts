@@ -3,7 +3,13 @@ import type { Express } from 'express'
 import { z } from 'zod'
 
 import { week } from '../shared/history.ts'
-import { divisions, type RankingRules, type Standings, type RankingAdmin } from '../shared/standings.ts'
+import {
+  divisions,
+  type Division,
+  type RankingRules,
+  type Standings,
+  type RankingAdmin,
+} from '../shared/standings.ts'
 
 const divisionSchema = z.enum(divisions)
 const settings = z.strictObject({
@@ -88,7 +94,7 @@ export function standings(
   // fifty and the caller's own line cross into JS. These TEMP tables are not
   // backed up. Deleting a history row also invalidates its cached rankings.
   db.exec(`CREATE INDEX IF NOT EXISTS podium_hide_time ON podium_hidden(until);
-    CREATE TEMP TABLE podium_cache(division TEXT,person TEXT,points INTEGER,wins INTEGER,games INTEGER,captures INTEGER,place INTEGER,total INTEGER,pos INTEGER,PRIMARY KEY(division,person));
+    CREATE TEMP TABLE podium_cache(division TEXT,person TEXT,points INTEGER,wins INTEGER,games INTEGER,captures INTEGER,place INTEGER,total INTEGER,tied INTEGER,pos INTEGER,PRIMARY KEY(division,person));
     CREATE INDEX podium_position ON podium_cache(division,pos);
     CREATE TEMP TABLE podium_fresh(division TEXT PRIMARY KEY, valid INTEGER, revision INTEGER);
     CREATE TEMP TRIGGER score_created AFTER INSERT ON podium BEGIN DELETE FROM podium_fresh; END;
@@ -104,26 +110,32 @@ export function standings(
   const live = (order: string) =>
     db.prepare(`INSERT INTO podium_cache WITH grouped AS (${summary}
  WHERE p.stamp>? AND (?='all' OR p.division=?) AND h.until IS NULL GROUP BY m.person HAVING count(*)>=?)
- SELECT ?,person,points,wins,games,captures,rank() OVER(ORDER BY ${order} DESC),count(*) OVER(),
+ SELECT ?,person,points,wins,games,captures,rank() OVER(ORDER BY ${order} DESC),count(*) OVER(),count(*) OVER(PARTITION BY points,wins)>1,
  row_number() OVER(ORDER BY ${order} DESC,person) FROM grouped`)
   const queries = { points: live('points DESC,wins'), wins: live('wins DESC,points') }
   const page = db.prepare(`SELECT * FROM podium_cache WHERE division=? AND pos<=50
     UNION ALL SELECT * FROM podium_cache WHERE division=? AND person=? AND pos>50 ORDER BY pos`)
+  const progress = db.prepare(`SELECT count(*) AS games FROM match_players m JOIN podium p ON m.id=p.player
+    WHERE m.person=? AND p.stamp>? AND (?='all' OR p.division=?)
+    AND NOT EXISTS (SELECT 1 FROM podium_hidden h WHERE h.person=m.person AND h.until>?)`)
+  function refresh(div: Division, now: number, since: number, { order, minimum, revision }: RankingRules) {
+    if (cached.get(div, now, revision)) return
+    drop.run(div)
+    queries[order].run(now, since, div, div, minimum, div)
+    nextChange.run(div, since, week, now + week, now, now + week, revision)
+  }
   function list(uid: string, filter: unknown): Standings | null {
     const d = divisionSchema.safeParse(filter)
     if (!d.success) return null
     const now = clock(),
-      { enabled, minimum, order, cutoff, revision } = config(),
+      rules = config(),
+      { enabled, minimum, order, cutoff } = rules,
       since = Math.max(cutoff, now - week)
     const result: Standings = { enabled, minimum, order, since, rows: [], total: 0 }
     if (!enabled) return result
     const person = who(uid)
     const div = d.data
-    if (!cached.get(div, now, revision)) {
-      drop.run(div)
-      queries[order].run(now, since, div, div, minimum, div)
-      nextChange.run(div, since, week, now + week, now, now + week, revision)
-    }
+    refresh(div, now, since, rules)
     for (const x of page.all(div, div, person)) {
       const row = {
         ...identity(String(x.person)),
@@ -133,20 +145,27 @@ export function standings(
         captures: Number(x.captures),
         place: Number(x.place),
         self: x.person === person,
+        tied: !!x.tied,
       }
       if (row.self) result.me = row
       if (Number(x.pos) <= 50) result.rows.push(row)
       result.total = Number(x.total)
     }
+    if (minimum > 1 && !result.me) {
+      const games = Number(progress.get(person, since, div, div, now)!.games)
+      if (games > 0 && games < minimum) result.qualifyingGames = games
+    }
     return result
   }
+  const ranked = db.prepare('SELECT total FROM podium_cache WHERE division=? AND pos=1')
   const stats = db.prepare(
-    `SELECT count(DISTINCT m.parent) AS games, count(DISTINCT m.person) AS players,count(DISTINCT h.person) AS hidden FROM podium p JOIN match_players m ON m.id=p.player LEFT JOIN podium_hidden h ON h.person=m.person AND h.until>? WHERE p.stamp>?`,
+    `SELECT count(DISTINCT m.parent) AS games, count(DISTINCT m.person) AS players,count(DISTINCT h.person) AS hidden FROM podium p JOIN match_players m ON m.id=p.player LEFT JOIN podium_hidden h ON h.person=m.person AND h.until>? WHERE p.stamp>? AND (?='all' OR p.division=?)`,
   )
   const directory = (order: string) =>
-    db.prepare(`WITH grouped AS (${summary} WHERE p.stamp>? GROUP BY m.person)
- SELECT g.*,coalesce(m.username,m.name) AS label FROM grouped g JOIN match_players m ON m.id=g.id
- ORDER BY ${order},g.id LIMIT 30 OFFSET ?`)
+    db.prepare(`WITH grouped AS (${summary} WHERE p.stamp>? AND (?='all' OR p.division=?) GROUP BY m.person)
+ SELECT g.*,coalesce(m.username,m.name) AS label,c.place,c.tied FROM grouped g JOIN match_players m ON m.id=g.id
+ LEFT JOIN podium_cache c ON c.person=g.person AND c.division=?
+ ORDER BY c.pos IS NULL,c.pos,${order},g.id LIMIT 30 OFFSET ?`)
   const pages = {
     points: directory('g.points DESC,g.wins DESC'),
     wins: directory('g.wins DESC,g.points DESC'),
@@ -158,23 +177,32 @@ export function standings(
       .min(0)
       .max(100000)
       .safeParse(req.query.page ?? 0)
-    if (!index.success) return res.sendStatus(400)
+    const filter = divisionSchema.safeParse(req.query.division ?? 'all')
+    if (!index.success || !filter.success) return res.sendStatus(400)
+    const division = filter.data
     const rules = config(),
       now = clock(),
       since = Math.max(now - week, rules.cutoff)
-    const { games, players, hidden } = stats.get(now, since)!
-    const rows = pages[rules.order].all(now, since, index.data * 30).map((x) => ({
-      ...identity(String(x.person)),
-      id: Number(x.id),
-      label: String(x.label),
-      games: Number(x.games),
-      wins: Number(x.wins),
-      points: Number(x.points),
-      captures: Number(x.captures),
-      hidden: !!x.hidden,
-    }))
+    refresh(division, now, since, rules)
+    const { games, players, hidden } = stats.get(now, since, division, division)!
+    const rows = pages[rules.order]
+      .all(now, since, division, division, division, index.data * 30)
+      .map((x) => ({
+        place: rules.enabled && x.place ? Number(x.place) : undefined,
+        tied: rules.enabled && !!x.tied,
+        ...identity(String(x.person)),
+        id: Number(x.id),
+        label: String(x.label),
+        games: Number(x.games),
+        wins: Number(x.wins),
+        points: Number(x.points),
+        captures: Number(x.captures),
+        hidden: !!x.hidden,
+      }))
     res.json({
       rules,
+      division,
+      ranked: rules.enabled ? Number(ranked.get(division)?.total ?? 0) : 0,
       games: Number(games),
       players: Number(players),
       hidden: Number(hidden),

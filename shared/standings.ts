@@ -2,6 +2,9 @@ import { type Game } from './game.ts'
 
 export const divisions = ['all', 'classic', 'sprint', 'teams'] as const
 export type Division = (typeof divisions)[number]
+export function divisionFor(game: Pick<Game, 'mode' | 'rules'>): Exclude<Division, 'all'> {
+  return game.mode === 'teams' ? 'teams' : game.rules.sprint ? 'sprint' : 'classic'
+}
 export type RankingRules = {
   enabled: boolean
   minimum: number
@@ -18,6 +21,7 @@ export type Standing = {
   games: number
   captures: number
   self: boolean
+  tied: boolean
 }
 export type Standings = {
   enabled: boolean
@@ -27,14 +31,17 @@ export type Standings = {
   rows: Standing[]
   total: number
   me?: Standing
+  qualifyingGames?: number
 }
 export type RankingAdmin = {
   rules: RankingRules
+  division: Division
+  ranked: number
   games: number
   players: number
   hidden: number
   total: number
-  rows: (Omit<Standing, 'self' | 'place'> & { id: number; label: string; hidden: boolean })[]
+  rows: (Omit<Standing, 'self' | 'place'> & { id: number; label: string; hidden: boolean; place?: number })[]
 }
 export function placement(
   mode: Game['mode'],

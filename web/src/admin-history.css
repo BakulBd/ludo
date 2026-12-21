@@ -621,3 +621,48 @@
 .pastCredit[data-counted='true'] {
   color: #8af0d2;
 }
+
+.rankSettings .divisions {
+  width: min(100%, 560px);
+}
+.rankSettings .rankTotals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rankTotals > div {
+  overflow-wrap: anywhere;
+}
+.rankStatus {
+  display: inline-block;
+  border-radius: 7px;
+  padding: 2px 6px;
+  color: #e6e1ff;
+  background: #ffffff18;
+  font-size: 0.9em;
+}
+.rankStatus[data-ranked='true'] {
+  color: #ffde89;
+  background: #ffc8581e;
+}
+@media (max-width: 470px) {
+  .rankSettings .rankTotals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rankSettings .rankTotals > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 5px 9px;
+  }
+  .rankSettings .divisions button {
+    font-size: 13px;
+  }
+  .rankSettings .divisions button small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 340px) {
+  .rankSettings .divisions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

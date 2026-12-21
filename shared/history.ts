@@ -25,6 +25,7 @@ export type Round = {
   code: string
   status: RoundState
   mode: Mode
+  sprint?: boolean
   created: number
   started: number
   updated: number

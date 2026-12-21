@@ -95,6 +95,10 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
     const detail = (await (await api('history/detail?id=' + r.id)).json()) as RoundDetail
     const finished = v.game!.phase === 'finished'
     assert.equal(r.status, finished ? 'finished' : 'playing')
+    assert.equal(r.sprint, true)
+    assert.equal(detail.row.sprint, true)
+    assert.equal((await (await api('history?mode=sprint')).json()).items.length, 1)
+    assert.equal((await (await api('history?mode=classic')).json()).items.length, 0)
     assert.equal(detail.scored, finished ? true : undefined)
     for (const { players } of [r, detail.row]) {
       assert.deepEqual(
@@ -146,6 +150,18 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
   assert.doesNotMatch(JSON.stringify(publicResult), /player[0-9]|username|subject|discord|uid|cookie|room/)
   const board = await report()
   assert.equal(board.games, 1)
+  assert.equal(board.division, 'all')
+  assert.equal((await api('standings?division=wrong')).status, 400)
+  for (const d of ['classic', 'teams', 'sprint']) {
+    const group = (await (await api('standings?division=' + d)).json()) as RankingAdmin
+    assert.equal(group.division, d)
+    assert.equal(group.games, Number(d === 'sprint'))
+    assert.equal(group.ranked, d === 'sprint' ? 4 : 0)
+    assert.deepEqual(
+      group.rows.map((x) => [x.place, x.tied, x.alias]),
+      d === 'sprint' ? top.rows.map((x) => [x.place, false, x.alias]) : [],
+    )
+  }
   assert.equal(board.players, 4)
   assert.equal(board.rows.filter((x) => x.label === 'player0').length, 1)
   assert.equal((await api('reauth', { password, reason: 'moderation' })).status, 200)
@@ -154,13 +170,27 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
   const id = board.rows.find((x) => x.label === 'player0')!.id
   await mutate(0, 'visibility', { hidden: true, id })
   assert.equal((await read()).me, undefined)
+  const masked = await report()
+  assert.equal(masked.ranked, 3)
+  assert.equal(masked.rows.find((x) => x.hidden)?.place, undefined)
+  assert.deepEqual(
+    masked.rows.filter((x) => !x.hidden).map((x) => x.alias),
+    (await read()).rows.map((x) => x.alias),
+  )
   await mutate(0, 'reset', {}, 409)
   await mutate(1, 'visibility', { hidden: false, id })
   assert((await read()).me)
   await mutate(2, 'save', { enabled: false, minimum: 1, order: 'wins' })
   assert.equal((await read()).enabled, false)
+  assert.equal((await report()).ranked, 0)
+  assert((await report()).rows.every((x) => x.place === undefined && !x.tied))
   await mutate(3, 'save', { enabled: true, minimum: 2, order: 'wins' })
   assert.equal((await read()).total, 0)
+  assert.equal((await read()).qualifyingGames, 1)
+  assert.equal((await read('sprint')).qualifyingGames, 1)
+  assert.equal((await read('teams')).qualifyingGames, undefined)
+  assert.equal((await report()).ranked, 0)
+  assert((await report()).rows.every((x) => x.place === undefined))
   await mutate(4, 'save', { enabled: true, minimum: 1, order: 'points' })
   await mutate(5, 'reset')
   assert.equal((await read()).total, 0)
@@ -199,7 +229,9 @@ test('top 50, caller below the cut, privacy erasure, hidden expiry, shared ranks
   assert.equal(query(60).me, undefined)
   assert.equal(query(1).rows.length, 50)
   assert.equal(query(1).rows.filter((x) => x.self).length, 0)
-  assert(query(1).rows.every((x) => x.place === 1))
+  assert(query(1).rows.every((x) => x.place === 1 && x.tied))
+  assert.equal(query(1).me?.tied, false)
+  assert.equal(query(45).me?.tied, true)
   time += 1000
   assert.equal(query(1).me?.place, 60)
   assert.equal(query(60).me?.place, 1)

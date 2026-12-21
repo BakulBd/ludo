@@ -35,19 +35,74 @@ button.leagueLink {
 .lobbySeats h2 .leagueLink {
   margin-left: auto;
 }
-dialog:has(.league) {
-  width: min(500px, calc(100vw - 16px));
-  text-align: start;
+dialog[open]:has(.league) {
+  --rank-max: min(calc(var(--room, 90dvh) - 2px), 690px);
+  --rank-scale: 1;
+  /* The mode controls stay put when switching from a long table to an empty one. */
+  top: calc(
+    var(--visible-top, 0px) + (var(--visible-height, 100dvh) - var(--rank-max) * var(--rank-scale)) / 2
+  );
+  transform: none;
+  width: min(512px, calc(100vw - 16px));
+  overflow: hidden;
 }
 dialog[open] section:has(.league) {
+  --rank-pad: clamp(10px, 3.5vw, 20px);
   display: block;
-  padding: clamp(12px, 4vw, 23px);
+  zoom: var(--rank-scale);
+  padding: 0;
+  position: relative;
+}
+dialog[open] section:has(.league) .close {
+  z-index: 1;
+  right: var(--rank-pad);
+  top: var(--rank-pad);
 }
 .league {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-  grid-template-columns: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--rank-pad) var(--rank-pad) 0;
+  max-height: var(--rank-max);
+  min-height: min(480px, var(--rank-max));
+  font-variant-numeric: tabular-nums;
+}
+.leagueBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #858ac4aa transparent;
+  margin: 0 calc(-1 * var(--rank-pad));
+  padding: 0 var(--rank-pad) var(--rank-pad);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.leagueBody > * {
+  flex: none;
+}
+.leagueBody:focus-visible {
+  outline: 2px solid #8bb8ff;
+  outline-offset: -3px;
+}
+.leagueBody > p[role='status'],
+.leagueBody > .retryRank {
+  margin: auto;
+  text-align: center;
+}
+.leagueBody > .modeTip {
+  color: #e5e4ff;
+  text-wrap: pretty;
+}
+.leagueBody > .leagueEmpty {
+  margin-block: auto;
+}
+.leagueTitle,
+.divisions {
+  flex: none;
 }
 .leagueTitle,
 .leagueTitle > div,
@@ -58,7 +113,7 @@ dialog[open] section:has(.league) {
   gap: 10px;
 }
 .leagueTitle {
-  padding-right: 35px;
+  padding-right: 46px;
 }
 .leagueTitle > svg {
   flex: none;
@@ -100,50 +155,149 @@ dialog[open] section:has(.league) {
   border-radius: 15px;
 }
 .divisions button {
-  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  font-size: 15px;
+  font-weight: 900;
   min-width: 0;
-  min-height: 38px;
+  min-height: 50px;
+  line-height: 1.25;
   background: transparent;
-  color: #d7d8f2;
+  color: #e1e2fc;
   box-shadow: none;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 11px;
-  padding: 2px;
+  padding: 3px 1px;
+}
+.divisions button small {
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: #b1b6de;
 }
 .divisions button[aria-pressed='true'] {
-  background: linear-gradient(#6968df, #4546b4);
   color: white;
+  background: linear-gradient(155deg, #6666e4, #4947b4);
+  border-color: #969aff9e;
   box-shadow:
-    inset 0 1px #ffffff5c,
-    0 2px 4px #040622;
+    inset 0 1px #ffffff32,
+    0 3px 5px #040622;
 }
-.myPlace {
+.divisions button[aria-pressed='true'] small {
+  color: #fcfaff;
+}
+.divisions button[aria-pressed='false']:hover {
+  background: #e6e6ff10;
+}
+.myPlace,
+.rankProgress {
   padding: 10px 12px;
-  background: #39388769;
-  border: 1px solid #878dff62;
+  background: linear-gradient(110deg, #234756, #25244c);
+  border: 1px solid #74f4da60;
   border-radius: 16px;
 }
 .myPlace > strong {
-  font-size: 22px;
-  color: #ffe294;
+  font: 850 24px/1 var(--round);
+  color: #94ffe8;
+}
+.myPlace b,
+.rankProgress b {
+  color: #e7fffa;
 }
 .myPlace span {
   margin-left: auto;
-  font-weight: bold;
+  text-align: end;
+  font-weight: 900;
+}
+.myPlace small {
+  color: #c7e5ec;
+}
+.rankProgress {
+  font-size: 14px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+.rankProgress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #72eed6;
+  grid-column: 1/-1;
+}
+.rankHelp {
+  margin: 0;
+  background: #0c0d255c;
+  border-radius: 12px;
+}
+.rankHelp summary {
+  list-style: none;
+  color: #e4e3ff;
+  min-height: 41px;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 14px;
+  justify-content: flex-start;
+}
+.rankHelp summary::-webkit-details-marker {
+  display: none;
+}
+.rankHelp summary svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: #ffda82;
+}
+.rankHelp summary span {
+  margin-left: auto;
+  font-size: 13px;
+  color: #c5caf2;
+  text-align: end;
+}
+.rankHelp[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.rankHelp > div {
+  display: grid;
+  gap: 10px;
+  padding: 2px 12px 14px;
+}
+.rankHelp p {
+  line-height: 1.55;
+  color: #d8dbf6;
+}
+.rankHelp p b {
+  display: block;
+  color: #ffdc8e;
+}
+.rankExample {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px 5px;
+  text-align: center;
+  color: #fff0bf;
+  border-radius: 10px;
+  padding: 6px;
+  background: #c5c8ff10;
+  font-size: 14px;
+}
+.rankExample small {
+  grid-row: 1;
 }
 .leagueRows {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: 7px;
 }
 .leagueRows li {
   --medal: #d5d6f4;
   min-width: 0;
   border-radius: 14px;
   border: 1px solid #bcbfff21;
-  padding: 10px 12px;
+  padding: 9px 10px;
   background: #151731;
 }
 .leagueRows .medal1 {
@@ -162,7 +316,18 @@ dialog[open] section:has(.league) {
   border-color: #ffb28540;
 }
 .leagueRows .myself {
+  border-color: #72edd380;
   box-shadow: inset 3px 0 #72edd3;
+}
+.leagueRows li > div {
+  min-width: 0;
+}
+.leagueRows .rankTag {
+  color: #d2d3ef;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 .leagueRows b {
   overflow-wrap: anywhere;
@@ -186,8 +351,21 @@ dialog[open] section:has(.league) {
   margin-left: auto;
 }
 .placeNo {
-  width: 25px;
+  width: 32px;
   flex: none;
+}
+.leagueRows .placeNo {
+  font: 850 16px/1 var(--round);
+}
+.leagueRows .placeNo svg {
+  vertical-align: middle;
+}
+.leagueRows :is(.medal1, .medal2, .medal3) .placeNo {
+  font-size: 18px;
+}
+.leagueRows strong {
+  flex: none;
+  line-height: 1.15;
 }
 .placeNo svg,
 .leagueEmpty svg {
@@ -196,6 +374,7 @@ dialog[open] section:has(.league) {
 .leagueEmpty {
   text-align: center;
   padding: 15px 5px 8px;
+  text-wrap: balance;
   background: radial-gradient(ellipse at 50% 32%, #6852bc44, transparent 68%);
 }
 .leagueEmpty > div {
@@ -240,12 +419,23 @@ dialog[open] section:has(.league) {
   color: #ffe49e;
   font-size: 19px;
 }
-.league .leagueRules {
-  border-top: 1px solid #ffffff24;
-  padding-top: 10px;
+.leagueEmpty p {
+  margin: 6px auto 0;
+  max-width: 350px;
+  font-size: 14px;
+  line-height: 1.55;
 }
-.league .leaguePrivacy {
-  color: #aeafd4;
+@media (min-width: 1900px) and (min-height: 1050px) {
+  dialog[open]:has(.league) {
+    --rank-scale: 1.13;
+    --rank-max: min(calc((var(--room) - 2px) / var(--rank-scale)), 760px);
+    width: min(30vw, 780px);
+  }
+}
+@media (min-width: 2800px) and (min-height: 1520px) {
+  dialog[open]:has(.league) {
+    --rank-scale: 1.6;
+  }
 }
 @media (max-width: 650px) {
   .landing .leagueLink {
@@ -272,14 +462,48 @@ dialog[open] section:has(.league) {
   .divisions button {
     font-size: 12px;
   }
-  .leagueTitle > svg {
-    display: none;
-  }
+
   .league .leagueTitle h2 {
     font-size: 17px;
   }
   .leagueRows .placeNo {
-    width: 20px;
+    width: 27px;
+  }
+  .divisions button small,
+  .leagueRows .rankTag {
+    font-size: 11px;
+  }
+  .rankHelp summary,
+  .rankHelp summary span {
+    font-size: 12px;
+  }
+  .rankHelp summary {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .leagueTitle > svg {
+    display: block;
+    width: 38px;
+    height: 38px;
+  }
+  .myPlace strong {
+    font-size: 18px;
+  }
+  .league {
+    gap: 9px;
+  }
+  .leagueRows li small {
+    font-size: 11px;
+  }
+  .leagueRows strong {
+    font-size: 16px;
+  }
+  .leagueRows li {
+    gap: 6px;
+    padding: 9px 6px;
+  }
+  .rankExample {
+    font-size: 12px;
   }
 }
 @media (max-width: 275px) {
@@ -298,21 +522,152 @@ dialog[open] section:has(.league) {
     flex: 1;
     min-width: 55px;
   }
-  .league .leagueTitle h2 {
-    font-size: 14px;
-  }
   .leagueRows small {
     font-size: 10px;
   }
-  .leagueTitle {
-    padding-right: 25px;
+  .leagueTitle > svg,
+  .rankHelp summary svg:first-child {
+    display: none;
   }
+  .leagueTitle {
+    padding-right: 30px;
+  }
+  dialog[open]:has(.league) section .leagueTitle h2 {
+    font-size: 14px;
+    padding: 0;
+    line-height: 1.35;
+  }
+  .league .leagueTitle small {
+    font-size: 11px;
+  }
+  dialog[open] section:has(.league) {
+    --rank-pad: 6px;
+  }
+  dialog[open] section:has(.league) .close {
+    right: 2px;
+    top: 3px;
+    min-height: 30px;
+    min-width: 30px;
+    width: 30px;
+    height: 30px;
+  }
+  .rankExample {
+    grid-template-columns: 1fr 1fr;
+    text-align: start;
+  }
+  .rankExample small {
+    grid-row: auto;
+  }
+  .rankHelp summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px;
+  }
+  .rankHelp summary span {
+    grid-area: 2/1/3/2;
+    text-align: start;
+    margin: 0;
+    font-size: 11px;
+  }
+  .rankHelp summary svg:last-child {
+    grid-area: 1/2/3/3;
+  }
+  .rankHelp > div {
+    padding: 6px;
+  }
+  .league .rankHelp p {
+    font-size: 12px;
+  }
+  .leagueRows li > strong {
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .divisions button {
+    min-height: 40px;
+  }
+  .myPlace > strong {
+    font-size: 17px;
+  }
+  .myPlace span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .leagueBody {
+    gap: 8px;
+  }
+  .league .leagueEmpty b {
+    font-size: 15px;
+  }
+  .rankProgress {
+    display: block;
+  }
+  .rankProgress span {
+    display: block;
+  }
+
   .league {
     gap: 9px;
   }
   .myPlace div {
     overflow-wrap: anywhere;
     min-width: 0;
+  }
+}
+@media (max-height: 440px) {
+  .league {
+    gap: 6px;
+  }
+  .league .leagueTitle h2 {
+    font-size: 17px;
+  }
+  .leagueTitle > svg {
+    width: 34px;
+    height: 34px;
+    padding: 6px;
+  }
+  dialog[open] section:has(.league) {
+    --rank-pad: 8px;
+  }
+  .leagueBody {
+    gap: 6px;
+  }
+  .divisions button {
+    min-height: 40px;
+    font-size: 13px;
+  }
+  .divisions button small {
+    font-size: 11px;
+  }
+  .myPlace {
+    padding-block: 6px;
+  }
+  .leagueEmpty > div {
+    display: none;
+  }
+}
+@media (max-height: 340px) and (min-width: 380px) {
+  .leagueTitle > div {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .leagueTitle > svg {
+    display: none;
+  }
+  .leagueTitle {
+    min-height: 34px;
+  }
+}
+@media (max-height: 220px) {
+  .league {
+    max-height: none;
+  }
+  dialog[open]:has(.league) {
+    overflow: auto;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

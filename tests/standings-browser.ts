@@ -12,8 +12,9 @@ import { boot, group } from './client.ts'
 const dir = mkdtempSync(join(tmpdir(), 'rankings-'))
 const file = join(dir, 'test.sqlite')
 let now = Date.now() - 7200000
-const sim = await boot(file, 900000, () => now)
+const sim = await boot(file, 24 * 3600 * 1000, () => now)
 let cookie = ''
+let code = ''
 try {
   // A saved room preset must not cause the whole friendly board to stay empty.
   const seed = new DatabaseSync(file)
@@ -25,6 +26,7 @@ try {
   cookie = players[0].cookie.split('=')[1]
   await players[0].cmd('rules', { rules: { ...defaults, sprint: true } })
   let v = (await players[0].cmd('start')).state!
+  code = v.code
   while (v.game!.phase !== 'finished') {
     const g = v.game!
     now = g.ready + 10
@@ -96,6 +98,13 @@ try {
   await p.getByLabel('Leaderboard', { exact: true }).tap()
   await p.locator('.leagueRows .myself').waitFor()
   assert.equal(await p.locator('.leagueRows li').count(), 4)
+  const modes = p.locator('.divisions button')
+  assert.deepEqual(await modes.locator('small').allTextContents(), ['Online', '4 pieces', '2 pieces', '2v2'])
+  await p.locator('.rankHelp summary').tap()
+  await p.locator('.rankExample').waitFor()
+  assert.match(await p.locator('.rankHelp').innerText(), /share a rank/)
+  await inspect(p, 'rank-help')
+  await p.locator('.rankHelp summary').tap()
   assert(!(await p.locator('.league').innerText()).includes('player0'))
   for (const [width, height] of [
     [390, 844],
@@ -107,21 +116,46 @@ try {
   ]) {
     await p.setViewportSize({ width, height })
     await inspect(p, 'rank-' + width)
+    const bounds = await p.locator('.leagueBody').evaluate((body) => {
+      body.scrollTop = body.scrollHeight
+      return {
+        w: body.clientWidth,
+        sw: body.scrollWidth,
+        bottom: body.getBoundingClientRect().bottom,
+        last: body.querySelector('li:last-child')!.getBoundingClientRect().bottom,
+      }
+    })
+    assert(
+      bounds.sw <= bounds.w + 1 && bounds.last <= bounds.bottom + 2 && bounds.bottom <= height + 1,
+      JSON.stringify({ width, bounds }),
+    )
+    const close = await p.locator('dialog .close').boundingBox()
+    assert(close && close.y >= 0 && close.x >= 0 && close.x + close.width <= width)
+    await p.locator('.leagueBody').evaluate((el) => {
+      el.scrollTop = 0
+    })
     assert(
       await p.locator('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       'dialog at ' + width,
     )
   }
   await p.setViewportSize({ width: 390, height: 844 })
-  await p.getByRole('button', { name: 'Classic', exact: true }).tap()
+  await p.getByRole('button', { name: 'Classic 4 pieces', exact: true }).tap()
   await p.locator('.leagueEmpty').waitFor()
   await inspect(p, 'rank-empty')
-  await p.getByRole('button', { name: 'Sprint', exact: true }).tap()
+  assert.match(await p.locator('.leagueEmpty').innerText(), /Classic/)
+  await modes.last().tap()
+  await p.locator('.leagueEmpty').waitFor()
+  assert.match(await p.locator('.modeTip').innerText(), /2v2 Sprint/)
+  await p.getByRole('button', { name: 'Sprint 2 pieces', exact: true }).tap()
   await p.locator('.leagueRows').waitFor()
+  assert.match(await p.locator('.modeTip').innerText(), /2 pieces each/)
+  await inspect(p, 'rank-sprint')
   await p.locator('dialog .close').tap()
   await p.locator('.language').tap()
   await p.locator('.leagueLink').tap()
   await p.locator('.leagueRows').waitFor()
+  assert.match(await modes.nth(2).innerText(), /দ্রুত ম্যাচ/)
   await inspect(p, 'rank-bn')
   assert.match(await p.locator('.myPlace span').innerText(), /পয়েন্ট/)
   reconnect = new Promise((resolve) => (resume = resolve))
@@ -136,6 +170,13 @@ try {
   await admin.locator('.openRanks').click()
   await admin.locator('.rankRecord').first().waitFor()
   await inspect(admin, 'rank-admin')
+  const filters = admin.locator('.rankSettings .divisions button')
+  await filters.nth(1).tap()
+  await admin.locator('.rankRecord').first().waitFor({ state: 'detached' })
+  await filters.nth(2).tap()
+  await admin.locator('.rankRecord').first().waitFor()
+  assert.deepEqual(await admin.locator('.rankRecord .rankStatus').allTextContents(), ['#1', '#2', '#3', '#4'])
+  await inspect(admin, 'rank-admin-sprint')
   await admin.locator('.rankFields select').selectOption('wins')
   await admin.locator('.rankSettings .gold').click()
   await admin.locator('[name=reason]').selectOption('testing')
@@ -151,6 +192,12 @@ try {
   assert.match(await p.locator('.myself div small').innerText(), /পয়েন্ট/)
   assert.equal(await p.locator('.retryRank').count(), 0)
   await inspect(p, 'rank-wins')
+  await p.goto(url + '/r/' + code)
+  await p.locator('.result .leagueLink').tap()
+  await p.locator('.leagueRows').waitFor()
+  assert.equal(await modes.nth(2).getAttribute('aria-pressed'), 'true')
+  assert.match(await p.locator('.modeTip').innerText(), /২টি গুটি/)
+  await inspect(p, 'rank-after-sprint')
   await p.close()
   await admin.setViewportSize({ width: 320, height: 568 })
   await inspect(admin, 'rank-admin-small')
@@ -167,6 +214,7 @@ try {
   const title = admin.locator('.pastTitle').first()
   const badges = ['1st', '2nd', '3rd', '4th']
   await title.waitFor()
+  assert.match(await title.innerText(), /Sprint/)
   assert.deepEqual(await title.locator('.pastPlace').allTextContents(), badges)
   await title.click()
   await admin.locator('.pastCredit[data-counted=true]').waitFor()
