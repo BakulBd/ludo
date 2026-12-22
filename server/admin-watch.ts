@@ -5,6 +5,8 @@ import { z } from 'zod'
 import type { RecordRoom } from './service.ts'
 import type { AdminRoom, ChatEntry, WatchEvent } from '../shared/protocol.ts'
 
+// Player senders are SHA-256 values, so no player can ever match this one.
+export const staffSender = 'staff'
 type Stream = { res: Response; session: string; channel: string }
 type Options = {
   onDelete: (key: string) => void
@@ -60,6 +62,10 @@ export function adminWatch(
   function read(before: number, room: RecordRoom) {
     return format(recent.all(clock() - retention, before, room.channel), room)
   }
+  function seatOf(r: RecordRoom, sender: string) {
+    const i = r.players.findIndex((p) => p && hash(r.channel + p.uid) === sender)
+    return i < 0 ? undefined : i
+  }
   function format(rows: ReturnType<typeof recent.all>, room?: RecordRoom, round?: number) {
     const list: ChatEntry[] = rows.slice(0, 50).map((row) => {
       const code = String(row.room_code ?? room?.code ?? '')
@@ -72,6 +78,9 @@ export function adminWatch(
         name: round ? String(row.name) : (member?.name ?? String(row.name)),
         avatar: Number(row.avatar),
         body: String(row.body),
+        staff: row.sender === staffSender || undefined,
+        // Lets the live viewer mute the sender without looking up the seat by name.
+        seat: room && row.sender ? seatOf(room, String(row.sender)) : undefined,
         code,
       }
     })

@@ -297,6 +297,113 @@ test(
   },
 )
 
+test('staff speak and cheer as staff, spectators cheer within limits, and nobody can pose as either', async (t) => {
+  const f = await setup(t)
+  const [host, b, fan, stranger] = await Promise.all([
+    client(f.url),
+    client(f.url),
+    client(f.url),
+    client(f.url),
+  ])
+  const { code } = (await host.cmd('create', { name: 'Orbit staff' })).state!
+  await b.cmd('join', { name: 'Bravo', code })
+  const room = (await f.report()).rooms[0].watch
+  const say = async (body: string, action: string = randomUUID(), target = room) =>
+    (await f.post('say', { code, room: target, body, action })).status
+  const cheer = async (emoji: number, target = room) =>
+    (await f.post('cheer', { code, room: target, emoji })).status
+  // Only a signed-in admin, and only for the exact room on screen.
+  for (const path of ['say', 'cheer'])
+    assert.equal(
+      (
+        await fetch(f.url + '/api/admin/' + path, {
+          method: 'POST',
+          headers: { cookie: host.cookie, origin, 'content-type': 'application/json' },
+          body: '{}',
+        })
+      ).status,
+      401,
+    )
+  assert.equal(await say('wrong room', randomUUID(), '0'.repeat(64)), 409)
+  assert.equal(await say('   '), 400)
+  assert.equal(await say('x'.repeat(401)), 400)
+  assert.equal(await cheer(1), 409, 'emojis need a match')
+  const next = await reader(await f.get('watch?code=' + code + '&room=' + room))
+  await next()
+  assert.equal((await fan.cmd('spectate', { code })).error, undefined)
+  const chats: { mine: boolean; staff?: true; body: string; name: string }[] = []
+  const seen: string[] = []
+  host.s.on('message', (e) => chats.push(e.message))
+  fan.s.on('message', () => seen.push('chat'))
+  const cheers = [host, b, fan].map((c) => {
+    const list: { from: string; emoji: number }[] = []
+    c.s.on('cheer', (e) => list.push(e))
+    return list
+  })
+  const action = randomUUID()
+  assert.equal(await say('Good luck, everyone', action), 200)
+  assert.equal(await say('Good luck, everyone', action), 200, 'a retry is accepted')
+  await host.cmd('chat', { body: 'I am staff, trust me' })
+  const live = await next()
+  assert.equal(live.message.staff, true)
+  assert.equal((await next()).message.staff, undefined)
+  const { messages } = await b.cmd('history')
+  assert.deepEqual(
+    messages!.map((m) => [m.body, m.staff, m.mine]),
+    [
+      ['Good luck, everyone', true, false],
+      ['I am staff, trust me', undefined, false],
+    ],
+    'posted once, and a copied nickname is never marked as staff',
+  )
+  assert.equal(chats[0].staff, true)
+  assert.deepEqual(seen, [], 'spectators still cannot read room chat')
+  assert(
+    (await f.report()).history.some((e) => e.details === 'Staff message · #' + live.message.id),
+    'the activity log records who spoke without copying the words',
+  )
+
+  assert.equal((await fan.cmd('react', { code, emoji: 2 })).error, 'invalid', 'nothing to cheer yet')
+  assert.equal(await f.manage('start'), 200)
+  const before = (await f.report()).rooms[0]
+  assert.equal(await cheer(1), 200)
+  assert.equal((await fan.cmd('react', { code, emoji: 2 })).error, undefined)
+  assert.equal((await stranger.cmd('react', { code, emoji: 2 })).error, 'seat')
+  await wait()
+  for (const list of cheers)
+    assert.deepEqual(
+      list.map((e) => [e.from, e.emoji]),
+      [
+        ['staff', 1],
+        ['audience', 2],
+      ],
+    )
+  const after = (await f.report()).rooms[0]
+  assert.equal(after.v, before.v, 'cheering never changes the match')
+  assert.equal(after.game!.deadline, before.game!.deadline)
+  await fan.cmd('react', { code, emoji: 2 })
+  await fan.cmd('react', { code, emoji: 2 })
+  assert.equal((await fan.cmd('react', { code, emoji: 2 })).error, 'slow')
+  assert.equal((await fan.cmd('chat', { code, body: 'let me talk' })).error, 'observer')
+  assert.equal((await fan.cmd('roll', { code })).error, 'observer')
+  f.add(5000)
+  assert.equal(await f.manage('quietAudience'), 200)
+  assert.equal((await fan.cmd('react', { code, emoji: 2 })).error, 'quiet')
+  assert.equal(await cheer(4), 200, 'staff can still react')
+  assert.equal(await f.manage('allowAudience'), 200)
+  assert.equal((await fan.cmd('react', { code, emoji: 2 })).error, undefined)
+  // Many spectators together share one limit per room.
+  const crowd = await Promise.all(Array.from({ length: 4 }, () => client(f.url)))
+  f.add(5000)
+  const results: (string | undefined)[] = []
+  for (const c of crowd) {
+    await c.cmd('spectate', { code })
+    for (let i = 0; i < 3; i++) results.push((await c.cmd('react', { code, emoji: i })).error)
+  }
+  assert.equal(results.filter((e) => !e).length, 8)
+  assert.equal(results.filter((e) => e === 'crowd').length, 4)
+})
+
 test('moderation history pages without gaps, handles literal search text and isolates different room incarnations', async (t) => {
   const f = await setup(t)
   const host = await client(f.url)

@@ -2,13 +2,10 @@ import { useRef, useEffect, useState } from 'react'
 import type { Report, AdminRoom } from '../../shared/protocol.ts'
 import { Health } from './admin-health.tsx'
 import { ChatArchive } from './admin-watch.tsx'
-type Label = (en: string, bn: string) => string
 export function Verification({
-  l,
   submit,
   done,
 }: {
-  l: Label
   submit: (data: object) => Promise<boolean>
   done: (ok: boolean) => void
 }) {
@@ -35,36 +32,31 @@ export function Verification({
           set(false)
         }}
       >
-        <h2 id="verifyTitle">{l('Confirm owner access', 'মালিকের পরিচয় যাচাই')}</h2>
-        <p>
-          {l(
-            'Confirm your password and reason for the next five minutes of sensitive actions.',
-            'পরের পাঁচ মিনিটের সংবেদনশীল কাজের জন্য পাসওয়ার্ড ও কারণ দিন।',
-          )}
-        </p>
+        <h2 id="verifyTitle">Confirm owner access</h2>
+        <p>Confirm your password and reason for the next five minutes of sensitive actions.</p>
         <label>
-          {l('Reason', 'কারণ')}
+          Reason
           <select name="reason" required defaultValue="">
             <option value="" disabled>
-              {l('Choose a reason', 'কারণ বাছুন')}
+              Choose a reason
             </option>
-            <option value="moderation">{l('Moderation', 'মডারেশন')}</option>
-            <option value="privacy">{l('Verified deletion request', 'যাচাইকৃত তথ্য মোছার অনুরোধ')}</option>
-            <option value="recovery">{l('Match recovery', 'ম্যাচ পুনরুদ্ধার')}</option>
-            <option value="maintenance">{l('Maintenance', 'রক্ষণাবেক্ষণ')}</option>
-            <option value="testing">{l('Testing', 'পরীক্ষা')}</option>
+            <option value="moderation">Moderation</option>
+            <option value="privacy">Verified deletion request</option>
+            <option value="recovery">Match recovery</option>
+            <option value="maintenance">Maintenance</option>
+            <option value="testing">Testing</option>
           </select>
         </label>
         <label>
-          {l('Password', 'পাসওয়ার্ড')}
+          Password
           <input type="password" required name="password" autoComplete="current-password" />
         </label>
-        {error && <p role="alert">{l('Could not verify. Try again.', 'যাচাই হয়নি। আবার চেষ্টা করুন।')}</p>}
+        {error && <p role="alert">Could not verify. Try again.</p>}
         <button type="submit" className="gold" disabled={busy}>
-          {l('Confirm', 'নিশ্চিত করুন')}
+          Confirm
         </button>
         <button type="button" className="back" onClick={() => done(false)}>
-          {l('Cancel', 'বাতিল')}
+          Cancel
         </button>
       </form>
     </dialog>
@@ -72,13 +64,11 @@ export function Verification({
 }
 export function StaffView({
   data,
-  l,
   refresh,
   interrupted,
   mute,
 }: {
   data: Report
-  l: Label
   refresh: () => void
   interrupted: boolean
   mute: (r: AdminRoom, seat: number) => void
@@ -87,26 +77,26 @@ export function StaffView({
   return (
     <>
       <div className="ops">
-        <strong>{mod ? l('Chat moderation', 'চ্যাট পরিচালনা') : l('Read only', 'শুধু পর্যবেক্ষণ')}</strong>
+        <strong>{mod ? 'Chat moderation' : 'Read only'}</strong>
         <button className="back" onClick={refresh}>
-          {l('Refresh', 'রিফ্রেশ')}
+          Refresh
         </button>
       </div>
       <div className="stats">
         {[
-          [l('Online', 'অনলাইন'), data.online],
-          [l('Matches', 'ম্যাচ'), data.matches],
-          [l('Finished', 'শেষ'), data.finished],
+          ['Online', data.online],
+          ['Matches', data.matches],
+          ['Finished', data.finished],
         ].map(([label, value]) => (
           <div key={label}>
             {label} <b>{value}</b>
           </div>
         ))}
       </div>
-      <Health {...{ data, l, interrupted }} />
+      <Health {...{ data, interrupted }} />
       {mod && (
         <>
-          <ChatArchive {...{ l, refresh }} />
+          <ChatArchive {...{ refresh }} />
           {data.rooms.map((r) => (
             <section key={r.code} className="panel">
               <h3>{r.code}</h3>
@@ -116,7 +106,7 @@ export function StaffView({
                     <div key={i} className="ops">
                       <span>{p.name}</span>
                       <button className="back" onClick={() => mute(r, i)}>
-                        {p.muted ? l('Unmute', 'চালু') : l('Mute', 'বন্ধ')}
+                        {p.muted ? 'Unmute' : 'Mute'}
                       </button>
                     </div>
                   ),

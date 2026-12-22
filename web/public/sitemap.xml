@@ -1,13 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://ludo.cloudclone.io/</loc></url>
-  <url><loc>https://ludo.cloudclone.io/bn</loc></url>
   <url><loc>https://ludo.cloudclone.io/discord</loc></url>
-  <url><loc>https://ludo.cloudclone.io/discord?lang=bn</loc></url>
   <url><loc>https://ludo.cloudclone.io/terms</loc></url>
-  <url><loc>https://ludo.cloudclone.io/terms?lang=bn</loc></url>
   <url><loc>https://ludo.cloudclone.io/privacy</loc></url>
-  <url><loc>https://ludo.cloudclone.io/privacy?lang=bn</loc></url>
   <url><loc>https://ludo.cloudclone.io/guide</loc></url>
-  <url><loc>https://ludo.cloudclone.io/guide?lang=bn</loc></url>
 </urlset>

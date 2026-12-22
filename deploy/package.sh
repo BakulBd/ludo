@@ -20,10 +20,10 @@ tar -cf - .dockerignore .env.example .gitignore .prettierrc Dockerfile compose.y
   deploy/vps/{compose.yaml,env.example,install.sh} deploy/vps/bin/{backup,deploy,drill,hold,lib.sh,password,proxy,restore,status,uninstall} \
   docs/*.md docs/discord/*.{png,mp4,gif} docs/screenshots/*.png docs/capture-preview.mp4 | tar -xf - -C "$temp"
 # This archive is for manual installation. Keep CI setup in its own guide.
-sed -i '2,/^ডোমেইন /{ /^ডোমেইন /!d; }' "$temp/docs/VPS-BN.md"
+sed -i '2,/^The domain is /{ /^The domain is /!d; }' "$temp/docs/VPS.md"
 if [[ "$tag" != local ]]; then
   sed -i "s/TAG:-local/TAG:-$tag/g" "$temp/compose.yaml"
-  sed -i "s/orbit-ludo:local/orbit-ludo:$tag/g;s|release/orbit-ludo-vps|$out/orbit-ludo-vps|g;s|release/SHA256SUMS|$out/SHA256SUMS|g" "$temp/docs/VPS-BN.md"
+  sed -i "s/orbit-ludo:local/orbit-ludo:$tag/g;s|release/orbit-ludo-vps|$out/orbit-ludo-vps|g;s|release/SHA256SUMS|$out/SHA256SUMS|g" "$temp/docs/VPS.md"
 fi
 revision=dev
 if [[ -d .git ]] && command -v git >/dev/null && [[ -z $(git status --porcelain --untracked-files=normal) ]]; then
@@ -34,4 +34,4 @@ docker image save -o "$temp/orbit-ludo.image" "orbit-ludo:$tag"
 tar -C "$temp" -czf "$out/orbit-ludo-vps.tar.gz.partial" .
 mv "$out/orbit-ludo-vps.tar.gz.partial" "$out/orbit-ludo-vps.tar.gz"
 (cd "$out" && sha256sum orbit-ludo-vps.tar.gz > SHA256SUMS)
-cp "$temp/docs/VPS-BN.md" "$out/VPS-BN.md"
+cp "$temp/docs/VPS.md" "$out/VPS.md"

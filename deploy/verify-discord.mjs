@@ -25,10 +25,8 @@ for (const [path, text] of [
 ]) {
   await check('/' + path, text)
   if (path !== 'discord') await check('/' + path, 'href="https://www.bakul.tech/contact"')
-  await check('/' + path + '?lang=bn', 'lang="bn"')
 }
 await check('/discord', 'https://discord.com/activities/' + application)
-await check('/bn', 'property="og:locale" content="bn_BD"')
 await check('/pages.css', 'color-scheme')
 const frame = await check('/?instance_id=i-check&frame_id=test&platform=desktop', 'Orbit Ludo')
 assert(!frame.has('x-frame-options'))

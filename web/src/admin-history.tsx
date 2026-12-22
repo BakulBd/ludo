@@ -28,42 +28,41 @@ import { Avatar } from './avatar.tsx'
 import { Board } from './board.tsx'
 import './admin-history.css'
 
-type Label = (en: string, bn: string) => string
-type Props = { erase: (player: PastPlayer) => void; l: Label; refresh: () => void; now: number }
-function when(time: number, l: Label) {
-  return new Date(time).toLocaleString(l('en-GB', 'bn-BD'), {
+type Props = { erase: (player: PastPlayer) => void; refresh: () => void; now: number }
+function when(time: number) {
+  return new Date(time).toLocaleString('en-GB', {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
   })
 }
-function duration(row: Round, l: Label) {
+function duration(row: Round) {
   const seconds = Math.max(0, Math.round(((row.ended || row.updated) - (row.started || row.created)) / 1000))
-  return Math.floor(seconds / 60) + l('m ', 'মি ') + (seconds % 60) + l('s', 'সে')
+  return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's'
 }
 function title(p: PastPlayer) {
   return p.username ? '@' + p.username : p.name
 }
 const stages: RoundState[] = ['playing', 'finished', 'closed', 'lobby']
-function label(key: RoundState, l: Label) {
+function label(key: RoundState) {
   return {
-    playing: l('In progress', 'চলছে'),
-    lobby: l('Lobby', 'লবি'),
-    closed: l('Closed', 'বন্ধ'),
-    finished: l('Finished', 'শেষ'),
+    playing: 'In progress',
+    lobby: 'Lobby',
+    closed: 'Closed',
+    finished: 'Finished',
   }[key]
 }
-function PlaceBadge({ place, l }: { place: number; l: Label }) {
+function PlaceBadge({ place }: { place: number }) {
   return (
     <span className="pastPlace" data-place={place}>
       {place === 1 && <Crown aria-hidden size={13} />}
-      {placeLabel(place, l)}
+      {placeLabel(place)}
     </span>
   )
 }
-function color(seat: number, l: Label) {
-  return marks[seat] + ' ' + l(colors[seat], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][seat])
+function color(seat: number) {
+  return marks[seat] + ' ' + colors[seat]
 }
 
 // Only fetch when the history panel is open. An older response can never
@@ -108,7 +107,6 @@ function useArchive<T>(url: string, reload: number) {
 function Tabs({
   detail,
   choose,
-  l,
   refresh,
   erase,
   now,
@@ -142,16 +140,15 @@ function Tabs({
     <>
       {row.ended > 0 && (
         <small className="pastExpiry">
-          {label(row.status, l)} · {when(row.ended, l)} · {l('Available until ', 'দেখা যাবে ')}
-          {when(row.ended + week, l)}
-          {l('', ' পর্যন্ত')}
+          {label(row.status)} · {when(row.ended)} · {'Available until '}
+          {when(row.ended + week)}
         </small>
       )}
       <div className="pastTabs">
         {[
-          ['players', <Users key="p" size={15} />, l('Players', 'খেলোয়াড়')],
-          ...(game ? [['moves', <Dices key="m" size={15} />, l('Moves', 'চাল')]] : []),
-          ['chat', <MessagesSquare key="c" size={15} />, l('Chat', 'চ্যাট')],
+          ['players', <Users key="p" size={15} />, 'Players'],
+          ...(game ? [['moves', <Dices key="m" size={15} />, 'Moves']] : []),
+          ['chat', <MessagesSquare key="c" size={15} />, 'Chat'],
         ].map(([value, icon, text]) => (
           <button key={String(value)} aria-pressed={tab === value} onClick={() => show(String(value))}>
             {icon}
@@ -176,36 +173,33 @@ function Tabs({
                     const p = row.players.find((x) => !x.departed && x.seat === i)
                     return p && title(p)
                   })}
-                  bn={l('en', 'bn') === 'bn'}
                 />
               </div>
               <small>
                 {row.awarded
-                  ? l('Result set by admin', 'অ্যাডমিন নির্ধারিত ফল')
+                  ? 'Result set by admin'
                   : row.status === 'finished'
-                    ? l('Final board', 'শেষ বোর্ড')
-                    : l('Last recorded board', 'সর্বশেষ বোর্ড')}
+                    ? 'Final board'
+                    : 'Last recorded board'}
               </small>
               {detail.scored !== undefined && (
                 <div className="pastCredit" data-counted={detail.scored}>
                   <Trophy size={15} />
-                  {detail.scored
-                    ? l('Leaderboard points recorded', 'লিডারবোর্ডে ফল যোগ হয়েছে')
-                    : l('No leaderboard points recorded', 'লিডারবোর্ডে ফল যোগ হয়নি')}
+                  {detail.scored ? 'Leaderboard points recorded' : 'No leaderboard points recorded'}
                 </div>
               )}
               <div className="pastRules">
                 {[
-                  rules.sprint && l('Sprint · 2 pieces each', 'দ্রুত ম্যাচ · জনপ্রতি ২ গুটি'),
-                  rules.seconds + l('s turn', ' সে দান'),
-                  rules.quick && l('Quick start', 'দ্রুত শুরু'),
-                  rules.pairs && l('Protected pairs', 'সুরক্ষিত জোড়া'),
-                  rules.one && l('1 or 6', '১ বা ৬'),
-                  rules.blockade && l('Blockades', 'বাধা'),
-                  row.mode !== 'teams' && rules.ranked && l('Ranked finish', 'সবার স্থান'),
-                  rules.capture && l('Capture bonus', 'কাটার বোনাস'),
-                  rules.finish && l('Home bonus', 'ঘরের বোনাস'),
-                  rules.penalty && l('Triple six penalty', 'তিন ছক্কার শাস্তি'),
+                  rules.sprint && 'Sprint · 2 pieces each',
+                  rules.seconds + 's turn',
+                  rules.quick && 'Quick start',
+                  rules.pairs && 'Protected pairs',
+                  rules.one && '1 or 6',
+                  rules.blockade && 'Blockades',
+                  row.mode !== 'teams' && rules.ranked && 'Ranked finish',
+                  rules.capture && 'Capture bonus',
+                  rules.finish && 'Home bonus',
+                  rules.penalty && 'Triple six penalty',
                 ]
                   .filter(Boolean)
                   .map((v) => (
@@ -223,19 +217,19 @@ function Tabs({
                     <Avatar i={p.avatar} />
                     <div>
                       <strong>
-                        {!!p.place && <PlaceBadge place={p.place} l={l} />}
+                        {!!p.place && <PlaceBadge place={p.place} />}
                         <bdi dir="auto">{title(p)}</bdi>
                       </strong>
                       <span>
-                        {color(p.seat, l)}
+                        {color(p.seat)}
                         {row.mode === 'teams' ? ' · ' + (p.seat % 2 ? 'B' : 'A') : ''}
-                        {p.host ? ' · ' + l('Host', 'হোস্ট') : ''}
-                        {p.departed || p.left ? ' · ' + l('Left', 'চলে গেছেন') : ''}
+                        {p.host ? ' · ' + 'Host' : ''}
+                        {p.departed || p.left ? ' · ' + 'Left' : ''}
                       </span>
                     </div>
                     <button
-                      title={l('All matches by this player', 'এই খেলোয়াড়ের সব ম্যাচ')}
-                      aria-label={l('Player history for ', 'খেলোয়াড়ের ইতিহাস · ') + title(p)}
+                      title="All matches by this player"
+                      aria-label={'Player history for ' + title(p)}
                       onClick={() => choose(p)}
                     >
                       <History size={17} />
@@ -243,18 +237,18 @@ function Tabs({
                   </div>
                   {!!row.ended && (
                     <button className="eraseHistory" onClick={() => erase(p)}>
-                      {l('Erase player records', 'খেলোয়াড়ের তথ্য মুছুন')}
+                      Erase player records
                     </button>
                   )}
                   <small>
-                    {p.arrival?.source || l('Unknown', 'অজানা')}
+                    {p.arrival?.source || 'Unknown'}
                     {p.arrival &&
                       ' · ' +
                         {
-                          create: l('Created room', 'রুম খুলেছেন'),
-                          join: l('Room code', 'রুম কোড'),
-                          invite: l('Invite link', 'আমন্ত্রণ লিংক'),
-                          activity: l('Activity', 'অ্যাক্টিভিটি'),
+                          create: 'Created room',
+                          join: 'Room code',
+                          invite: 'Invite link',
+                          activity: 'Activity',
                         }[p.arrival.entry]}
                     {p.server && (
                       <>
@@ -262,22 +256,18 @@ function Tabs({
                         · <bdi>{p.server}</bdi>
                       </>
                     )}{' '}
-                    · {l('Joined ', 'যোগদান ')}
-                    {when(p.joined, l)}
+                    · {'Joined '}
+                    {when(p.joined)}
                   </small>
-                  {p.reconnects > 0 && (
-                    <small>
-                      {l('Reconnections', 'পুনঃসংযোগ')} · {p.reconnects}
-                    </small>
-                  )}
+                  {p.reconnects > 0 && <small>Reconnections · {p.reconnects}</small>}
                   {stat && (
                     <>
                       <div className="pastNumbers">
                         {[
-                          [l('Rolls', 'দান'), stat.faces.reduce((n, v) => n + v, 0)],
-                          [l('Moves', 'চাল'), stat.moves],
-                          [l('Captures', 'কাটা'), stat.captures],
-                          [l('Home', 'ঘরে'), stat.homes],
+                          ['Rolls', stat.faces.reduce((n, v) => n + v, 0)],
+                          ['Moves', stat.moves],
+                          ['Captures', stat.captures],
+                          ['Home', stat.homes],
                         ].map(([what, n]) => (
                           <div key={what}>
                             <b>{n}</b>
@@ -285,27 +275,22 @@ function Tabs({
                           </div>
                         ))}
                       </div>
+                      <small>Rolls 1–6 · {stat.faces.join(' / ')}</small>
                       <small>
-                        {l('Rolls 1–6', 'দান ১–৬')} · {stat.faces.join(' / ')}
-                      </small>
-                      <small>
-                        {l('Auto', 'স্বয়ংক্রিয়')} {stat.autoRolls} · {l('Bonus', 'বোনাস')} {stat.bonus} ·{' '}
-                        {l('Blocked', 'চাল নেই')} {stat.blocked}
+                        Auto {stat.autoRolls} · Bonus {stat.bonus} · Blocked {stat.blocked}
                       </small>
                     </>
                   )}
                 </div>
               )
             })}
-            {detail.partial && (
-              <small>{l('Earlier moves were not recorded.', 'আগের সব চাল রেকর্ড করা হয়নি।')}</small>
-            )}
+            {detail.partial && <small>Earlier moves were not recorded.</small>}
           </div>
         </div>
       )}
       {tab === 'moves' && (
         <div className="pastMoves">
-          {!steps.length && <p>{l('No moves recorded yet.', 'এখনও কোনো চাল নেই।')}</p>}
+          {!steps.length && <p>No moves recorded yet.</p>}
           {steps
             .filter((v) => v.action.at > now - week)
             .map(({ id, name, action: a }) => (
@@ -313,35 +298,35 @@ function Tabs({
                 <b>{a.die}</b>
                 <span>
                   <strong>
-                    <bdi>{name}</bdi> · {color(a.by, l)}
+                    <bdi>{name}</bdi> · {color(a.by)}
                   </strong>
                   <small>
-                    {line(a, l)}
+                    {line(a)}
                     {a.token !== undefined
                       ? ' · ' +
-                        color(a.color, l) +
+                        color(a.color) +
                         ' #' +
                         (a.token + 1) +
                         ' · ' +
-                        (a.from === -1 ? l('Yard', 'বাড়ি') : a.from) +
+                        (a.from === -1 ? 'Yard' : a.from) +
                         ' → ' +
                         a.to
                       : ''}
-                    {a.auto ? ' · ' + l('Auto', 'স্বয়ংক্রিয়') : ''}
+                    {a.auto ? ' · ' + 'Auto' : ''}
                   </small>
                 </span>
-                <time>{new Date(a.at).toLocaleTimeString(l('en-GB', 'bn-BD'))}</time>
+                <time>{new Date(a.at).toLocaleTimeString('en-GB')}</time>
               </div>
             ))}
-          {error && <p role="alert">{l('Could not load earlier moves.', 'আগের চাল লোড করা যায়নি।')}</p>}
+          {error && <p role="alert">Could not load earlier moves.</p>}
           {more && (
             <button className="back" disabled={busy} onClick={earlier}>
-              {l('Earlier moves', 'আগের চাল')}
+              Earlier moves
             </button>
           )}
         </div>
       )}
-      {tab === 'chat' && <ArchiveList round={row.id} l={l} refresh={refresh} />}
+      {tab === 'chat' && <ArchiveList round={row.id} refresh={refresh} />}
     </>
   )
 }
@@ -355,16 +340,12 @@ function PastView({
   return result?.data && result.data.row.updated > props.now - week ? (
     <Tabs detail={result.data} choose={choose} {...props} />
   ) : (
-    <p>
-      {!result
-        ? props.l('Loading…', 'লোড হচ্ছে…')
-        : props.l('Unavailable or expired. Refresh the list.', 'মেয়াদ শেষ বা তথ্য নেই। তালিকা রিফ্রেশ করুন।')}
-    </p>
+    <p>{!result ? 'Loading…' : 'Unavailable or expired. Refresh the list.'}</p>
   )
 }
 
 function Browse(props: Props) {
-  const { l, now } = props
+  const { now } = props
   const top = useRef<HTMLDivElement>(null)
   const [search, edit] = useState('')
   const [q, submit] = useState('')
@@ -404,7 +385,7 @@ function Browse(props: Props) {
     <div className="historyArea" ref={top}>
       <div className="pastTop">
         <small>
-          {l('All online rooms', 'সকল অনলাইন রুম')} · {days} {l(days === '1' ? 'day' : 'days', 'দিন')}
+          All online rooms · {days} {days === '1' ? 'day' : 'days'}
         </small>
         <button
           className="pastRefresh"
@@ -414,16 +395,16 @@ function Browse(props: Props) {
           }}
         >
           <RefreshCw size={15} />
-          {l('Refresh', 'রিফ্রেশ')}
+          Refresh
         </button>
       </div>
       {page && (
         <div className="pastTotals">
           {[
-            [l('Players', 'খেলোয়াড়'), page.totals.players],
-            [l('Matches', 'ম্যাচ'), page.totals.matches],
-            [l('Finished', 'শেষ'), page.totals.finished],
-            [l('Messages', 'বার্তা'), page.totals.messages],
+            ['Players', page.totals.players],
+            ['Matches', page.totals.matches],
+            ['Finished', page.totals.finished],
+            ['Messages', page.totals.messages],
           ].map(([t, n]) => (
             <div key={t}>
               <b>{n.toLocaleString()}</b>
@@ -445,12 +426,9 @@ function Browse(props: Props) {
           type="search"
           value={search}
           maxLength={80}
-          placeholder={l('Room, player or server', 'রুম, খেলোয়াড় বা সার্ভার')}
-          title={l(
-            'Search by room code, name, Discord username, server or source',
-            'রুম কোড, নাম, Discord ইউজারনেম, সার্ভার বা উৎস দিয়ে খুঁজুন',
-          )}
-          aria-label={l('Search match history', 'ম্যাচের ইতিহাস খুঁজুন')}
+          placeholder="Room, player or server"
+          title="Search by room code, name, Discord username, server or source"
+          aria-label="Search match history"
           onChange={(e) => {
             edit(e.target.value)
             if (!e.target.value) {
@@ -459,64 +437,64 @@ function Browse(props: Props) {
             }
           }}
         />
-        <button aria-label={l('Search matches', 'ম্যাচ খুঁজুন')}>
+        <button aria-label="Search matches">
           <Search size={19} />
         </button>
       </form>
       <div className="pastFilters">
         <select
-          aria-label={l('Time range', 'সময়সীমা')}
+          aria-label="Time range"
           value={days}
           onChange={(e) => {
             period(e.target.value)
             start()
           }}
         >
-          <option value="7">{l('7 days', '৭ দিন')}</option>
-          <option value="3">{l('3 days', '৩ দিন')}</option>
-          <option value="1">{l('24 hours', '২৪ ঘণ্টা')}</option>
+          <option value="7">7 days</option>
+          <option value="3">3 days</option>
+          <option value="1">24 hours</option>
         </select>
         <select
-          aria-label={l('Match status', 'ম্যাচের অবস্থা')}
+          aria-label="Match status"
           value={state}
           onChange={(e) => {
             status(e.target.value)
             start()
           }}
         >
-          <option value="">{l('All states', 'সব অবস্থা')}</option>
+          <option value="">All states</option>
           {stages.map((v) => (
             <option key={v} value={v}>
-              {label(v, l)}
+              {label(v)}
             </option>
           ))}
         </select>
         <select
-          aria-label={l('Match mode', 'ম্যাচের ধরন')}
+          aria-label="Match mode"
           value={mode}
           onChange={(e) => {
             kind(e.target.value)
             start()
           }}
         >
-          <option value="">{l('All modes', 'সব ধরন')}</option>
-          <option value="classic">{l('Classic · 4 pieces', 'ক্লাসিক · ৪ গুটি')}</option>
-          <option value="sprint">{l('Sprint · 2 pieces', 'দ্রুত ম্যাচ · ২ গুটি')}</option>
-          <option value="teams">{l('Teams', 'দল')}</option>
+          <option value="">All modes</option>
+          <option value="classic">Classic · 4 pieces</option>
+          <option value="sprint">Sprint · 2 pieces</option>
+          <option value="teams">Teams</option>
         </select>
       </div>
       {(player || q || mode || state) && (
         <button className="pastClear" onClick={() => choose()}>
           <X size={16} />
-          {player ? <bdi>{title(player)}</bdi> : l('Clear filters', 'ফিল্টার সরান')}
+          {player ? <bdi>{title(player)}</bdi> : 'Clear filters'}
         </button>
       )}
       {!result ? (
-        <p role="status">{l('Loading…', 'লোড হচ্ছে…')}</p>
+        <p role="status">Loading…</p>
       ) : !page ? (
-        <p role="alert">{l('Could not load history. Try refresh.', 'ইতিহাস পাওয়া যায়নি। রিফ্রেশ করুন।')}</p>
+        <p role="alert">Could not load history. Try refresh.</p>
       ) : !rows?.length ? (
-        <p>{l('No matching rooms in this period.', 'এই সময়ে কোনো রুম পাওয়া যায়নি।')}</p>
+        <p>No matching rooms in this period.</p>
       ) : null}
       {rows?.map((r) => {
         const names = r.players.filter((p) => !p.departed)
@@ -530,15 +508,15 @@ function Browse(props: Props) {
               <span className="pastInfo">
                 <span>
                   <code>{r.code}</code>
-                  <em data-status={r.status}>{label(r.status, l)}</em>
+                  <em data-status={r.status}>{label(r.status)}</em>
                   <small>
                     {r.mode === 'teams'
                       ? r.sprint
-                        ? l('Teams · Sprint', 'দল · দ্রুত ম্যাচ')
-                        : l('Teams', 'দল')
+                        ? 'Teams · Sprint'
+                        : 'Teams'
                       : r.sprint
-                        ? l('Sprint', 'দ্রুত ম্যাচ')
-                        : l('Classic', 'ক্লাসিক')}
+                        ? 'Sprint'
+                        : 'Classic'}
                   </small>
                 </span>
                 {names.some((p) => p.place) ? (
@@ -546,9 +524,9 @@ function Browse(props: Props) {
                     {names.map((p) => (
                       <span key={p.id} className={'pastEntry c' + p.seat} title={title(p)}>
                         {p.place ? (
-                          <PlaceBadge place={p.place} l={l} />
+                          <PlaceBadge place={p.place} />
                         ) : (
-                          <i>{r.status === 'playing' ? l('Playing', 'চলছে') : l('Unplaced', 'স্থান নেই')}</i>
+                          <i>{r.status === 'playing' ? 'Playing' : 'Unplaced'}</i>
                         )}
                         <bdi dir="auto">{title(p)}</bdi>
                       </span>
@@ -560,8 +538,8 @@ function Browse(props: Props) {
                   </strong>
                 )}
                 <small>
-                  {when(r.started || r.created, l)} <Timer size={13} />
-                  {duration(r, l)} <MessagesSquare size={13} />
+                  {when(r.started || r.created)} <Timer size={13} />
+                  {duration(r)} <MessagesSquare size={13} />
                   {r.messages}
                 </small>
               </span>
@@ -591,7 +569,7 @@ function Browse(props: Props) {
             }}
           >
             <ChevronLeft size={15} />
-            {l('Newer', 'নতুন')}
+            Newer
           </button>
           {pages.length + 1}
           <button
@@ -602,17 +580,12 @@ function Browse(props: Props) {
               jump()
             }}
           >
-            {l('Older', 'আগের')}
+            Older
             <ChevronRight size={15} />
           </button>
         </div>
       )}
-      <small>
-        {l(
-          'Online records expire after seven days. Local games stay on the device.',
-          'অনলাইন রেকর্ড সাত দিন পর মুছে যায়। স্থানীয় খেলা ডিভাইসেই থাকে।',
-        )}
-      </small>
+      <small>Online records expire after seven days. Local games stay on the device.</small>
     </div>
   )
 }
@@ -623,7 +596,7 @@ export function MatchHistory(props: Props) {
       <summary>
         <span>
           <History size={18} />
-          {props.l('Match history · 7 days', 'ম্যাচের ইতিহাস · ৭ দিন')}
+          {'Match history · 7 days'}
         </span>
       </summary>
       {open && <Browse {...props} />}

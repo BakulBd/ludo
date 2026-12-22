@@ -8,14 +8,13 @@ export const invalidWeights = (fields: string[]) =>
   !playableWeights(fields.map((n) => Math.round(Number(n) * 10)))
 
 type Props = {
-  l: (en: string, bn: string) => string
   fields: string[]
   onEdit: (next: string[]) => void
   disabled: boolean
   future?: boolean
   mixed?: boolean
 }
-export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props) {
+export function DiceEditor({ fields, onEdit, disabled, future, mixed }: Props) {
   const [face, select] = useState(6)
   const weights = fields.map(Number)
   const invalid = invalidWeights(fields)
@@ -26,14 +25,14 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
       onEdit(splitChance(face, percent).map(String))
     else onEdit(fields.map((v, i) => (i + 1 === face ? '' : v)))
   }
-  const label = future ? l('Future chance for ', 'পরের ম্যাচে সম্ভাবনা ') : l('Chance for ', 'সম্ভাবনা ')
+  const label = future ? 'Future chance for ' : 'Chance for '
   return (
     <div className="diceEditor">
-      <div className="faceRow" role="group" aria-label={l('Choose a die face', 'পাশার মুখ বাছুন')}>
+      <div className="faceRow" role="group" aria-label="Choose a die face">
         {dice.map((Face, i) => (
           <button
             key={i}
-            aria-label={l('Select face ', 'মুখ বাছুন ') + (i + 1)}
+            aria-label={'Select face ' + (i + 1)}
             type="button"
             aria-pressed={i + 1 === face}
             disabled={disabled}
@@ -44,7 +43,7 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
         ))}
       </div>
       <div className="chanceRow">
-        <strong>{l('Chance of rolling ', 'পাশায় ') + face + l('', ' আসার সম্ভাবনা')}</strong>
+        <strong>{'Chance of rolling ' + face + ''}</strong>
         <label>
           <input
             type="number"
@@ -69,14 +68,14 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
         step="1"
         disabled={disabled}
         value={Math.round(ratio)}
-        aria-label={label + face + l(' slider', ' স্লাইডার')}
+        aria-label={label + face + ' slider'}
         aria-valuetext={unavailable ? '–' : ratio + '%'}
         style={{ backgroundSize: Math.round(ratio) + '% 100%' }}
         onChange={(e) => setPercent(e.target.valueAsNumber)}
       />
       <div className="quickOdds">
         <button disabled={disabled} onClick={() => onEdit(weights.map(() => '10'))}>
-          {l('Equal', 'সমান')}
+          Equal
         </button>
         {[20, 25, 33, 50].map((n) => (
           <button key={n} disabled={disabled} onClick={() => setPercent(n)}>
@@ -84,12 +83,7 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
           </button>
         ))}
       </div>
-      <small>
-        {l(
-          'Set a whole percentage to split the rest equally, or edit the six relative weights below.',
-          'পূর্ণ শতাংশ দিলে বাকি পাঁচটি মুখে সমান ভাগ হবে। চাইলে নিচে প্রতিটির আপেক্ষিক মান বদলান।',
-        )}
-      </small>
+      <small>Set a whole percentage to split the rest equally, or edit the six relative weights below.</small>
       <div className={'weightGrid' + (future ? ' futureGrid' : '')}>
         {fields.map((value, i) => (
           <div key={i} className={i + 1 === face ? 'selectedFace' : ''}>
@@ -100,9 +94,7 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
               max="100"
               step="0.1"
               inputMode="decimal"
-              aria-label={
-                (future ? l('Future weight for ', 'পরের ম্যাচে মান ') : l('Weight for ', 'মান ')) + (i + 1)
-              }
+              aria-label={(future ? 'Future weight for ' : 'Weight for ') + (i + 1)}
               value={mixed ? '' : value}
               placeholder="–"
               disabled={disabled}
@@ -119,10 +111,7 @@ export function DiceEditor({ l, fields, onEdit, disabled, future, mixed }: Props
       </div>
       {invalid ? (
         <small className="warn">
-          {l(
-            'Each face needs at least a 1% chance. Use weights up to 100 with one decimal place.',
-            'প্রতিটি মুখের সম্ভাবনা অন্তত ১% হতে হবে। ১০০ পর্যন্ত মান দিন, দশমিকের পরে এক ঘর চলবে।',
-          )}
+          Each face needs at least a 1% chance. Use weights up to 100 with one decimal place.
         </small>
       ) : null}
     </div>

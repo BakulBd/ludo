@@ -5,6 +5,7 @@ import { Pips, type DiceProps as Props } from './pips.tsx'
 import { available, Guard } from './board.tsx'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
+import { nextFrame } from './frames.ts'
 import { die, faceUp, light, dispose } from './models.ts'
 function Tumble({
   skin,
@@ -62,7 +63,7 @@ function Tumble({
       gl.domElement.dataset.painted = 'yes'
       requestAnimationFrame(show)
     }
-    if (u < 1) invalidate()
+    if (u < 1) nextFrame(invalidate)
   })
   return <primitive object={cube} />
 }
@@ -70,6 +71,17 @@ const THREEClamp = (x: number) => Math.max(0, Math.min(1, x))
 export default function Dice(props: Props) {
   const [lost, set] = useState(false),
     [shown, show] = useState(false)
+  // The system can close this small canvas on its own. Bring it back between rolls.
+  const tries = useRef(0)
+  useEffect(() => {
+    if (!lost || tries.current > 2) return
+    const timer = window.setTimeout(() => {
+      tries.current++
+      show(false)
+      set(false)
+    }, [3000, 20000, 60000][tries.current])
+    return () => clearTimeout(timer)
+  }, [lost, props.at])
   if (props.flat || lost || !available()) return <Pips {...props} />
   return (
     <>
@@ -80,7 +92,7 @@ export default function Dice(props: Props) {
           orthographic
           frameloop="demand"
           gl={{ antialias: true }}
-          dpr={Math.max(2, Math.min(3, devicePixelRatio))}
+          dpr={Math.max(2, Math.min(3, devicePixelRatio)) * (props.scale ?? 1)}
         >
           <Tumble {...props} lost={() => set(true)} show={() => show(true)} />
         </Canvas>

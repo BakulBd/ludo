@@ -169,7 +169,6 @@ try {
   await p.locator('.controls .gold').waitFor()
   await inspect(p, 'move')
   await resize(p, 390, 844)
-  await p.locator('.language').tap()
   await p.locator('.controls .icon').last().tap()
   await inspect(p, 'tray')
   // Changing orientation or dismissing a reaction must not play the pending move.
@@ -213,7 +212,6 @@ try {
   await resize(a, 390, 844)
   await a.getByRole('button', { name: 'Create Room' }).tap()
   await a.waitForSelector('.lobby')
-  await a.locator('.language').tap()
   await inspect(a, 'lobby')
   await resize(a, 390, 844)
   await a.locator('.chatBtn button').tap()

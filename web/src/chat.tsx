@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, Send, SmilePlus } from 'lucide-react'
+import { ArrowDown, Send, ShieldCheck, SmilePlus } from 'lucide-react'
 import { send, socket } from './net.ts'
 import { Avatar } from './avatar.tsx'
 import { reactions, type Message } from '../../shared/protocol.ts'
 export function Chat({
   code,
-  bn,
   turn,
   muted,
   online,
@@ -15,7 +14,6 @@ export function Chat({
   draft: { value: string; action?: ReturnType<typeof crypto.randomUUID> }
   muted: boolean
   code: string
-  bn: boolean
   turn?: ReactNode
 }) {
   const [items, list] = useState<Message[]>([]),
@@ -31,7 +29,6 @@ export function Chat({
   const generation = useRef(0)
   const serverOffset = useRef(0)
   const area = useRef<HTMLDivElement>(null)
-  const l = (en: string, b: string) => (bn ? b : en)
   const scroll = useRef<number | 'bottom' | null>(null)
   function write(text: string) {
     draft.value = text
@@ -125,11 +122,9 @@ export function Chat({
   }, [code, online])
   return (
     <div className="chat">
-      <h2>{l('Room chat', 'রুমের চ্যাট')}</h2>
+      <h2>Room chat</h2>
       {turn}
-      <small>
-        {l('Room members & moderators · Up to 7 days', 'সদস্য ও মডারেটররা দেখতে পাবেন · সর্বোচ্চ ৭ দিন')}
-      </small>
+      <small>{'Room members & moderators · Up to 7 days'}</small>
       <div
         className="messages"
         role="log"
@@ -142,25 +137,29 @@ export function Chat({
       >
         {online && historyError && (
           <button className="historyLink" onClick={() => load(items[0]?.id)}>
-            {l('Retry loading chat', 'চ্যাট আবার লোড করুন')}
+            Retry loading chat
           </button>
         )}
         {more && !historyError && (
           <button className="historyLink" disabled={fetching} onClick={() => load(items[0]?.id)}>
-            {l('Earlier messages', 'আগের বার্তা')}
+            Earlier messages
           </button>
         )}
-        {online && !historyError && !fetching && !items.length && (
-          <p>{l('Say hello to your friends!', 'বন্ধুদের হ্যালো বলুন!')}</p>
-        )}
+        {online && !historyError && !fetching && !items.length && <p>Say hello to your friends!</p>}
         {items.map((m) => (
-          <div key={m.id} className={m.mine ? 'sent' : 'received'}>
-            <Avatar i={m.avatar} photo={m.photo} />
+          <div key={m.id} className={m.mine ? 'sent' : m.staff ? 'received fromStaff' : 'received'}>
+            {m.staff ? (
+              <span className="staffBadge">
+                <ShieldCheck size={20} aria-hidden="true" />
+              </span>
+            ) : (
+              <Avatar i={m.avatar} photo={m.photo} />
+            )}
             <div>
               <small>
-                {m.mine ? l('You', 'আপনি') : m.name} ·{' '}
+                {m.mine ? 'You' : m.name} ·{' '}
                 <time dateTime={new Date(m.stamp).toISOString()}>
-                  {new Date(m.stamp).toLocaleTimeString(bn ? 'bn-BD' : 'en', {
+                  {new Date(m.stamp).toLocaleTimeString('en', {
                     hour: '2-digit',
                     minute: '2-digit',
                   })}
@@ -174,27 +173,22 @@ export function Chat({
       {pending > 0 && (
         <button className="jumpChat" onClick={bottom}>
           <ArrowDown size={16} />
-          {pending} {l('new', 'টি নতুন বার্তা')}
+          {pending} new
         </button>
       )}
       {!online ? (
-        <small role="status">
-          {l('Reconnecting… Your draft is safe.', 'আবার সংযোগ হচ্ছে। আপনার লেখাটি রাখা আছে।')}
-        </small>
+        <small role="status">Reconnecting… Your draft is safe.</small>
       ) : (
         error && (
           <small role="alert">
             {error === 'slow'
-              ? l(
-                  'Sending too quickly. Try again in a few seconds.',
-                  'একটু ধীরে পাঠান। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।',
-                )
-              : l('Message not confirmed. Tap send to retry.', 'বার্তাটি নিশ্চিত হয়নি। আবার পাঠান।')}
+              ? 'Sending too quickly. Try again in a few seconds.'
+              : 'Message not confirmed. Tap send to retry.'}
           </small>
         )
       )}
       {muted ? (
-        <small>{l('Messaging is muted for this seat', 'এই আসনের চ্যাট বন্ধ আছে')}</small>
+        <small>Messaging is muted for this seat</small>
       ) : (
         <>
           {picker && (
@@ -231,7 +225,7 @@ export function Chat({
               type="button"
               disabled={loading}
               aria-expanded={picker}
-              aria-label={l('Add emoji', 'ইমোজি যোগ করুন')}
+              aria-label="Add emoji"
               onClick={() => toggle(!picker)}
             >
               <SmilePlus />
@@ -239,8 +233,8 @@ export function Chat({
             <input
               ref={input}
               enterKeyHint="send"
-              placeholder={l('Message', 'বার্তা লিখুন')}
-              aria-label={l('Message', 'বার্তা')}
+              placeholder="Message"
+              aria-label="Message"
               required
               maxLength={400}
               value={value}
@@ -248,7 +242,7 @@ export function Chat({
               readOnly={loading}
             />
             <button
-              aria-label={l('Send', 'পাঠান')}
+              aria-label="Send"
               disabled={!value.trim() || loading || !online}
               onPointerDown={(e) => e.preventDefault()}
             >

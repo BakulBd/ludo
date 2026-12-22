@@ -30,7 +30,6 @@ export function shownPlace(g: Game, seat: number, settling: boolean) {
 export type HomeLabelsProps = {
   homeNames?: (string | undefined)[]
   settling?: boolean
-  bn?: boolean
 }
 export function HomeLabels({
   game,
@@ -40,7 +39,6 @@ export function HomeLabels({
   top,
   active,
   settling,
-  bn,
 }: HomeLabelsProps & {
   game: Game
   rot: number
@@ -48,7 +46,6 @@ export function HomeLabels({
   top: boolean
   active?: number
 }) {
-  const l = (en: string, local: string) => (bn ? local : en)
   return (
     <div className="yardLabels" aria-hidden="true">
       {game.order.map((seat) => {
@@ -67,7 +64,7 @@ export function HomeLabels({
             style={homeCenter(corner, !!game.rules.sprint, flat, top)}
           >
             {place ? (
-              <span className={'finishPlace p' + place}>{placeLabel(place, l)}</span>
+              <span className={'finishPlace p' + place}>{placeLabel(place)}</span>
             ) : current ? (
               <span className="yardPointer" />
             ) : (

@@ -1,30 +1,29 @@
 import { useEffect, useState } from 'react'
 import { interval, totals, type Metric, type Funnel } from '../../shared/metrics.ts'
-function Insights({ data, l }: { data: Funnel; l: (en: string, bn: string) => string }) {
+function Insights({ data }: { data: Funnel }) {
   const [filters, filter] = useState<[string, string, string, string]>(['', '', '', ''])
   const all = [0, 1, 2, 3].map((period) => totals(data, period, ...filters))
   const items: [Metric, string][] = [
-    ['rooms', l('New rooms', 'নতুন রুম')],
-    ['guide', l('From guide', 'গাইড থেকে')],
-    ['invites', l('Invite actions', 'আমন্ত্রণ পাঠানোর চেষ্টা')],
-    ['joined', l('Link joins', 'লিংকে যোগদান')],
-    ['pair', l('Second seat', 'দ্বিতীয় আসন')],
-    ['starts', l('Games started', 'ম্যাচ শুরু')],
-    ['rolls', l('First roll', 'প্রথম দান')],
-    ['organic', l('Unassisted wins', 'স্বাভাবিক ফল')],
-    ['assisted', l('Auto or bot play', 'বট বা স্বয়ংক্রিয়')],
-    ['managed', l('Admin adjusted', 'পরিবর্তিত')],
-    ['again', l('Rematches after unassisted wins', 'স্বাভাবিক ফলের পর রিম্যাচ')],
-    ['qa', l('Test rooms', 'পরীক্ষামূলক রুম')],
+    ['rooms', 'New rooms'],
+    ['guide', 'From guide'],
+    ['invites', 'Invite actions'],
+    ['joined', 'Link joins'],
+    ['pair', 'Second seat'],
+    ['starts', 'Games started'],
+    ['rolls', 'First roll'],
+    ['organic', 'Unassisted wins'],
+    ['assisted', 'Auto or bot play'],
+    ['managed', 'Admin adjusted'],
+    ['again', 'Rematches after unassisted wins'],
+    ['qa', 'Test rooms'],
   ]
   return (
     <>
       <div className="insightFilters">
         {[
-          [l('All platforms', 'সব প্ল্যাটফর্ম'), 'Web', 'Discord'],
-          [l('All devices', 'সব ডিভাইস'), 'mobile', 'desktop'],
-          [l('All languages', 'সব ভাষা'), 'bn', 'en'],
-          [l('All modes', 'সব মোড'), 'Classic', '2v2', 'Sprint Classic', 'Sprint 2v2'],
+          ['All platforms', 'Web', 'Discord'],
+          ['All devices', 'mobile', 'desktop'],
+          ['All modes', 'Classic', '2v2', 'Sprint Classic', 'Sprint 2v2'],
         ].map(([name, ...options], i) => (
           <select
             key={i}
@@ -44,12 +43,10 @@ function Insights({ data, l }: { data: Funnel; l: (en: string, bn: string) => st
         ))}
       </div>
       <div className="insightGrid">
-        <strong>{l('Room day · UTC', 'রুমের দিন · UTC')}</strong>
-        {[l('Today', 'আজ'), l('Last 7d', 'শেষ ৭ দিন'), l('Prior 7d', 'আগের ৭ দিন'), l('90d', '৯০ দিন')].map(
-          (text) => (
-            <strong key={text}>{text}</strong>
-          ),
-        )}
+        <strong>Room day · UTC</strong>
+        {['Today', 'Last 7d', 'Prior 7d', '90d'].map((text) => (
+          <strong key={text}>{text}</strong>
+        ))}
         {items
           .filter(
             ([key]) =>
@@ -64,29 +61,22 @@ function Insights({ data, l }: { data: Funnel; l: (en: string, bn: string) => st
             </div>
           ))}
       </div>
-      <small>
-        {l(
-          'Unassisted finishes per start · approximate 95% interval',
-          'প্রতি ম্যাচে স্বাভাবিক সমাপ্তি · আনুমানিক ৯৫% সীমা',
-        )}
-      </small>
+      <small>Unassisted finishes per start · approximate 95% interval</small>
       {[1, 2].map((i) => (
         <p key={i}>
-          {i === 1 ? l('Last 7 days', 'শেষ ৭ দিন') : l('Previous 7 days', 'আগের ৭ দিন')} ·{' '}
-          {interval(all[i].organic ?? 0, all[i].starts ?? 0)}
+          {i === 1 ? 'Last 7 days' : 'Previous 7 days'} · {interval(all[i].organic ?? 0, all[i].starts ?? 0)}
         </p>
       ))}
       <small>
-        {l(
-          'Room creation dates, excluding today in both weekly columns. Invite actions count rooms once. Link joins can also come from a manually shared URL. Filters describe the host at creation. Incomplete weeks and repeated groups can skew results.',
-          'রুম খোলার তারিখ অনুযায়ী। দুই সপ্তাহেই আজ বাদ। প্রতি রুমের আমন্ত্রণ একবার গোনা হয়। অন্যভাবে পাঠানো লিংকেও যোগ দেওয়া যায়। ফিল্টার হোস্টের জন্য। অসম্পূর্ণ সপ্তাহ ও একই দলের বারবার খেলা ফলে প্রভাব ফেলতে পারে।',
-        )}
+        Room creation dates, excluding today in both weekly columns. Invite actions count rooms once. Link
+        joins can also come from a manually shared URL. Filters describe the host at creation. Incomplete
+        weeks and repeated groups can skew results.
       </small>
     </>
   )
 }
 
-export function Outcomes({ l }: { l: (en: string, bn: string) => string }) {
+export function Outcomes() {
   const [open, toggle] = useState(false),
     [data, show] = useState<Funnel>(),
     [error, fail] = useState(false)
@@ -112,13 +102,13 @@ export function Outcomes({ l }: { l: (en: string, bn: string) => string }) {
   }, [open])
   return (
     <details className="matchStats insights" onToggle={(e) => toggle(e.currentTarget.open)}>
-      <summary>{l('Invites & outcomes', 'আমন্ত্রণ ও ফলাফল')}</summary>
+      <summary>Invites & outcomes</summary>
       {error ? (
-        <p role="alert">{l('Unable to refresh', 'আপডেট হয়নি')}</p>
+        <p role="alert">Unable to refresh</p>
       ) : open && data ? (
-        <Insights data={data} l={l} />
+        <Insights data={data} />
       ) : (
-        <p>{l('Loading…', 'অপেক্ষা করুন…')}</p>
+        <p>Loading…</p>
       )}
     </details>
   )

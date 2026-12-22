@@ -10,7 +10,6 @@ type Burst = {
   title: string
   sub?: string
 }
-const bnColors = ['লাল', 'হলুদ', 'সবুজ', 'নীল']
 export function settle(g: Game) {
   const last = g.last
   if (!last || last.kind !== 'move') return 0
@@ -20,7 +19,6 @@ export function Fx({
   game: g,
   name,
   you,
-  bn,
   reduce,
   offset = 0,
 }: {
@@ -28,12 +26,10 @@ export function Fx({
   name: (i: number) => string
   // The seat this screen plays, or -1 when several people share the device.
   you: number
-  bn: boolean
   reduce: boolean
   offset?: number
 }) {
   const clock = () => Date.now() + offset
-  const l = (en: string, b: string) => (bn ? b : en)
   const [burst, setBurst] = useState<Burst>()
   const streak = useRef({ by: -1, n: 0, turn: '' })
   const seen = useRef(g.last?.at ?? 0)
@@ -44,7 +40,7 @@ export function Fx({
     seen.current = last.at
     // Ignore stale history when a tab wakes up or a player reconnects.
     if (document.hidden || clock() - last.at > 600) return
-    const color = (c: number) => (bn ? bnColors[c] : colors[c])
+    const color = (c: number) => colors[c]
     let next: Omit<Burst, 'key'> | undefined
     if (last.kind === 'move') {
       const chain = streak.current
@@ -56,25 +52,18 @@ export function Fx({
         const many = last.victims.length > 1
         next = {
           tone: 'capture',
-          title:
-            chain.n >= 3
-              ? l('Rampage!', 'তাণ্ডব!')
-              : chain.n === 2
-                ? l('Double cut!', 'ডাবল কাটা!')
-                : many
-                  ? l('Stack smashed!', 'জোড়া কাটা!')
-                  : l('Cut!', 'কাটা!'),
+          title: chain.n >= 3 ? 'Rampage!' : chain.n === 2 ? 'Double cut!' : many ? 'Stack smashed!' : 'Cut!',
           sub:
             name(last.by) +
             ' → ' +
             [...new Set(last.victims.map(([d]) => d))].map((d) => name(d) || color(d)).join(', ') +
-            (last.bonus ? l(' · Roll again', ' · আবার চাল') : ''),
+            (last.bonus ? ' · Roll again' : ''),
         }
       } else if (last.to === 56) {
         next = {
           tone: 'home',
-          title: l('Home!', 'ঘরে!'),
-          sub: name(last.by) + (last.bonus ? l(' · Roll again', ' · আবার চাল') : ''),
+          title: 'Home!',
+          sub: name(last.by) + (last.bonus ? ' · Roll again' : ''),
         }
       } else {
         if (chain.by !== last.by || !last.bonus) chain.n = 0
@@ -82,16 +71,13 @@ export function Fx({
       // The player nameplate receives the medal as the last piece lands.
       if (g.ranks.includes(last.color)) next = undefined
     } else if (last.kind === 'third') {
-      next = { tone: 'lost', title: l('Three sixes!', 'তিনটি ছক্কা!'), sub: l('Turn lost', 'পালা বাতিল') }
+      next = { tone: 'lost', title: 'Three sixes!', sub: 'Turn lost' }
       streak.current.n = 0
     } else if (last.die === 6 && last.kind === 'roll') {
       next = {
         tone: 'six',
-        title: g.sixes === 2 ? l('Six again!', 'আবার ছক্কা!') : l('Six!', 'ছক্কা!'),
-        sub:
-          g.sixes === 2 && g.rules.penalty
-            ? l('One more six loses the turn', 'আরেকটি ছক্কায় পালা বাতিল')
-            : undefined,
+        title: g.sixes === 2 ? 'Six again!' : 'Six!',
+        sub: g.sixes === 2 && g.rules.penalty ? 'One more six loses the turn' : undefined,
       }
     }
     if (g.turn !== last.by) streak.current.n = 0
@@ -115,7 +101,7 @@ export function Fx({
     if (key === lastTurn.current) return
     lastTurn.current = key
     if (g.phase !== 'roll' || g.turn !== you) return
-    const title = l('Your turn!', 'আপনার পালা!')
+    const title = 'Your turn!'
     const wait = Math.max(0, g.ready - clock())
     const show = window.setTimeout(() => {
       // Never cover a capture or homecoming that is still on screen.

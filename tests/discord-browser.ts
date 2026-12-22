@@ -130,7 +130,8 @@ async function launch(id: string, mobile = false, cancel = false, guild = true) 
   })
   await page.addInitScript(
     ({ mobile }) => {
-      localStorage.settings = JSON.stringify({ flat: !mobile, mute: true, auto: false })
+      // The software renderer is slow. Ultra keeps that from changing the picture.
+      localStorage.settings = JSON.stringify({ flat: !mobile, mute: true, auto: false, graphics: 'ultra' })
       if (mobile)
         document.addEventListener('DOMContentLoaded', () => {
           document.documentElement.style.setProperty('--discord-safe-area-inset-top', '16px')
@@ -154,7 +155,7 @@ async function launch(id: string, mobile = false, cancel = false, guild = true) 
     })
   const src =
     activityOrigin +
-    '/?instance_id=i-game&channel_id=42&frame_id=demo&platform=' +
+    '/?instance_id=i-game&channel_id=42&frame_id=demo&diagnostics=1&platform=' +
     (mobile ? 'mobile' : 'desktop') +
     (guild ? '&guild_id=10' : '')
   const path = '/channels/10/42/' + id
@@ -182,7 +183,14 @@ window.addEventListener('message', e=>{
   if(cmd==='AUTHENTICATE')data={access_token:args.access_token,user:{id,username:'user'+id,discriminator:'0',avatar:null,public_flags:0},
     scopes:calls.filter(c=>c.cmd==='AUTHORIZE').at(-1).args.scope,expires:new Date(Date.now()+3600000).toISOString(),application:{id:'${applicationId}',description:'',name:'Orbit Ludo',icon:null}}
   if(cmd==='SET_ACTIVITY')data={name:'Orbit Ludo',type:0,created_at:Date.now(),...args.activity}
-  if(cmd==='SUBSCRIBE')data={evt:f.evt}
+  if(cmd==='SUBSCRIBE'){
+    data={evt:f.evt}
+    if(f.evt==='THERMAL_STATE_UPDATE'){
+      if(!window.heatRefused){window.heatRefused=true;return reply({cmd,nonce,evt:'ERROR',data:{code:4000,message:'not ready'}})}
+      window.reportHeat=thermal_state=>reply({cmd:'DISPATCH',nonce:null,evt:f.evt,data:{thermal_state}})
+    }
+  }
+  if(cmd==='UNSUBSCRIBE')data={evt:f.evt}
   if(cmd==='OPEN_EXTERNAL_LINK')data={opened:true}
   reply({cmd,evt:null,nonce,data})
 })
@@ -325,8 +333,14 @@ try {
       if (body.scrollWidth > innerWidth + 1) fail.push('overflow ' + body.scrollWidth)
       const inset = (s: string) => parseFloat(getComputedStyle(body).getPropertyValue('--inset-' + s)) || 0
       for (const el of document.querySelectorAll<HTMLElement>(
-        'header button,.activityActions button,.lobby>.gold,.controls .die,.controls .reactToggle,.controls .chatBtn button',
+        'header button,.activityActions button,.lobby>.gold,.rollPad .die,.controls .reactToggle,.controls .chatBtn button',
       )) {
+        // Tiny windows leave out view, fullscreen and sound, which are also in Settings.
+        if (
+          el.matches('.playing .tools .icon:not(:last-child), .playing .audienceButton') &&
+          !el.offsetParent
+        )
+          continue
         const b = el.getBoundingClientRect()
         const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
         if (
@@ -383,15 +397,13 @@ try {
   await host.frame.locator('.divisions button').last().tap()
   await host.frame.locator('.leagueEmpty').waitFor()
   await host.frame.locator('dialog .close').tap()
-  await host.frame.locator('.language').click()
-  await inspect(163, 473, 'bn')
-  await inspect(340, 335, 'bn')
-  await inspect(320, 568, 'bn')
+  await inspect(163, 473, 'lobby')
+  await inspect(340, 335, 'lobby')
+  await inspect(320, 568, 'lobby')
   await host.frame.locator('.compactRules').tap()
   await host.frame.locator('dialog summary').tap()
   await host.frame.locator('dialog input[type=checkbox]').first().waitFor()
   await host.frame.locator('dialog .close').tap()
-  await host.frame.locator('.language').tap()
   await inspect(390, 844, 'lobby')
   await host.frame.locator('body').evaluate(() =>
     Object.defineProperty(navigator, 'clipboard', {
@@ -496,10 +508,6 @@ try {
       )
     }
   }
-  await visitor.frame.locator('.activityFoot .language').tap()
-  await visitor.frame.getByRole('button', { name: 'নতুন খেলা শুরু করুন' }).waitFor()
-  if (process.env.UI_OUT) await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'new-bn.png') })
-  await visitor.frame.locator('.activityFoot .language').tap()
   await visitor.frame.getByRole('button', { name: 'Play new game' }).tap()
   const fresh = await visitor.lobby()
   assert.notEqual(fresh, code)
@@ -596,7 +604,7 @@ try {
   const viewing = (await late.calls()).filter((c) => c.cmd === 'SET_ACTIVITY').at(-1)!.args.activity!
   assert(!viewing.party && !JSON.stringify(viewing).includes(code))
   assert.match(viewing.state, /Spectating/)
-  assert.equal(await late.frame.locator('.chatBtn,.reactToggle,.rollPad:enabled').count(), 0)
+  assert.equal(await late.frame.locator('.chatBtn,.rollPad:enabled').count(), 0)
   await host.frame.locator('.audienceButton b').filter({ hasText: '1' }).waitFor()
   assert.equal(await late.frame.locator('.watchAngle').count(), 4)
   await late.frame.locator('.score.active .watchAngle').click()
@@ -657,25 +665,66 @@ try {
   console.log('Discord spectator, private link, read-only board, reload and exit OK')
   await host.frame.locator('.boardDock canvas').first().waitFor()
   await host.shot('game')
-  // The board should sharpen automatically after a thermal warning clears.
-  for (const level of [3, 0]) {
-    const surface = host.frame.locator('.boardDock canvas').first()
-    await surface.evaluate(
-      (_, value) => window.dispatchEvent(new CustomEvent('orbit-thermal', { detail: value })),
-      level,
-    )
-    const ratio = await surface.evaluate(async (el, value) => {
-      const canvas = el as HTMLCanvasElement
-      for (let index = 0; index < 140; index++) {
-        const ratio = canvas.width / canvas.getBoundingClientRect().width
-        if (value === 3 ? ratio > 0 && ratio < 1.4 : ratio >= 1.75) return ratio
-        await new Promise(requestAnimationFrame)
-      }
-      return 0
-    }, level)
-    assert(ratio > 0, 'thermal resolution ' + level)
-    console.log('Discord board scale', level, ratio)
+  // Heat reaches the game through the real subscription, whose first attempt
+  // was refused above. Discord sends no further message after the last one.
+  await host.page.waitForFunction(() => Reflect.has(window, 'reportHeat'))
+  const surface = host.frame.locator('.boardDock canvas').first()
+  const report = (level: number) =>
+    host.page.evaluate((value) => Reflect.get(window, 'reportHeat')(value), level)
+  const skip = (seconds: number) =>
+    host.frame
+      .locator('body')
+      .evaluate((_, ms) => (Reflect.get(window, 'orbitSkip') as (ms: number) => void)(ms), seconds * 1000)
+  const settle = async (match: (ratio: number) => boolean, label: string) => {
+    let ratio = 0
+    for (let i = 0; i < 100; i++) {
+      ratio = await surface.evaluate(
+        (el) => (el as HTMLCanvasElement).width / el.getBoundingClientRect().width,
+      )
+      if (match(ratio)) break
+      await host.page.waitForTimeout(100)
+    }
+    assert(match(ratio), label + ' ' + ratio)
+    console.log('Discord board scale', label, ratio.toFixed(2))
+    return ratio
   }
+  const whole = await settle((x) => x >= 1.75, 'cool')
+  await report(2)
+  await skip(100)
+  await settle((x) => x === whole, 'hot on Ultra')
+  assert.equal(await host.frame.locator('.heatNote').count(), 0)
+  await report(3)
+  await host.frame.getByText('Phone is very hot').waitFor()
+  assert.equal(await host.frame.locator('.heatNote button').count(), 0)
+  await settle((x) => x === whole, 'critical')
+  await skip(31)
+  await settle((x) => x < whole * 0.8, 'still critical')
+  await report(0)
+  for (let i = 0; i < 4; i++) await skip(21)
+  await settle((x) => x === whole, 'cool again')
+  // On Auto the player can take full quality back with one tap.
+  await host.frame.locator('body').evaluate(() => {
+    const [settings] = Array.from(document.querySelectorAll<HTMLButtonElement>('header button')).slice(-1)
+    settings.click()
+  })
+  await host.frame.getByRole('button', { name: 'Auto', exact: true }).click()
+  await host.shot('settings')
+  await host.frame.locator('body').press('Escape')
+  await report(2)
+  await skip(31)
+  // Only one note per match, and this one already had the critical note.
+  assert.equal(await host.frame.locator('.heatNote').count(), 0)
+  await report(0)
+  for (let i = 0; i < 4; i++) await skip(21)
+  // The system closes the 3D view. It returns without any action.
+  await surface.evaluate((el) => {
+    ;(el as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext()
+  })
+  await surface.waitFor({ state: 'detached' })
+  await host.frame.locator('.boardDock canvas[data-painted]').waitFor()
+  await settle((x) => x < whole * 0.8, 'after a lost view')
+  for (let i = 0; i < 4; i++) await skip(21)
+  await settle((x) => x === whole, 'recovered view')
   for (const [width, height] of [
     [163, 473],
     [180, 550],
@@ -737,13 +786,45 @@ try {
       assert(tray && tray.x >= 0 && tray.x + tray.width <= width + 1)
       await host.frame.locator('.reactToggle').click()
     }
-    const cards = await host.frame.locator('.score').evaluateAll((els) => els.map((el) => el.clientWidth))
-    assert(
-      cards.length === 4 && Math.min(...cards) > Math.min(86, width * 0.4),
-      JSON.stringify({ width, height, cards }),
-    )
+    // Every player stays visible and clear of the board and the buttons at any size.
+    const cards = await host.frame.locator('.score').evaluateAll((els) => {
+      const board = document.querySelector('.boardDock .board')!.getBoundingClientRect()
+      const others = [
+        board,
+        ...[...document.querySelectorAll('header button')].map((b) => b.getBoundingClientRect()),
+      ]
+      return els.map((el) => {
+        const r = el.getBoundingClientRect()
+        return (
+          r.width >= 20 &&
+          r.left >= -1 &&
+          r.right <= innerWidth + 1 &&
+          others.every(
+            (o) =>
+              !o.width ||
+              r.right <= o.left + 1 ||
+              r.left >= o.right - 1 ||
+              r.bottom <= o.top + 1 ||
+              r.top >= o.bottom - 1,
+          )
+        )
+      })
+    })
+    assert(cards.length === 4 && cards.every(Boolean), JSON.stringify({ width, height, cards }))
+    // Small windows used to shrink the board to a third of the space. Discord's own
+    // margins are not ours to use, so measure what is left inside them.
+    const room = await host.frame.locator('body').evaluate(() => {
+      const css = getComputedStyle(document.documentElement)
+      const inset = (side: string) =>
+        parseFloat(css.getPropertyValue('--discord-safe-area-inset-' + side)) || 0
+      return Math.min(
+        innerWidth - inset('left') - inset('right'),
+        innerHeight - inset('top') - inset('bottom'),
+      )
+    })
+    assert(rect.width >= room * 0.72, JSON.stringify({ width, height, room, rect }))
     for (const sel of [
-      '.controls .die',
+      '.rollPad .die',
       '.controls .reactToggle',
       'header .tools button:last-child',
       '.turn',
@@ -766,14 +847,10 @@ try {
         })
         const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
         const board = rect('.boardDock .board'),
-          tools = rect('header .tools'),
-          card = rect('.score'),
-          die = rect('.controls .die')
+          die = rect('.rollPad .die')
         const bounds = extra.map((b) => b.getBoundingClientRect())
         for (const button of extra) button.remove()
         return {
-          top: card.top,
-          tools: tools.bottom,
           bottom: die.bottom,
           buttons: bounds.every(
             (b) =>
@@ -784,10 +861,7 @@ try {
           ),
         }
       })
-      assert(
-        layout.buttons && layout.top >= layout.tools - 1 && layout.bottom <= height + 1,
-        JSON.stringify({ width, height, layout }),
-      )
+      assert(layout.buttons && layout.bottom <= height + 1, JSON.stringify({ width, height, layout }))
     }
     console.log('Activity', width, height, Math.round(rect.width))
     if (process.env.UI_OUT && [528, 414, 390, 340, 570, 660, 410, 480].includes(width))

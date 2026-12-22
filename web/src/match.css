@@ -1,0 +1,926 @@
+/* The match screen, for every mode: online, against the computer, pass-and-play and watching.
+   layout.ts picks one of five arrangements. Everything sits in one grid around the board:
+   - tall: names above and below the board, dice and buttons under it (phones, tablets)
+   - side: names, dice and buttons left and right of the board (landscape, desktop)
+   - side slim: the same with narrow columns
+   - compact: one thin row above and one below, for small or square windows
+   - compact wide: the upper row moves to both sides, so the board can grow */
+.app.playing {
+  --edge: 4px;
+  --icon: 44px;
+  --gap: clamp(3px, 0.6dvh, 8px);
+  --text: 16px;
+  display: grid;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  margin: auto;
+  gap: var(--gap) 6px;
+  padding: max(var(--edge), var(--inset-top)) max(var(--edge), var(--inset-right))
+    max(var(--edge), var(--inset-bottom)) max(var(--edge), var(--inset-left));
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.playing :is(.match, .rail, .scores, .actions, .controls) {
+  display: contents;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Places on the grid */
+.playing header {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+}
+.playing header .tools {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.playing header :is(.brand, .goHome span, .audienceButton > span) {
+  display: none;
+}
+.playing .icon,
+.app.playing[data-layout] header .icon {
+  width: var(--icon);
+  min-width: 0;
+  height: var(--icon);
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+}
+.playing .audienceButton > b {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 16px;
+  padding: 1px 3px;
+  font-size: 11px;
+  line-height: 1.1;
+  background: #16152e;
+  border: 1px solid #8c83c6;
+  border-radius: 12px;
+}
+.playing .boardDock {
+  grid-area: board;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.playing .boardDock .board {
+  width: min(100cqw, 100cqh);
+}
+.playing .boardDock .board::before {
+  content: '';
+  position: absolute;
+  inset: 5% 2.2% 2%;
+  z-index: -1;
+  border-radius: 6%;
+  box-shadow:
+    0 9px 13px #010112a6,
+    0 20px 44px #02011c80,
+    0 2px 38px #7472ff21;
+  pointer-events: none;
+}
+.playing :is(.score, .seatDie)[data-corner='0'] {
+  grid-area: nw;
+}
+.playing :is(.score, .seatDie)[data-corner='1'] {
+  grid-area: ne;
+}
+.playing :is(.score, .seatDie)[data-corner='2'] {
+  grid-area: se;
+}
+.playing :is(.score, .seatDie)[data-corner='3'] {
+  grid-area: sw;
+}
+.playing .turn {
+  grid-area: turn;
+}
+.playing .choices {
+  grid-area: pick;
+}
+.playing .fxBurst {
+  grid-area: turn;
+  position: relative;
+  inset: auto;
+  z-index: 3;
+}
+.playing :is(.ownDie, .hint, .controls .gold) {
+  grid-area: mid;
+}
+.playing .sideTool {
+  grid-area: left;
+}
+.playing .reactToggle {
+  grid-area: right;
+  justify-self: end;
+}
+
+/* Players: picture, name and pieces home. The home color is on the board and the edge. */
+.playing .score {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--card);
+  min-width: 0;
+  padding: 3px 9px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, #ffffff0a);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--c) 9%, #15152f), #11112a);
+  box-shadow: none;
+  font-size: var(--text);
+  overflow: hidden;
+  transition:
+    background 0.18s,
+    border-color 0.18s;
+}
+.playing .score.active {
+  border-color: var(--c);
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--c) 42%, #151533),
+    color-mix(in srgb, var(--c) 16%, #1b1a3a)
+  );
+  box-shadow:
+    inset 0 0 0 1px var(--c),
+    0 0 16px color-mix(in srgb, var(--c) 34%, transparent);
+}
+.playing .score.victor {
+  border-color: var(--gold);
+}
+.playing .score .portrait {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.playing .score .avatar {
+  width: min(calc(var(--card) - 14px), 46px);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--c);
+}
+/* The ring empties with the turn clock. */
+.playing .portrait.timed::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(#fffbe3 calc(var(--left) * 1turn), #0006 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  pointer-events: none;
+}
+.seatStatus {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 48%;
+  aspect-ratio: 1;
+  color: #fff3ce;
+  background: #18162e;
+  border-radius: 50%;
+}
+.seatStatus svg {
+  width: 88%;
+  height: 88%;
+}
+.playing .score .identity {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.playing .score .seatName {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  line-height: 1.25;
+}
+.playing .score.active .seatName b::before {
+  content: none;
+}
+.playing .score .seatName em {
+  flex: none;
+  font: 800 0.72em/1 var(--round);
+  color: var(--gold);
+}
+.playing .score small {
+  display: flex;
+  gap: 7px;
+  font-size: 0.78em;
+  line-height: 1.3;
+  color: #d9d4f3;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.playing .tally {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.playing .teamTag {
+  color: var(--c);
+  font-weight: 800;
+}
+.playing .statusDetail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffd9a1;
+}
+.playing .score .watchAngle {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  color: #d4ecff;
+  background: transparent;
+  border-radius: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.playing .score .watchAngle:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+
+/* The die */
+.playing .rollPad {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 3vw, 16px);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  color: var(--c);
+  background: none;
+  border-radius: 22px;
+}
+.playing .rollPad .die {
+  width: var(--die);
+  height: var(--die);
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--c) 70%, #ffffff40);
+  border-radius: 28%;
+  background: radial-gradient(ellipse at 50% 40%, #474567, #211c3d 70%, #15142e);
+  box-shadow:
+    inset 0 3px 8px #040421b8,
+    0 5px 11px #0101168f;
+  pointer-events: none;
+}
+.playing .rollPad .die canvas {
+  filter: drop-shadow(1px 3px 2px #06021c89);
+}
+.playing .rollPad .die svg {
+  animation: none;
+}
+.playing .rollPad.rollNow .die {
+  border-color: #ffe7a8;
+  background: radial-gradient(ellipse at 40% 20%, #a87043, #5f3a3c 55%, #2b1c35);
+  box-shadow:
+    0 0 0 3px var(--c),
+    0 0 22px color-mix(in srgb, var(--c) 62%, transparent),
+    inset 0 1px 5px #ffe9939a;
+}
+.playing .seatDie {
+  --die: clamp(36px, calc(var(--card) - 9px), 66px);
+  z-index: 2;
+  width: max(44px, calc(var(--card) - 4px));
+  height: max(44px, calc(var(--card) - 4px));
+  justify-self: start;
+}
+.playing .seatDie:is([data-corner='1'], [data-corner='2']) {
+  justify-self: end;
+}
+.playing .score.hasDie {
+  padding-left: calc(max(44px, var(--card) - 4px) + 9px);
+}
+.playing .score.hasDie:is([data-corner='1'], [data-corner='2']) {
+  padding-left: 9px;
+  padding-right: calc(max(44px, var(--card) - 4px) + 3px);
+}
+/* Around one shared device, the die faces the player who rolls it. */
+.tabletop .seatDie[data-corner='0'] {
+  rotate: 90deg;
+}
+.tabletop .seatDie[data-corner='1'] {
+  rotate: 180deg;
+}
+.tabletop .seatDie[data-corner='2'] {
+  rotate: -90deg;
+}
+.playing .ownDie {
+  --die: min(calc(var(--ctl) - 8px), 82px);
+  justify-self: center;
+  width: 100%;
+  height: var(--ctl);
+}
+
+/* Whose turn, what to do and the time left, in one line */
+.playing .turn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--line);
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px 0 5px;
+  overflow: hidden;
+  color: #fffcf2;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 26%, #10112c), #14152f99);
+  border-radius: 10px;
+  font: 800 calc(var(--text) * 1.16) / 1.2 var(--round);
+  white-space: nowrap;
+}
+.playing .turn > i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--c);
+  border-radius: 9px;
+  transition: width 0.4s;
+}
+.playing .turnColor {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  font-size: 0.8em;
+  color: #120b24;
+  background: var(--c);
+  border-radius: 7px;
+}
+.playing .turn > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.playing .turn.mine > span {
+  color: var(--gold);
+}
+.playing .turn > em {
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #fff;
+  font:
+    700 0.82em/1.2 'Nunito Variable',
+    sans-serif;
+}
+.playing .turn > strong {
+  flex: none;
+  margin-left: auto;
+  color: #f7f1ff;
+  font-size: 0.95em;
+  font-variant-numeric: tabular-nums;
+}
+.playing .turn > strong.urgent {
+  color: #ff999b;
+}
+.playing .finalTurn {
+  justify-content: center;
+  color: #ffe08b;
+}
+.playing .hint {
+  z-index: 1;
+  margin: 0;
+  padding: 0 6px;
+  color: #cfc9ec;
+  font-size: calc(var(--text) * 0.86);
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+}
+/* On your own turn the line above already says what to do, and the die takes this place. */
+.playing .actions.own .hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Choosing a piece: tap it on the board or use these buttons */
+.playing .choices {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 0;
+}
+.playing .choices button {
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  height: var(--pick);
+  min-height: 0;
+  padding: 0 8px;
+  color: var(--c);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--c) 22%, #1c1c40), #171735);
+  border: 1px solid color-mix(in srgb, var(--c) 60%, #ffffff20);
+  border-radius: 12px;
+  font-size: var(--text);
+  font-weight: 900;
+  white-space: nowrap;
+}
+.playing .choices button > span {
+  display: flex;
+}
+.playing .choices button.selected {
+  color: #fff5d1;
+  border-color: var(--gold);
+  background: linear-gradient(145deg, #634023, #30203c);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.playing .controls .gold {
+  z-index: 2;
+  justify-self: center;
+  width: min(100%, 210px);
+  min-width: 0;
+  min-height: 0;
+  height: min(var(--ctl), 54px);
+  padding: 0 12px;
+  font-size: 18px;
+}
+/* A chosen piece waits for a confirmation, so the button stands where the die was. */
+.playing .rail:has(.controls .gold) .ownDie {
+  visibility: hidden;
+}
+.playing .resultsButton {
+  grid-area: mid;
+  justify-self: center;
+  width: min(100%, 228px);
+  min-height: 42px;
+  padding: 4px;
+  font-size: 17px;
+}
+.actions:has(.choices button) .fxBurst {
+  display: none;
+}
+
+/* While choosing, the instruction replaces the title. */
+.playing .actions:has(.choices button) .turn > :is(span, em + strong) {
+  display: none;
+}
+.playing .actions:has(.choices button) .turn > em {
+  flex: 0 1 auto;
+  color: var(--gold);
+  font: 800 1em/1.2 var(--round);
+}
+
+/* Tall: phones and tablets */
+.playing[data-layout='tall'] {
+  --spare: calc(100dvh - 100vw);
+  --head: clamp(34px, calc(var(--spare) * 0.11), 46px);
+  --card: clamp(44px, calc(var(--spare) * 0.155), 72px);
+  --line: clamp(27px, calc(var(--spare) * 0.1), 42px);
+  --ctl: clamp(48px, calc(var(--spare) * 0.24), 108px);
+  --pick: calc(var(--line) + 4px);
+  --icon: min(var(--head), 44px);
+  --text: clamp(13px, 4vw, 19px);
+  grid-template-columns: 50px minmax(0, 1fr) minmax(0, 1fr) 50px;
+  grid-template-rows: var(--head) var(--card) minmax(0, calc(100vw - 8px)) var(--card) var(--line) var(--ctl);
+  grid-template-areas:
+    'head head head head'
+    'nw nw ne ne'
+    'board board board board'
+    'sw sw se se'
+    'turn turn turn turn'
+    'left mid mid right';
+  align-content: center;
+}
+.playing[data-layout='tall'] .controls .icon {
+  width: 46px;
+  height: 46px;
+}
+.playing[data-layout='tall'] .choices {
+  grid-area: turn;
+  z-index: 2;
+  justify-self: end;
+  padding-right: 2px;
+}
+/* The badge on the picture already shows a computer or an offline player. */
+.playing[data-layout='tall'] .statusDetail,
+.playing:is([data-layout='tall'], [data-layout='side slim']) .teamTag + .tally .tallyWord {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Side by side: landscape phones and desktop */
+.playing[data-layout^='side'] {
+  /* The space inside the phone's or Discord's own margins */
+  --wide: calc(100vw - max(var(--edge), var(--inset-left)) - max(var(--edge), var(--inset-right)));
+  --high: calc(100dvh - max(var(--edge), var(--inset-top)) - max(var(--edge), var(--inset-bottom)));
+  --side: min(calc((var(--wide) - var(--high)) / 2 - 7px), 350px);
+  --card: clamp(36px, 11.5dvh, 84px);
+  --line: clamp(32px, 6dvh, 52px);
+  --ctl: clamp(52px, 15dvh, 104px);
+  --pick: 44px;
+  --icon: clamp(34px, 10dvh, 46px);
+  --text: clamp(13px, 1.9dvh, 24px);
+  grid-template-columns:
+    var(--side) var(--high) var(--icon) minmax(0, calc(var(--side) - 2 * var(--icon) - 12px))
+    var(--icon);
+  grid-template-rows: var(--card) minmax(0, 1fr) var(--line) var(--pick) var(--ctl) minmax(0, 1fr) var(--card);
+  grid-template-areas:
+    'nw board ne ne ne'
+    'head board . . .'
+    'head board turn turn turn'
+    'head board pick pick pick'
+    'head board left mid right'
+    'head board . . .'
+    'sw board se se se';
+}
+.playing[data-layout^='side'] header {
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-self: center;
+  justify-self: center;
+  max-width: calc(3 * var(--icon) + 14px);
+}
+.playing[data-layout^='side'] header .tools {
+  display: contents;
+}
+.playing[data-layout='side slim'] {
+  --side: max(56px, calc((var(--wide) - var(--high)) / 2 - 4px));
+  --icon: 34px;
+  --ctl: clamp(44px, 16dvh, 64px);
+  --pick: 36px;
+  --text: 12.5px;
+  column-gap: 4px;
+  grid-template-columns:
+    var(--side) minmax(0, min(var(--high), calc(var(--wide) - var(--side) - 82px))) minmax(34px, 1fr)
+    minmax(34px, 1fr);
+  grid-template-rows:
+    var(--card) minmax(0, 1fr) var(--line) var(--pick) var(--ctl) var(--icon) minmax(0, 1fr)
+    var(--card);
+  grid-template-areas:
+    'nw board ne ne'
+    'head board . .'
+    'head board turn turn'
+    'head board pick pick'
+    'head board mid mid'
+    'head board left right'
+    'head board . .'
+    'sw board se se';
+}
+.playing[data-layout='side slim'] .score {
+  container-type: inline-size;
+}
+.playing[data-layout='side slim'] .score.hasDie:is([data-corner='0'], [data-corner='3']) {
+  /* The space kept for the die must not push a narrow card over the board. */
+  padding-left: min(calc(max(44px, var(--card) - 4px) + 9px), calc(100% - 4px));
+  padding-right: 0;
+}
+/* A very narrow card has room for the picture only. The name stays on the board. */
+@container (max-width: 80px) {
+  .playing[data-layout='side slim'] .score .identity {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-height: 359px) {
+  /* Views are also in Settings. One column of buttons must fit between two cards. */
+  .playing[data-layout='side slim']
+    header
+    :is([data-view], [aria-label='Fullscreen'], [aria-label='Focus view']) {
+    display: none;
+  }
+}
+.playing[data-layout='side slim'] .choices {
+  gap: 2px;
+}
+.playing[data-layout='side slim'] .choices button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 2px;
+}
+.playing[data-layout='side slim'] :is(.turn > em, .rollPad > svg, .fxBurst small, .seatName em) {
+  display: none;
+}
+
+/* Compact: small and square windows, such as a Discord panel */
+.playing[data-layout^='compact'] {
+  --icon: clamp(26px, 9.4vmin, 36px);
+  --card: var(--icon);
+  --line: var(--ctl);
+  --ctl: clamp(34px, 13vmin, 54px);
+  --pick: calc(var(--ctl) - 6px);
+  --text: clamp(12px, 4vmin, 17px);
+  --gap: 3px;
+  gap: var(--gap) 4px;
+  grid-template-columns: var(--icon) minmax(0, 1fr) var(--ctl) var(--icon);
+  grid-template-rows: var(--icon) minmax(0, 1fr) var(--ctl);
+  grid-template-areas:
+    'head head head head'
+    'board board board board'
+    'left turn mid right';
+}
+.playing[data-layout^='compact'] header {
+  justify-self: start;
+  gap: 4px;
+}
+.playing[data-layout^='compact'] header .tools {
+  display: contents;
+}
+/* Views are also in Settings, and a small window gains nothing from focus mode. */
+.playing[data-layout^='compact']
+  header
+  :is([data-view], [aria-label='Fullscreen'], [aria-label='Focus view']) {
+  display: none;
+}
+.playing[data-layout^='compact'] .scores {
+  grid-area: head;
+  justify-self: end;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.playing[data-layout^='compact'] .score,
+.playing[data-layout^='compact'] .score.hasDie:is([data-corner]) {
+  width: auto;
+  gap: 3px;
+  padding: 0 5px 0 4px;
+  border-radius: 99px;
+}
+.playing[data-layout^='compact'] .score .avatar {
+  width: calc(var(--card) - 9px);
+}
+.playing[data-layout^='compact'] .portrait.timed::after {
+  inset: -3px;
+}
+.playing[data-layout^='compact'] .score :is(.seatName, .teamTag, .tallyWord, .statusDetail) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.playing[data-layout^='compact'] .score small {
+  font-size: 0.86em;
+}
+.playing[data-layout^='compact'] .rollPad:is(.ownDie, .seatDie) {
+  --die: calc(var(--ctl) - 4px);
+  grid-area: mid;
+  justify-self: center;
+  rotate: none;
+  width: var(--ctl);
+  height: var(--ctl);
+}
+.playing[data-layout^='compact'] .rollPad > svg {
+  display: none;
+}
+.playing[data-layout^='compact'] .hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.playing[data-layout^='compact'] .choices {
+  grid-area: turn;
+  z-index: 2;
+  justify-content: end;
+}
+.playing[data-layout^='compact'] .choices button {
+  min-width: min(44px, 11.5vw);
+  padding: 0 4px;
+}
+.playing[data-layout^='compact'] .resultsButton {
+  grid-area: turn / turn / right / right;
+  justify-self: end;
+  z-index: 2;
+  width: auto;
+  min-width: 118px;
+}
+.playing[data-layout^='compact'] .controls .gold {
+  grid-area: turn;
+  justify-self: end;
+  z-index: 3;
+  width: auto;
+}
+.playing[data-layout='compact wide'] {
+  --flank: 54px;
+  grid-template-columns: var(--flank) minmax(0, 1fr) var(--ctl) var(--flank);
+  grid-template-rows: minmax(0, 1fr) var(--ctl);
+  grid-template-areas:
+    'head board board seats'
+    'left turn mid right';
+}
+.playing[data-layout='compact wide'] header {
+  flex-direction: column;
+  align-self: start;
+}
+.playing[data-layout='compact wide'] .scores {
+  grid-area: seats;
+  flex-direction: column;
+  align-self: center;
+  gap: 12px;
+}
+@media (max-width: 419px) {
+  /* Sound is also in Settings. */
+  .playing[data-layout^='compact'] header .tools .icon:not(:last-child) {
+    display: none;
+  }
+}
+@media (max-width: 575px) {
+  .playing[data-layout^='compact'] .actions:has(.choices button:nth-child(3)) .turn > em {
+    display: none;
+  }
+}
+@media (max-width: 300px) {
+  .playing[data-layout^='compact'] header .audienceButton,
+  .playing[data-layout] header .tools .icon:not(:last-child) {
+    display: none;
+  }
+  .playing[data-layout^='compact'] .score :is(small, .seatStatus),
+  .playing[data-layout^='compact'] .turn > em {
+    display: none;
+  }
+  .playing[data-layout^='compact'] .score:is([data-corner]) {
+    padding: 0 4px;
+  }
+  .playing[data-layout^='compact'] .choices {
+    display: none;
+  }
+}
+
+/* Reactions */
+.playing .reactions {
+  position: fixed;
+  z-index: 7;
+  inset: auto auto calc(var(--ctl) + max(var(--edge), var(--inset-bottom)) + 8px) 50%;
+  transform: translateX(-50%);
+  width: min(330px, 96vw);
+}
+.playing[data-layout^='side'] .reactions {
+  inset: 50% max(var(--edge), var(--inset-right)) auto auto;
+  transform: translateY(-50%);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(260px, 60vw);
+}
+/* Cheers from people without a seat float up from the edge, smaller than a player's own. */
+.cheer {
+  position: absolute;
+  bottom: 3%;
+  display: grid;
+  justify-items: center;
+  transform: translateX(-50%);
+  animation: cheerRise 2s ease-out both;
+}
+.cheer span {
+  font-size: clamp(22px, 8cqw, 54px);
+  line-height: 1.2;
+  filter: drop-shadow(0 3px 4px #12082280);
+}
+.cheer b {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  color: #cfeee2;
+  background: #14132be0;
+  border-radius: 50px;
+  font-size: clamp(9px, 2.3cqw, 13px);
+  line-height: 1.4;
+}
+.cheer b svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.cheer.staff {
+  left: 50%;
+  bottom: 40%;
+  animation: homeCheer 2.6s both;
+  --rise: -6cqw;
+}
+.cheer.staff span {
+  font-size: clamp(38px, 16cqw, 110px);
+}
+.cheer.staff b,
+.staffPeek b {
+  color: #241438;
+  background: linear-gradient(#fff3c4, #ffc95c);
+}
+.chatPeek.staffPeek {
+  --c: #ffc95c;
+  left: 50%;
+  top: 4%;
+  bottom: auto;
+  max-width: 84%;
+  translate: -50%;
+  transform-origin: top center;
+  animation-duration: 7s;
+}
+.staffPeek b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 20px;
+}
+.chatPeek.staffPeek span {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+@keyframes cheerRise {
+  0% {
+    opacity: 0;
+    translate: 0 20%;
+    scale: 0.6;
+  }
+  15% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1.08;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -26cqw;
+    scale: 0.95;
+  }
+}
+.cheer.still {
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce) .rollNow .die {
+    animation: rollReady 1.2s ease-in-out infinite alternate;
+  }
+  .app:not(.reduce) .rollNow > svg {
+    animation: rollPoint 0.7s ease-in-out infinite alternate;
+  }
+  .app:not(.reduce) .rollNow > svg:last-child {
+    animation-direction: alternate-reverse;
+  }
+}
+@keyframes rollReady {
+  to {
+    scale: 1.045;
+  }
+}
+@keyframes rollPoint {
+  from {
+    translate: -3px;
+  }
+  to {
+    translate: 3px;
+  }
+}
+
+/* Messages from staff look official everywhere. A nickname alone can never look like this. */
+.staffBadge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: start;
+  width: 34px;
+  height: 34px;
+  color: #241438;
+  background: linear-gradient(#fff3c4, #ffc95c);
+  border-radius: 50%;
+}
+.chat .messages .fromStaff > div,
+.fromStaff > div {
+  border: 1px solid #ffc95c8c;
+  background: #3a2d4c;
+}

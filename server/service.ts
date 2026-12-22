@@ -7,7 +7,7 @@ import crypto from 'node:crypto'
 import { spectators } from './spectators.ts'
 import { matchHistory } from './history.ts'
 import { week } from '../shared/history.ts'
-import { adminWatch } from './admin-watch.ts'
+import { adminWatch, staffSender } from './admin-watch.ts'
 import { webSource, type Arrival } from '../shared/source.ts'
 import { monitor } from './monitor.ts'
 import { diceDefaults, subject, uniform } from './dice-defaults.ts'
@@ -37,7 +37,9 @@ import {
   type Room,
   type View,
   type ManagedGame,
+  staffName,
   type AdminRoom,
+  type Cheer,
   type PlayerStats,
 } from '../shared/protocol.ts'
 const diceSummary = (row: number[]) => row.map((n) => chance(n, row)).join(' / ')
@@ -231,6 +233,7 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     clockPaused: r.adminPause || undefined,
     noSpectators: r.noSpectators || undefined,
     viewingLocked: r.viewingLocked || undefined,
+    quietAudience: r.quietAudience || undefined,
     game: publicGame(game),
     me: locate(r, uid),
     activityRoom: instance ? r.instance === instance : undefined,
@@ -610,8 +613,8 @@ export function service(
     res.sendFile(resolve(assets, encoded), cache)
   })
   app.use('/assets', express.static(assets, cache))
-  app.get('/bn.html', (_req, res) => res.redirect(301, '/bn'))
-  app.get('/bn', (_req, res) => res.set('Content-Language', 'bn').sendFile(resolve('web/dist/bn.html')))
+  // Links to the former Bangla page still open the game.
+  app.get(['/bn', '/bn.html'], (_req, res) => res.redirect(301, '/'))
   app.use(express.static(resolve('web/dist')))
   app.get('/r/:code', (_req, res) => res.sendFile(resolve('web/dist/index.html')))
   const io = new Server(http, {
@@ -978,6 +981,8 @@ export function service(
         cmd: z.enum([
           'enableSpectators',
           'disableSpectators',
+          'quietAudience',
+          'allowAudience',
           'close',
           'start',
           'pause',
@@ -1014,7 +1019,10 @@ export function service(
       r.game &&
       result.data.match === r.game.id &&
       (result.data.swaps ?? 0) === (r.game.controls?.swaps ?? 0) &&
-      (cmd === 'clear' || (cmd === 'mute' && result.data.muted === !!r.players[a]?.muted))
+      (cmd === 'clear' ||
+        cmd === 'quietAudience' ||
+        cmd === 'allowAudience' ||
+        (cmd === 'mute' && result.data.muted === !!r.players[a]?.muted))
     if (result.data.match && result.data.match !== r.game?.id) return res.sendStatus(409)
     if (r.v !== v && !liveChat) return res.sendStatus(409)
     const targetName = r.players[a] ? archivedName(r.players[a]!) : undefined
@@ -1022,6 +1030,9 @@ export function service(
       if (r.locked) return res.sendStatus(409)
       r.noSpectators = cmd === 'disableSpectators'
       r.viewingLocked = r.noSpectators
+      commit(r)
+    } else if (cmd === 'quietAudience' || cmd === 'allowAudience') {
+      r.quietAudience = cmd === 'quietAudience'
       commit(r)
     } else if (cmd === 'start') {
       const host = r.players.findIndex((p) => p?.online && p.host)
@@ -1114,6 +1125,63 @@ export function service(
       code,
       cmd + (['mute', 'remove', 'revoke', 'host', 'swap'].includes(cmd) ? ' · ' + (targetName || a) : ''),
     )
+    res.json({ ok: true })
+  })
+  function cheer(r: RecordRoom, from: Cheer['from'], emoji: number, now: number) {
+    watch.push(r, { kind: 'cheer', from, emoji, at: now })
+    audience.cheer(r.code, { from, emoji, at: now + 150 })
+  }
+  // The viewer names the exact room it is showing. A reused code never receives
+  // words meant for an earlier table.
+  const staffTarget = { code: z.string().length(6), room: z.string().length(64) }
+  function staffRoom(q: { code: string; room: string }) {
+    const r = rooms.get(q.code)
+    return r && hash('watch/' + r.channel) === q.room ? r : undefined
+  }
+  app.post('/api/admin/say', (req, res) => {
+    const parsed = z
+      .strictObject({ ...staffTarget, action: z.uuid(), body: schema.shape.body.unwrap() })
+      .safeParse(req.body)
+    if (!parsed.success) return res.sendStatus(400)
+    const { body, action } = parsed.data
+    const r = staffRoom(parsed.data)
+    if (!r) return res.sendStatus(409)
+    if (!allow('say' + res.locals.session, 8, 10000)) return res.sendStatus(429)
+    const now = clock()
+    const key = hash(r.channel + 'staff' + action)
+    if (erased.blocked(key)) return res.json({ ok: true })
+    const inserted = chat.run(
+      r.channel,
+      now,
+      key,
+      staffName,
+      0,
+      body,
+      staffSender,
+      r.code,
+      r.historyId ?? null,
+    )
+    // A retry after a lost reply must not post the same words twice.
+    if (inserted.changes) {
+      const id = Number(inserted.lastInsertRowid)
+      const message = { id, stamp: now, name: staffName, avatar: 0, body, staff: true as const }
+      watch.push(r, { kind: 'message', message: { ...message, code: r.code } })
+      for (const socket of io.sockets.adapter.rooms.get(r.code) || []) {
+        const peer = io.sockets.sockets.get(socket)
+        if (peer && locate(r, peer.data.uid) >= 0)
+          peer.emit('message', { code: r.code, message: { ...message, mine: false } })
+      }
+      adminEvent(r.code, 'Staff message · #' + id)
+    }
+    res.json({ ok: true })
+  })
+  app.post('/api/admin/cheer', (req, res) => {
+    const parsed = z.strictObject({ ...staffTarget, emoji: schema.shape.emoji.unwrap() }).safeParse(req.body)
+    if (!parsed.success) return res.sendStatus(400)
+    const r = staffRoom(parsed.data)
+    if (!r?.game) return res.sendStatus(409)
+    if (!allow('staff-cheer' + res.locals.session, 3, 4000)) return res.sendStatus(429)
+    cheer(r, 'staff', parsed.data.emoji, clock())
     res.json({ ok: true })
   })
   const upsert = db.prepare(
@@ -1453,6 +1521,17 @@ export function service(
           if (identity) state.activitySeat = activitySeat(r, uid, identity.instance)
           return ack({ time: clock(), state })
         }
+        // Spectators can cheer. Their share of the room is capped so a full
+        // audience cannot drown out the players.
+        if (q.cmd === 'react' && s.data.spectating && q.code === s.data.spectating) {
+          const r = rooms.get(s.data.spectating)
+          if (!r?.game || q.emoji === undefined) return reply('invalid')
+          if (r.quietAudience) return reply('quiet')
+          if (!allow('emoji' + uid, 3, 4000)) return reply('slow')
+          if (!allow('cheer' + r.channel, 8, 4000)) return reply('crowd')
+          cheer(r, 'audience', q.emoji, now)
+          return reply()
+        }
         if (s.data.spectating) return reply('observer')
         let previous: RecordRoom | undefined
         let abandoned: RecordRoom | undefined
@@ -1682,6 +1761,7 @@ export function service(
                   return {
                     ...m,
                     mine: !!m.mine,
+                    staff: sender === staffSender || undefined,
                     name: member?.name ?? m.name,
                     photo: member?.portrait ? discord.photo(member.portrait) : undefined,
                   }
@@ -1711,7 +1791,15 @@ export function service(
             if (inserted.changes) {
               watch.push(r, {
                 kind: 'message',
-                message: { code, id: Number(inserted.lastInsertRowid), stamp: now, name, avatar, body },
+                message: {
+                  code,
+                  id: Number(inserted.lastInsertRowid),
+                  stamp: now,
+                  name,
+                  avatar,
+                  body,
+                  seat: i,
+                },
               })
               for (const id of io.sockets.adapter.rooms.get(code) || []) {
                 const peer = io.sockets.sockets.get(id)

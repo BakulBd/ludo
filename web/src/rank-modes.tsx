@@ -1,25 +1,22 @@
 import { divisions, type Division } from '../../shared/standings.ts'
-type Label = (en: string, bn: string) => string
 
 export function RankModes({
-  l,
   value,
   change,
   disabled,
 }: {
-  l: Label
   value: Division
   change: (next: Division) => void
   disabled?: boolean
 }) {
   const labels = {
-    all: [l('All', 'সব'), l('Online', 'অনলাইন')],
-    classic: [l('Classic', 'ক্লাসিক'), l('4 pieces', '৪ গুটি')],
-    sprint: [l('Sprint', 'দ্রুত ম্যাচ'), l('2 pieces', '২ গুটি')],
-    teams: [l('Teams', 'দল'), l('2v2', '২ বনাম ২')],
+    all: ['All', 'Online'],
+    classic: ['Classic', '4 pieces'],
+    sprint: ['Sprint', '2 pieces'],
+    teams: ['Teams', '2v2'],
   }
   return (
-    <div className="divisions" role="group" aria-label={l('Game type', 'খেলার ধরন')}>
+    <div className="divisions" role="group" aria-label="Game type">
       {divisions.map((d) => {
         const [title, sub] = labels[d]
         return (

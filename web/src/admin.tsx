@@ -82,15 +82,12 @@ function requestAdmin(path: string, body?: object) {
 }
 type LiveProps = {
   room: AdminRoom
-  l: (en: string, bn: string) => string
   submit: (data: object) => Promise<boolean>
 }
 function Distribution({
   stats,
-  l,
 }: {
   stats: Pick<PlayerStats, 'faces' | 'autoRolls' | 'blocked' | 'moves' | 'bonus'>
-  l: LiveProps['l']
 }) {
   const total = totalWeight(stats.faces)
   const max = Math.max(1, ...stats.faces)
@@ -110,11 +107,11 @@ function Distribution({
       </div>
       <div className="metrics">
         {[
-          [l('Rolls', 'দান'), total],
-          [l('Auto rolls', 'স্বয়ংক্রিয় দান'), stats.autoRolls],
-          [l('No move', 'চাল হয়নি'), stats.blocked],
-          [l('Moves', 'চাল'), stats.moves],
-          [l('Bonus', 'বোনাস'), stats.bonus],
+          ['Rolls', total],
+          ['Auto rolls', stats.autoRolls],
+          ['No move', stats.blocked],
+          ['Moves', stats.moves],
+          ['Bonus', stats.bonus],
         ].map(([label, n]) => (
           <span key={label}>
             {label} <b>{n.toLocaleString()}</b>
@@ -124,16 +121,14 @@ function Distribution({
     </div>
   )
 }
-function MatchStats({ room: r, l }: Pick<LiveProps, 'room' | 'l'>) {
+function MatchStats({ room: r }: Pick<LiveProps, 'room'>) {
   const [selected, select] = useState(r.game!.order[0])
   const weights = r.game!.controls?.weights[selected] ?? [1, 1, 1, 1, 1, 1]
   const stats = r.stats?.[selected]
   if (!stats) return null
   return (
     <details className="matchStats">
-      <summary>
-        {l('Player statistics', 'খেলোয়াড়ের পরিসংখ্যান')} · {platforms(r)}
-      </summary>
+      <summary>Player statistics · {platforms(r)}</summary>
       <div className="playerPicks">
         {r.game!.order.map((i) => {
           const p = r.players[i]!
@@ -145,49 +140,43 @@ function MatchStats({ room: r, l }: Pick<LiveProps, 'room' | 'l'>) {
           )
         })}
       </div>
-      <Distribution stats={stats} l={l} />
+      <Distribution stats={stats} />
       <div className="metrics">
         <span>
-          {l('Six · set', 'ছয় · নির্ধারিত')} <b>{chance(weights[5], weights)}</b>
+          Six · set <b>{chance(weights[5], weights)}</b>
         </span>
         <span>
-          {l('Six · observed', 'ছয় · প্রাপ্ত')}{' '}
-          <b>{totalWeight(stats.faces) ? chance(stats.faces[5], stats.faces) : '–'}</b>
+          Six · observed <b>{totalWeight(stats.faces) ? chance(stats.faces[5], stats.faces) : '–'}</b>
         </span>
         <span>
-          {l('Sixes', 'ছক্কা')} <b>{stats.faces[5]}</b>
+          Sixes <b>{stats.faces[5]}</b>
         </span>
       </div>
       <div className="metrics">
         <span>
-          {l('Captures', 'গুটি কাটা')} <b>{stats.captures}</b>
+          Captures <b>{stats.captures}</b>
         </span>
         <span>
-          {l('Home', 'ঘরে পৌঁছেছে')} <b>{stats.homes}</b>
+          Home <b>{stats.homes}</b>
         </span>
       </div>
-      {r.partialStats && (
-        <small>{l('Only turns since the update are included.', 'আপডেটের পরের দানগুলো গণনা করা হয়েছে।')}</small>
-      )}
+      {r.partialStats && <small>Only turns since the update are included.</small>}
     </details>
   )
 }
-function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 'l' | 'submit'>) {
+function FutureSettings({ data, submit }: { data: Report } & Pick<LiveProps, 'submit'>) {
   const [subject, pick] = useState('global')
   const [draft, edit] = useState<{ id: string | null; fields: string[] }>()
   const [notice, say] = useState('')
   const [busy, pending] = useState(false)
-  const names = new Map([['global', l('Everyone · server default', 'সবার জন্য · সার্ভারের মূল সেটিংস')]])
+  const names = new Map([['global', 'Everyone · server default']])
   for (const room of data.rooms)
     room.subjects.forEach((key, i) => {
       if (key) names.set(key, room.players[i]!.name + ' · ' + room.code + ' · ' + key.slice(0, 8))
     })
   for (const row of data.diceDefaults) {
     if (!names.has(row.subject))
-      names.set(
-        row.subject,
-        (row.expires ? l('Guest', 'অতিথি') : 'Discord') + ' · ' + row.subject.slice(0, 8),
-      )
+      names.set(row.subject, (row.expires ? 'Guest' : 'Discord') + ' · ' + row.subject.slice(0, 8))
   }
   const profile = data.diceDefaults.find((v) => v.subject === subject)
   const global = data.diceDefaults.find((v) => v.subject === 'global')
@@ -198,39 +187,23 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
   const invalid = invalidWeights(fields)
   const stale = (draft && draft.id !== id) || !names.has(subject)
   async function save(row: number[] | null) {
-    const changes = row
-      ? row.map((n) => chance(n, row)).join(' / ')
-      : l('Remove saved settings', 'সেভ করা হার মুছুন')
-    if (
-      stale ||
-      busy ||
-      !confirm([l('Future matches', 'পরের ম্যাচগুলো'), names.get(subject), changes].join(' · ') + '?')
-    )
-      return
+    const changes = row ? row.map((n) => chance(n, row)).join(' / ') : 'Remove saved settings'
+    if (stale || busy || !confirm(['Future matches', names.get(subject), changes].join(' · ') + '?')) return
     pending(true)
     const ok = await submit({ subject, id, weights: weightPayload(row) })
     pending(false)
     if (ok) edit(undefined)
-    say(
-      ok
-        ? l('Saved for future matches', 'পরের ম্যাচের জন্য সেভ হয়েছে')
-        : l(
-            'Settings changed or player unavailable. Check and retry.',
-            'সেটিংস বদলেছে অথবা খেলোয়াড় নেই। যাচাই করে আবার চেষ্টা করুন।',
-          ),
-    )
+    say(ok ? 'Saved for future matches' : 'Settings changed or player unavailable. Check and retry.')
     if (ok && !row && !data.rooms.some((r) => r.subjects.includes(subject))) pick('global')
   }
   return (
     <details className="matchStats defaultsPanel">
-      <summary>
-        {l('Future matches', 'পরের ম্যাচগুলো')} · {data.diceDefaults.length} {l('saved', 'সেভ করা')}
-      </summary>
+      <summary>Future matches · {data.diceDefaults.length} saved</summary>
       <div className="liveGrid">
         <section>
           <select
             disabled={busy}
-            aria-label={l('Future match settings for', 'পরের ম্যাচে কার জন্য')}
+            aria-label="Future match settings for"
             value={subject}
             onChange={(e) => {
               pick(e.target.value)
@@ -238,7 +211,7 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
               say('')
             }}
           >
-            {!names.has(subject) && <option value={subject}>{l('Player unavailable', 'খেলোয়াড় নেই')}</option>}
+            {!names.has(subject) && <option value={subject}>Player unavailable</option>}
             {[...names].map(([key, name]) => (
               <option key={key} value={key}>
                 {data.diceDefaults.some((d) => d.subject === key) ? '★ ' : ''}
@@ -251,7 +224,6 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
             future
             fields={fields}
             disabled={busy || !!stale}
-            l={l}
             onEdit={(fields) => {
               edit({ id, fields })
               say('')
@@ -265,7 +237,7 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
                 pick('global')
               }}
             >
-              {l('Selection changed · Reload', 'পরিবর্তন হয়েছে · আবার দেখুন')}
+              Selection changed · Reload
             </button>
           )}
           <div className="ops">
@@ -274,31 +246,27 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
               disabled={busy || invalid || !!stale || (!draft && !!profile)}
               onClick={() => save(values)}
             >
-              {l('Save default', 'সেভ করুন')}
+              Save default
             </button>
             <button className="back" disabled={busy || !profile || !!stale} onClick={() => save(null)}>
-              {l('Remove default', 'মুছুন')}
+              Remove default
             </button>
           </div>
         </section>
         <section>
-          <h4>{profile ? l('Saved setting', 'সেভ করা হার') : l('Inherited setting', 'ডিফল্ট হার')}</h4>
+          <h4>{profile ? 'Saved setting' : 'Inherited setting'}</h4>
           <small>
-            {l(
-              'New online matches and rematches only. A personal setting takes priority over the server default. Quick opening can still force a six.',
-              'নতুন অনলাইন ম্যাচ ও রিম্যাচে প্রযোজ্য। ব্যক্তিগত হার আগে কার্যকর হবে। দ্রুত শুরুর নিয়মে ছয় নিশ্চিত থাকতে পারে।',
-            )}
+            New online matches and rematches only. A personal setting takes priority over the server default.
+            Quick opening can still force a six.
           </small>
           <small>
-            {l(
-              'A guest is recognized by their browser session. Discord settings follow the account. Matching names alone never share settings.',
-              'অতিথির সেটিংস ব্রাউজারের সেশন পর্যন্ত থাকে। Discord-এ অ্যাকাউন্ট দিয়ে চেনা হয়। শুধু নাম মিললে এক হবে না।',
-            )}
+            A guest is recognized by their browser session. Discord settings follow the account. Matching
+            names alone never share settings.
           </small>
           <div className="oddsPreview">
             <div>
-              <span>{l('Current', 'বর্তমান')}</span>
-              <span>{l('Preview', 'প্রস্তাবিত')}</span>
+              <span>Current</span>
+              <span>Preview</span>
             </div>
             {current.map((n, i) => (
               <div key={i}>
@@ -314,16 +282,16 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
           </div>
           {draft && !stale && (
             <button className="back" disabled={busy} onClick={() => edit(undefined)}>
-              {l('Discard edits', 'সম্পাদনা বাতিল')}
+              Discard edits
             </button>
           )}
           {profile && (
             <small>
-              {l('Updated', 'আপডেট')} · {new Date(profile.updated).toLocaleString()}
+              Updated · {new Date(profile.updated).toLocaleString()}
               <br />
               {profile.expires
-                ? l('Expires', 'মেয়াদ') + ' · ' + new Date(profile.expires).toLocaleString()
-                : l('Until removed', 'মুছে দেওয়ার আগ পর্যন্ত')}
+                ? 'Expires' + ' · ' + new Date(profile.expires).toLocaleString()
+                : 'Until removed'}
             </small>
           )}
           {notice && <p role="status">{notice}</p>}
@@ -332,7 +300,7 @@ function FutureSettings({ data, l, submit }: { data: Report } & Pick<LiveProps, 
     </details>
   )
 }
-function LiveControls({ room: r, l, submit }: LiveProps) {
+function LiveControls({ room: r, submit }: LiveProps) {
   const g = r.game!
   const [seat, choose] = useState(-1)
   const revision = g.controls?.revision ?? 0
@@ -351,15 +319,13 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
   const fields = draft ?? weightInput(current).map(String)
   const values = fields.map(Number)
   const invalid = invalidWeights(fields)
-  const title = (i: number) => l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i]) + ' · ' + r.players[i]!.name
-  const all = l('All players', 'সব খেলোয়াড়')
+  const title = (i: number) => colors[i] + ' · ' + r.players[i]!.name
+  const all = 'All players'
   const target = seat === -1 ? null : seat
   const scope = target === null ? all : title(target)
   const team = g.mode === 'teams'
   const winnerText = (i: number) =>
-    team
-      ? l('Team ', 'দল ') + (i ? 'B' : 'A') + ' · ' + r.players[i]!.name + ' + ' + r.players[i + 2]!.name
-      : title(i)
+    team ? 'Team ' + (i ? 'B' : 'A') + ' · ' + r.players[i]!.name + ' + ' + r.players[i + 2]!.name : title(i)
   async function apply(body: object, label: string) {
     if (busy || !confirm(r.code + ' · ' + label + '?')) return
     say('')
@@ -370,11 +336,7 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
       setDraft(undefined)
       setWinner(-1)
     }
-    say(
-      ok
-        ? l('Saved for this match', 'এই ম্যাচে সেভ হয়েছে')
-        : l('Check room and retry', 'রুম দেখে আবার চেষ্টা করুন'),
-    )
+    say(ok ? 'Saved for this match' : 'Check room and retry')
   }
   const options = g.order.map((i) => (
     <option value={i} key={i}>
@@ -384,14 +346,14 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
   return (
     <details className="liveOps">
       <summary>
-        {l('Live match controls', 'চলতি ম্যাচের নিয়ন্ত্রণ')} <span>⌄</span>
+        Live match controls <span>⌄</span>
       </summary>
       <div className="liveGrid">
         <section>
-          <h4>{l('Dice chances', 'পাশার সম্ভাবনা')}</h4>
+          <h4>Dice chances</h4>
           <select
             disabled={busy}
-            aria-label={l('Apply to', 'কার জন্য')}
+            aria-label="Apply to"
             value={seat}
             onChange={(e) => {
               choose(+e.target.value)
@@ -402,26 +364,11 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
             <option value={-1}>{all}</option>
             {options}
           </select>
-          <small>
-            {l(
-              'Changes apply from the next roll and follow the player across color swaps.',
-              'পরের দান থেকে নতুন হার কার্যকর হবে। রং বদলালেও খেলোয়াড়ের হার একই থাকবে।',
-            )}
-          </small>
-          {stale && (
-            <small className="warn">
-              {l(
-                'Settings changed. Check the player and enter new values.',
-                'সেটিংস বদলেছে। খেলোয়াড় দেখে নতুন মান দিন।',
-              )}
-            </small>
-          )}
+          <small>Changes apply from the next roll and follow the player across color swaps.</small>
+          {stale && <small className="warn">Settings changed. Check the player and enter new values.</small>}
           {mixed && !draft && (
             <small className="warn">
-              {l(
-                'Players have different settings. Choose one player or update everyone.',
-                'খেলোয়াড়দের হার আলাদা। একজনকে বাছুন অথবা একসঙ্গে বদলান।',
-              )}
+              Players have different settings. Choose one player or update everyone.
             </small>
           )}
           <DiceEditor
@@ -429,7 +376,6 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
             fields={fields}
             mixed={mixed && !draft}
             disabled={busy}
-            l={l}
             onEdit={(fields) => {
               setDraft(fields)
               say('')
@@ -437,22 +383,13 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
           />
           {draft && (
             <button className="back" disabled={busy} onClick={() => setDraft(undefined)}>
-              {l('Discard edits', 'সম্পাদনা বাতিল')}
+              Discard edits
             </button>
           )}
           {target !== null && r.stats && (
-            <small>
-              {l('Observed rolls · 1–6', 'প্রাপ্ত দান · ১–৬')} · {r.stats[target].faces.join(' / ')}
-            </small>
+            <small>Observed rolls · 1–6 · {r.stats[target].faces.join(' / ')}</small>
           )}
-          {g.rules.quick && (
-            <small>
-              {l(
-                'Quick opening still guarantees a six by roll three.',
-                'দ্রুত শুরুর নিয়মে প্রথম তিন দানে ছক্কা নিশ্চিত থাকবে।',
-              )}
-            </small>
-          )}
+          {g.rules.quick && <small>Quick opening still guarantees a six by roll three.</small>}
           <div className="ops">
             <button
               className="back"
@@ -464,48 +401,32 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
                 )
               }
             >
-              {l('Apply odds', 'প্রয়োগ করুন')}
+              Apply odds
             </button>
             <button
               className="back"
               disabled={busy}
               onClick={() =>
-                void apply(
-                  { cmd: 'odds', target, weights: null },
-                  l('Restore saved defaults for ', 'সংরক্ষিত হার ফিরিয়ে আনুন · ') + scope,
-                )
+                void apply({ cmd: 'odds', target, weights: null }, 'Restore saved defaults for ' + scope)
               }
             >
-              {l('Restore defaults', 'মূল হার ফিরিয়ে আনুন')}
+              Restore defaults
             </button>
           </div>
           <small>
-            {l(
-              'Restore uses the personal setting first, then the server setting, then equal chances. Choose Equal and apply to override for this match.',
-              'প্রথমে ব্যক্তিগত, এরপর সার্ভারের হার ফিরবে। দুটোই না থাকলে সমান হার। শুধু এই ম্যাচে সমান করতে সমান বেছে প্রয়োগ করুন।',
-            )}
+            Restore uses the personal setting first, then the server setting, then equal chances. Choose Equal
+            and apply to override for this match.
           </small>
         </section>
         <section>
-          <h4>{l('Exchange colors', 'রং বদল')}</h4>
+          <h4>Exchange colors</h4>
           <small>
-            {l(
-              'Players take over each other’s pieces and scores. Both must be online and nobody ranked.',
-              'দুজন পরস্পরের গুটি ও স্কোর নেবেন। দুজনকেই অনলাইনে থাকতে হবে। কেউ স্থান পেলে বদল বন্ধ।',
-            )}
+            Players take over each other’s pieces and scores. Both must be online and nobody ranked.
           </small>
-          <select
-            aria-label={l('First player', 'প্রথম খেলোয়াড়')}
-            value={first}
-            onChange={(e) => setFirst(+e.target.value)}
-          >
+          <select aria-label="First player" value={first} onChange={(e) => setFirst(+e.target.value)}>
             {options}
           </select>
-          <select
-            aria-label={l('Second player', 'দ্বিতীয় খেলোয়াড়')}
-            value={second}
-            onChange={(e) => setSecond(+e.target.value)}
-          >
+          <select aria-label="Second player" value={second} onChange={(e) => setSecond(+e.target.value)}>
             {options}
           </select>
           <button
@@ -521,15 +442,11 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
               apply({ cmd: 'exchange', a: first, b: second }, title(first) + ' ↔ ' + title(second))
             }
           >
-            {l('Exchange colors', 'রং বদলান')}
+            Exchange colors
           </button>
-          <h4>{l('Declare winner', 'বিজয়ী ঘোষণা')}</h4>
-          <select
-            aria-label={l('Winner', 'বিজয়ী')}
-            value={winner}
-            onChange={(e) => setWinner(+e.target.value)}
-          >
-            <option value={-1}>{l('Choose winner', 'বিজয়ী বাছুন')}</option>
+          <h4>Declare winner</h4>
+          <select aria-label="Winner" value={winner} onChange={(e) => setWinner(+e.target.value)}>
+            <option value={-1}>Choose winner</option>
             {(team ? [0, 1] : g.order).map((i) => (
               <option key={i} value={i}>
                 {winnerText(i)}
@@ -537,22 +454,17 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
             ))}
           </select>
           <small>
-            {l(
-              'Ends play immediately and replaces provisional rankings. This decision is recorded in the admin log.',
-              'খেলা এখনই শেষ হবে এবং আগের অবস্থান বদলাবে। সিদ্ধান্তটি অ্যাডমিন লগে থাকবে।',
-            )}
+            Ends play immediately and replaces provisional rankings. This decision is recorded in the admin
+            log.
           </small>
           <button
             className="back danger"
             disabled={busy || winner < 0}
             onClick={() =>
-              apply(
-                { cmd: 'award', target: winner },
-                l('End match and award win to ', 'ম্যাচ শেষ করে বিজয়ী করুন ') + winnerText(winner),
-              )
+              apply({ cmd: 'award', target: winner }, 'End match and award win to ' + winnerText(winner))
             }
           >
-            {l('End and award win', 'বিজয়ী ঘোষণা করে শেষ করুন')}
+            End and award win
           </button>
         </section>
       </div>
@@ -564,8 +476,7 @@ function LiveControls({ room: r, l, submit }: LiveProps) {
 export default function Admin() {
   const [data, set] = useState<Report>(),
     [msg, message] = useState(''),
-    [query, search] = useState(''),
-    [bn, lang] = useState(document.documentElement.lang === 'bn')
+    [query, search] = useState('')
   const [refreshMs, setRefreshMs] = useState(6000)
   const [limit, show] = useState(12)
   const [watching, watch] = useState('')
@@ -581,7 +492,6 @@ export default function Admin() {
   const [activity, seeActivity] = useState(false)
   const [filter, stage] = useState('all')
   const [editing, change] = useState<Report['policy']>()
-  const l = (e: string, b: string) => (bn ? b : e)
   const [interrupted, connectionLost] = useState(false)
   const [challenge, confirmAccess] = useState<{ resolve: (ok: boolean) => void }>()
   const [revision, bump] = useState(0)
@@ -615,7 +525,7 @@ export default function Admin() {
         const status = await api('status')
         if (!status || request !== sequence.current) return
         if (!status.ok || !(await status.json()).authenticated) {
-          if (status.status === 503) message(l('Set ADMIN_HASH on the server.', 'সার্ভারে ADMIN_HASH দিন।'))
+          if (status.status === 503) message('Set ADMIN_HASH on the server.')
           return
         }
       }
@@ -643,7 +553,7 @@ export default function Admin() {
       } else {
         signedIn.current = false
         set(undefined)
-        if (res.status === 503) message(l('Set ADMIN_HASH on the server.', 'সার্ভারে ADMIN_HASH দিন।'))
+        if (res.status === 503) message('Set ADMIN_HASH on the server.')
       }
     } catch {
       connectionLost(true)
@@ -671,34 +581,36 @@ export default function Admin() {
     return () => clearTimeout(timer)
   }, [feedback])
   const names: Record<string, string> = {
-    enableSpectators: l('Allow spectators', 'দর্শক প্রবেশ চালু করুন'),
-    disableSpectators: l('Close public viewing for this room', 'এই রুমে দর্শক প্রবেশ বন্ধ করুন'),
-    start: l('Start this match', 'ম্যাচ শুরু করুন'),
-    pause: l('Pause for up to one minute', 'সর্বোচ্চ এক মিনিট বিরতি দিন'),
-    resume: l('Resume play', 'খেলা চালু করুন'),
-    resetClock: l('Restart the current decision timer', 'বর্তমান দানের সময় আবার শুরু করুন'),
-    muteAll: l('Mute all occupied seats', 'সবার চ্যাট বন্ধ করুন'),
-    unmuteAll: l('Enable chat for all occupied seats', 'সবার চ্যাট চালু করুন'),
-    clear: l('Delete the chat history for everyone', 'সবার চ্যাট মুছুন'),
-    close: l('End this room for everyone', 'সবার জন্য রুম বন্ধ করুন'),
-    remove: l('Remove this player', 'খেলোয়াড় সরান'),
-    revoke: l('Revoke player session', 'সেশন বাতিল করুন'),
-    host: l('Transfer host role', 'হোস্ট বদলান'),
-    swap: l('Change player color', 'রং বদলান'),
-    mode: l('Switch mode', 'মোড বদলান'),
-    shuffle: l('Shuffle teams', 'দল বদলান'),
-    rules: l('Update lobby rules', 'নিয়ম বদলান'),
+    enableSpectators: 'Allow spectators',
+    disableSpectators: 'Close public viewing for this room',
+    start: 'Start this match',
+    pause: 'Pause for up to one minute',
+    resume: 'Resume play',
+    resetClock: 'Restart the current decision timer',
+    quietAudience: 'Stop spectator emojis',
+    allowAudience: 'Allow spectator emojis',
+    muteAll: 'Mute all occupied seats',
+    unmuteAll: 'Enable chat for all occupied seats',
+    clear: 'Delete the chat history for everyone',
+    close: 'End this room for everyone',
+    remove: 'Remove this player',
+    revoke: 'Revoke player session',
+    host: 'Transfer host role',
+    swap: 'Change player color',
+    mode: 'Switch mode',
+    shuffle: 'Shuffle teams',
+    rules: 'Update lobby rules',
   }
   async function manage(r: AdminRoom, cmd: string, a = 0, b = 0, rules?: Rules) {
     const description =
       cmd === 'mute'
         ? r.players[a]?.muted
-          ? l('Unmute', 'চ্যাট চালু')
-          : l('Mute', 'চ্যাট বন্ধ')
+          ? 'Unmute'
+          : 'Mute'
         : cmd === 'lock'
           ? r.locked
-            ? l('Unlock lobby', 'লবি খুলুন')
-            : l('Lock lobby', 'লবি লক করুন')
+            ? 'Unlock lobby'
+            : 'Lock lobby'
           : names[cmd] || cmd
     if (
       waiting ||
@@ -725,10 +637,10 @@ export default function Admin() {
       swaps: r.game?.controls?.swaps ?? 0,
     })
     const text = !res
-      ? l('Connection interrupted. Refresh to verify.', 'সংযোগ নেই। আবার দেখে নিন।')
+      ? 'Connection interrupted. Refresh to verify.'
       : res.ok
-        ? l('Saved', 'সেভ হয়েছে') + ' · ' + description
-        : l('Room changed. Check before retrying.', 'রুম বদলেছে। দেখে আবার চেষ্টা করুন।')
+        ? 'Saved' + ' · ' + description
+        : 'Room changed. Check before retrying.'
     if (res?.ok && cmd === 'clear') moderation.dispatchEvent(new Event('clear'))
     setFeedback({ code: r.code, text })
     if (res) {
@@ -742,11 +654,11 @@ export default function Admin() {
     const res = await api('policy', editing)
     if (!res) return
     if (!res.ok) {
-      message(l('Could not save settings', 'সেটিংস সেভ করা যায়নি'))
+      message('Could not save settings')
       return
     }
     change(undefined)
-    message(l('Settings saved', 'সেভ হয়েছে'))
+    message('Settings saved')
     await update()
   }
   const exportStats = (csv = false) => {
@@ -763,33 +675,33 @@ export default function Admin() {
     setTimeout(() => URL.revokeObjectURL(href), 1000)
   }
   const ruleList: [keyof Rules, string][] = [
-    ['sprint', l('Sprint · 2 pieces', 'দ্রুত ম্যাচ · ২ গুটি')],
-    ['quick', l('Quick opening', 'দ্রুত শুরু')],
-    ['pairs', l('Protect pairs', 'জোড়া সুরক্ষা')],
-    ['blockade', l('Block passing over rival pairs', 'প্রতিপক্ষের জোড়া টপকানো বন্ধ')],
-    ['one', l('Entry on 1 too', '১ পেলেও বের হবে')],
-    ['ranked', l('Continue for ranks', 'সবার স্থান নির্ধারণ')],
-    ['capture', l('Capture bonus', 'কাটলে বোনাস')],
-    ['finish', l('Finish bonus', 'ঘরে নিলে বোনাস')],
-    ['penalty', l('Third six penalty', 'তৃতীয় ৬ বাতিল')],
+    ['sprint', 'Sprint · 2 pieces'],
+    ['quick', 'Quick opening'],
+    ['pairs', 'Protect pairs'],
+    ['blockade', 'Block passing over rival pairs'],
+    ['one', 'Entry on 1 too'],
+    ['ranked', 'Continue for ranks'],
+    ['capture', 'Capture bonus'],
+    ['finish', 'Finish bonus'],
+    ['penalty', 'Third six penalty'],
   ]
   const stat = data && [
-    [l('Online', 'অনলাইন'), data.online],
-    [l('Rooms', 'বর্তমান রুম'), data.rooms.length],
-    [l('Live games', 'চলমান খেলা'), data.rooms.filter((r) => r.game && r.game.phase !== 'finished').length],
-    [l('Rooms created', 'মোট রুম'), data.created],
-    [l('Joins', 'অংশগ্রহণ'), data.joins],
-    [l('Guest sessions', 'গেস্ট সেশন'), data.guests],
-    [l('Matches', 'ম্যাচ'), data.matches],
-    [l('Teams', 'দলীয় ম্যাচ'), data.teams],
-    [l('Custom matches', 'পরিবর্তিত ম্যাচ'), data.custom],
-    [l('Wins awarded by admin', 'ফল ঘোষণা'), data.awarded],
-    [l('Finished', 'শেষ হয়েছে'), data.finished],
-    [l('Captures', 'গুটি কাটা'), data.captures],
-    [l('Connections', 'সংযোগ'), data.connections],
-    [l('Chat messages · 7d', 'বার্তা · ৭ দিন'), data.archivedMessages],
-    [l('Uptime · min', 'চালু আছে · মিনিট'), Math.floor(data.uptime / 60)],
-    [l('Home', 'ঘরে পৌঁছেছে'), data.homes],
+    ['Online', data.online],
+    ['Rooms', data.rooms.length],
+    ['Live games', data.rooms.filter((r) => r.game && r.game.phase !== 'finished').length],
+    ['Rooms created', data.created],
+    ['Joins', data.joins],
+    ['Guest sessions', data.guests],
+    ['Matches', data.matches],
+    ['Teams', data.teams],
+    ['Custom matches', data.custom],
+    ['Wins awarded by admin', data.awarded],
+    ['Finished', data.finished],
+    ['Captures', data.captures],
+    ['Connections', data.connections],
+    ['Chat messages · 7d', data.archivedMessages],
+    ['Uptime · min', Math.floor(data.uptime / 60)],
+    ['Home', data.homes],
   ]
   function statCell([k, v]: (string | number)[], idx: number) {
     const Icon = statIcons[idx]
@@ -818,7 +730,7 @@ export default function Admin() {
                 ? r.players.some((p) => p && !p.online)
                 : filter === (r.game ? (r.game.phase === 'finished' ? 'finished' : 'live') : 'lobby')),
           )
-          .filter((r) => matches(r.code) || r.players.some((p, i) => p && matches(playerSearch(r, i, l))))
+          .filter((r) => matches(r.code) || r.players.some((p, i) => p && matches(playerSearch(r, i))))
       : []
   const log = activity && data ? data.history.filter((h) => matches(h.code + ' ' + h.details)) : []
   const total = activity ? log.length : rooms.length
@@ -830,11 +742,11 @@ export default function Admin() {
     return Object.hasOwn(names, op) ? [names[op], ...rest].join(' · ') : details
   }
   const events: Record<string, string> = {
-    admin: l('Admin', 'অ্যাডমিন'),
-    created: l('Room created', 'রুম খুলেছেন'),
-    joins: l('Joined', 'যোগ দিয়েছেন'),
-    matches: l('Match', 'ম্যাচ'),
-    finished: l('Winner', 'জয়ী'),
+    admin: 'Admin',
+    created: 'Room created',
+    joins: 'Joined',
+    matches: 'Match',
+    finished: 'Winner',
   }
   return (
     <>
@@ -842,7 +754,6 @@ export default function Admin() {
       <main className="admin app">
         {challenge && (
           <Verification
-            l={l}
             submit={async (body) => (await requestAdmin('reauth', body)).ok}
             done={(ok) => {
               confirmAccess(undefined)
@@ -852,16 +763,15 @@ export default function Admin() {
         )}
         <header>
           <h2>
-            Orbit <em>Ludo</em> · {l('Admin', 'অ্যাডমিন')}
+            Orbit <em>Ludo</em> · Admin
           </h2>
-          <button onClick={() => lang(!bn)}>{l('বাংলা', 'EN')}</button>
           {data && (
             <button
               onClick={async () => {
                 const res = await api('logout', {})
                 if (!res) return
                 if (!res.ok && res.status !== 401) {
-                  message(l('Could not sign out. Try again.', 'সাইন আউট হয়নি। আবার চেষ্টা করুন।'))
+                  message('Could not sign out. Try again.')
                   return
                 }
                 ++sequence.current
@@ -877,17 +787,12 @@ export default function Admin() {
                 message('')
               }}
             >
-              {l('Sign out', 'বের হোন')}
+              Sign out
             </button>
           )}
         </header>
         {interrupted ? (
-          <p role="alert">
-            {l(
-              'Connection interrupted. Refresh to verify changes.',
-              'সংযোগ নেই। পরিবর্তন যাচাই করতে রিফ্রেশ করুন।',
-            )}
-          </p>
+          <p role="alert">Connection interrupted. Refresh to verify changes.</p>
         ) : (
           msg && <p role="alert">{msg}</p>
         )}
@@ -904,18 +809,18 @@ export default function Admin() {
               if (res.ok) {
                 message('')
                 void update()
-              } else message(l('Access denied or rate limited', 'প্রবেশ করা যায়নি। পরে চেষ্টা করুন'))
+              } else message('Access denied or rate limited')
             }}
           >
             <h3 className="adminTitle">
               <ShieldCheck />
-              {l('Admin sign in', 'অ্যাডমিন লগইন')}
+              Admin sign in
             </h3>
             <input
-              aria-label={l('Username', 'ব্যবহারকারীর নাম')}
+              aria-label="Username"
               className="code"
               name="username"
-              placeholder={l('Username', 'ব্যবহারকারীর নাম')}
+              placeholder="Username"
               autoComplete="username"
               required
             />
@@ -923,16 +828,16 @@ export default function Admin() {
               type="password"
               className="code"
               name="password"
-              aria-label={l('Admin password', 'অ্যাডমিন পাসওয়ার্ড')}
+              aria-label="Admin password"
               autoComplete="current-password"
-              placeholder={l('Admin password', 'অ্যাডমিন পাসওয়ার্ড')}
+              placeholder="Admin password"
               required
             />
-            <button className="gold">{l('Sign in', 'প্রবেশ করুন')}</button>
+            <button className="gold">Sign in</button>
           </form>
         ) : data.role !== 'owner' ? (
           <StaffView
-            {...{ data, l, interrupted }}
+            {...{ data, interrupted }}
             refresh={update}
             mute={(room, seat) => manage(room, 'mute', seat)}
           />
@@ -941,29 +846,29 @@ export default function Admin() {
             <div className="ops dashboardActions">
               <button className="back" onClick={update}>
                 <RefreshCw size={16} />
-                {l('Refresh', 'রিফ্রেশ')}
+                Refresh
               </button>
               <select
-                aria-label={l('Auto refresh', 'স্বয়ংক্রিয় আপডেট')}
+                aria-label="Auto refresh"
                 value={refreshMs}
                 onChange={(e) => setRefreshMs(+e.target.value)}
               >
                 {[3000, 6000, 15000, 0].map((rate) => (
                   <option key={rate} value={rate}>
-                    {rate ? l('Every ', 'প্রতি ') + rate / 1000 + l('s', ' সেকেন্ড') : l('Manual', 'ম্যানুয়াল')}
+                    {rate ? 'Every ' + rate / 1000 + 's' : 'Manual'}
                   </option>
                 ))}
               </select>
               <button className="back" onClick={() => exportStats()}>
                 <Download size={16} />
-                {l('Export JSON', 'রিপোর্ট নিন')}
+                Export JSON
               </button>
               <button className="back" onClick={() => change(editing ? undefined : data.policy)}>
                 <SlidersHorizontal size={16} />
-                {l('Site controls', 'সাইটের সেটিংস')}
+                Site controls
               </button>
               <span className={data.policy.accepting ? 'accepting' : 'holding'}>
-                {data.policy.accepting ? l('Open', 'চালু') : l('Room creation on hold', 'নতুন রুম বন্ধ')}
+                {data.policy.accepting ? 'Open' : 'Room creation on hold'}
               </span>
             </div>
             {editing && (
@@ -974,19 +879,17 @@ export default function Admin() {
                     checked={editing.accepting}
                     onChange={() => change({ ...editing, accepting: !editing.accepting })}
                   />
-                  {l('Allow new rooms', 'নতুন রুম খোলা যাবে')}
+                  Allow new rooms
                 </label>
-                <small>
-                  {l('Current games and invites stay available.', 'চলতি খেলা ও আমন্ত্রণ চালু থাকবে।')}
-                </small>
+                <small>Current games and invites stay available.</small>
                 <input
                   className="code"
                   maxLength={140}
-                  placeholder={l('Home announcement', 'হোমপেজের ঘোষণা')}
+                  placeholder="Home announcement"
                   value={editing.notice}
                   onChange={(e) => change({ ...editing, notice: e.target.value })}
                 />
-                <h3>{l('New room defaults', 'নতুন রুমের মূল নিয়ম')}</h3>
+                <h3>New room defaults</h3>
                 <div className="presetFields">
                   {ruleList.map(([key, label]) => (
                     <label key={key}>
@@ -1004,7 +907,7 @@ export default function Admin() {
                     </label>
                   ))}
                   <label>
-                    {l('Decision time', 'চালের সময়')}
+                    Decision time
                     <select
                       value={editing.rules?.seconds ?? defaults.seconds}
                       onChange={(e) =>
@@ -1023,16 +926,14 @@ export default function Admin() {
                   </label>
                 </div>
                 <small>
-                  {l(
-                    'Applies to new online rooms and hosts who restore defaults. Existing matches keep their rules.',
-                    'নতুন অনলাইন রুমে এবং হোস্ট নিয়ম রিসেট করলে প্রযোজ্য। চালু ম্যাচে নিয়ম অপরিবর্তিত থাকবে।',
-                  )}
+                  Applies to new online rooms and hosts who restore defaults. Existing matches keep their
+                  rules.
                 </small>
                 <button className="back" onClick={() => change({ ...editing, rules: undefined })}>
-                  {l('Use original rules', 'গেমের মূল নিয়ম নিন')}
+                  Use original rules
                 </button>
                 <button className="back" onClick={savePolicy}>
-                  {l('Save changes', 'সেভ করুন')}
+                  Save changes
                 </button>
               </section>
             )}
@@ -1044,7 +945,7 @@ export default function Admin() {
                 }}
               >
                 <Users size={16} />
-                {l('Players', 'খেলোয়াড়')}
+                Players
               </button>
               <button
                 onClick={() => {
@@ -1053,7 +954,7 @@ export default function Admin() {
                 }}
               >
                 <Gamepad2 size={16} />
-                {l('Manage rooms', 'রুম নিয়ন্ত্রণ')}
+                Manage rooms
               </button>
               <button
                 onClick={() => {
@@ -1062,7 +963,7 @@ export default function Admin() {
                 }}
               >
                 <Dices size={16} />
-                {l('Dice settings', 'পাশার সেটিংস')}
+                Dice settings
               </button>
               <button
                 className="openHistory"
@@ -1073,7 +974,7 @@ export default function Admin() {
                 }}
               >
                 <History size={16} />
-                {l('History', 'ইতিহাস')}
+                History
               </button>
               <button
                 className="openRanks"
@@ -1084,7 +985,7 @@ export default function Admin() {
                 }}
               >
                 <Trophy size={16} />
-                {l('Leaderboard', 'লিডারবোর্ড')}
+                Leaderboard
               </button>
               <button
                 onClick={() => {
@@ -1095,7 +996,7 @@ export default function Admin() {
                 }}
               >
                 <Settings2 size={16} />
-                {l('Room defaults', 'রুমের নিয়ম')}
+                Room defaults
               </button>
             </nav>
             <div className="stats topStats">
@@ -1103,10 +1004,9 @@ export default function Admin() {
               {stat && statCell(stat[6], 6)}
             </div>
             <div className="overviewGrid">
-              <Health data={data} l={l} interrupted={interrupted} />
+              <Health data={data} interrupted={interrupted} />
               <Sources
                 data={data}
-                l={l}
                 open={(code) => {
                   seeActivity(false)
                   stage('all')
@@ -1118,16 +1018,13 @@ export default function Admin() {
               />
             </div>
             <details className="matchStats extraStats">
-              <summary>
-                {l('More statistics', 'আরও পরিসংখ্যান')} · {l('Finished', 'শেষ হয়েছে')} {data.finished}
-              </summary>
+              <summary>More statistics · Finished {data.finished}</summary>
               <div className="stats">{stat?.map((item, i) => i >= 3 && i !== 6 && statCell(item, i))}</div>
             </details>
-            <Outcomes l={l} />
-            <RankingPanel l={l} api={api} />
+            <Outcomes />
+            <RankingPanel api={api} />
             <FutureSettings
               data={data}
-              l={l}
               submit={async (body) => {
                 const res = await api('defaults', body)
                 if (!res) return false
@@ -1136,30 +1033,18 @@ export default function Admin() {
               }}
             />
             <details className="matchStats overallStats">
-              <summary>
-                {l('Dice statistics', 'পাশার পরিসংখ্যান')} · {totalWeight(data.faces).toLocaleString()}{' '}
-                {l('rolls', 'দান')}
-              </summary>
-              <Distribution stats={data} l={l} />
-              <small>
-                {l(
-                  'Recorded rolls across online matches, including quick openings and custom games.',
-                  'দ্রুত শুরু ও পরিবর্তিত ম্যাচসহ সব অনলাইন খেলার রেকর্ড করা দান।',
-                )}
-              </small>
+              <summary>Dice statistics · {totalWeight(data.faces).toLocaleString()} rolls</summary>
+              <Distribution stats={data} />
+              <small>Recorded rolls across online matches, including quick openings and custom games.</small>
             </details>
             <MatchHistory
               key={revision}
-              l={l}
               refresh={update}
               now={data.health.at}
               erase={async (player) => {
                 if (
                   !confirm(
-                    l(
-                      'Verified request? Erase this identity and its chat across archived matches? This cannot be undone.',
-                      'অনুরোধ যাচাই করেছেন? সংরক্ষিত সব ম্যাচ থেকে এই পরিচয় ও তার চ্যাট স্থায়ীভাবে মুছবেন?',
-                    ),
+                    'Verified request? Erase this identity and its chat across archived matches? This cannot be undone.',
                   )
                 )
                   return
@@ -1168,32 +1053,22 @@ export default function Admin() {
                   bump((v) => v + 1)
                   moderation.dispatchEvent(new Event('clear'))
                   await update()
-                } else
-                  message(
-                    l(
-                      'Erasure unavailable. Check for an active seat and retry.',
-                      'সক্রিয় আসন আছে কি দেখুন। আবার চেষ্টা করুন।',
-                    ),
-                  )
+                } else message('Erasure unavailable. Check for an active seat and retry.')
               }}
             />
-            <ChatArchive l={l} refresh={update} />
+            <ChatArchive refresh={update} />
             <div className="roomSearch" id="find-room">
               <input
                 className="code"
                 value={query}
                 type="search"
-                aria-label={l('Find a room or player', 'রুম বা খেলোয়াড় খুঁজুন')}
-                placeholder={
-                  activity
-                    ? l('Search activity', 'কার্যক্রম খুঁজুন')
-                    : l('Room, name, ID or server', 'রুম, নাম, আইডি বা সার্ভার')
-                }
+                aria-label="Find a room or player"
+                placeholder={activity ? 'Search activity' : 'Room, name, ID or server'}
                 onChange={(e) => search(e.target.value)}
               />
               {query && (
                 <button className="back" onClick={() => search('')}>
-                  {l('Clear search', 'খোঁজা বাতিল')}
+                  Clear search
                 </button>
               )}
             </div>
@@ -1203,7 +1078,7 @@ export default function Admin() {
                 className={!activity ? 'on' : ''}
                 onClick={() => seeActivity(false)}
               >
-                {l('Rooms', 'রুম')}
+                Rooms
               </button>
               <button
                 aria-pressed={activity}
@@ -1213,22 +1088,22 @@ export default function Admin() {
                   seeActivity(true)
                 }}
               >
-                {l('Recent activity', 'সাম্প্রতিক কার্যক্রম')}
+                Recent activity
               </button>
             </div>
             {!activity && (
               <>
                 <div className="ops roomFilters">
                   {Object.entries({
-                    all: l('All', 'সব'),
-                    lobby: l('Lobby', 'লবি'),
-                    live: l('Playing', 'চলছে'),
-                    finished: l('Finished', 'শেষ'),
-                    away: l('Offline seats', 'অফলাইন আসন'),
-                    slow: l('Slow or timed out', 'ধীর বা টাইমআউট'),
+                    all: 'All',
+                    lobby: 'Lobby',
+                    live: 'Playing',
+                    finished: 'Finished',
+                    away: 'Offline seats',
+                    slow: 'Slow or timed out',
                     discord: 'Discord',
                     teams: '2v2',
-                    paused: l('Paused', 'বিরতিতে'),
+                    paused: 'Paused',
                   }).map(([k, v]) => (
                     <button className="back" aria-pressed={filter === k} key={k} onClick={() => stage(k)}>
                       {v}
@@ -1236,12 +1111,10 @@ export default function Admin() {
                   ))}
                 </div>
                 <div className="roomsHeading">
-                  <span>
-                    {l('Matching rooms', 'মিলে যাওয়া রুম')} · {rooms.length}
-                  </span>
+                  <span>Matching rooms · {rooms.length}</span>
                   <button className="back" disabled={!rooms.length} onClick={() => exportStats(true)}>
                     <Download size={16} />
-                    {l('Players CSV', 'খেলোয়াড়দের CSV')}
+                    Players CSV
                   </button>
                 </div>
                 {rooms.slice(0, limit).map((r) => (
@@ -1253,39 +1126,34 @@ export default function Admin() {
                   >
                     <div className="roomTitle">
                       <h3>
-                        {r.code} · {r.mode === 'teams' ? l('Teams', 'দল') : l('Classic', 'ক্লাসিক')} ·{' '}
+                        {r.code} · {r.mode === 'teams' ? 'Teams' : 'Classic'} ·{' '}
                         {r.game
                           ? r.game.phase === 'finished'
-                            ? l('Finished', 'শেষ')
+                            ? 'Finished'
                             : r.game.phase === 'roll'
-                              ? l('Rolling', 'পাশার পালা')
-                              : l('Moving', 'চালের পালা')
-                          : l('Lobby', 'লবি')}
+                              ? 'Rolling'
+                              : 'Moving'
+                          : 'Lobby'}
                       </h3>
                       <small>
-                        {r.players.filter((p) => p?.online).length}/{r.players.filter(Boolean).length}{' '}
-                        {l('online', 'অনলাইন')} · {platforms(r)}
+                        {r.players.filter((p) => p?.online).length}/{r.players.filter(Boolean).length} online
+                        · {platforms(r)}
                         {' · '}
-                        {r.viewers ?? 0} {l('watching', 'দর্শক')}
+                        {r.viewers ?? 0} watching
                       </small>
                     </div>
-                    {r.expires > 0 && (
-                      <p>
-                        {l('Empty room expires', 'খালি রুম বন্ধ হবে')} ·{' '}
-                        {new Date(r.expires).toLocaleTimeString()}
-                      </p>
-                    )}
+                    {r.expires > 0 && <p>Empty room expires · {new Date(r.expires).toLocaleTimeString()}</p>}
                     {r.game && (
                       <p>
                         {r.game.phase === 'finished'
-                          ? l('Winner', 'জয়ী') +
+                          ? 'Winner' +
                             ' · ' +
                             (r.mode === 'teams'
                               ? r.game.winner! % 2
                                 ? 'B'
                                 : 'A'
                               : r.players[r.game.winner!]?.name)
-                          : l('Turn', 'পালা') + ' · ' + r.players[r.game.turn]?.name}{' '}
+                          : 'Turn' + ' · ' + r.players[r.game.turn]?.name}{' '}
                         · 🎲 {r.game.last?.die || '–'}
                       </p>
                     )}
@@ -1299,18 +1167,22 @@ export default function Admin() {
                         }}
                       >
                         <Eye size={17} />
-                        {watching === r.watch
-                          ? l('Close viewer', 'লাইভ বন্ধ করুন')
-                          : l('Spectate & chat', 'লাইভ বোর্ড ও চ্যাট')}
+                        {watching === r.watch ? 'Close viewer' : 'Spectate & chat'}
                       </button>
                       {!r.locked && (
                         <button
                           className="back"
                           onClick={() => manage(r, r.noSpectators ? 'enableSpectators' : 'disableSpectators')}
                         >
-                          {r.noSpectators
-                            ? l('Allow spectators', 'দর্শক চালু')
-                            : l('Stop spectators', 'দর্শক বন্ধ')}
+                          {r.noSpectators ? 'Allow spectators' : 'Stop spectators'}
+                        </button>
+                      )}
+                      {!r.locked && !r.noSpectators && (
+                        <button
+                          className="back"
+                          onClick={() => manage(r, r.quietAudience ? 'allowAudience' : 'quietAudience')}
+                        >
+                          {r.quietAudience ? 'Allow spectator emojis' : 'Stop spectator emojis'}
                         </button>
                       )}
                       {!r.game && (
@@ -1322,7 +1194,7 @@ export default function Admin() {
                           }
                           onClick={() => manage(r, 'start')}
                         >
-                          {l('Start match', 'ম্যাচ শুরু')}
+                          Start match
                         </button>
                       )}
                       {r.game && r.game.phase !== 'finished' && (
@@ -1332,39 +1204,41 @@ export default function Admin() {
                             disabled={!!r.expires || (!r.adminPause && !!r.paused)}
                             onClick={() => manage(r, r.adminPause ? 'resume' : 'pause')}
                           >
-                            {r.adminPause
-                              ? l('Resume now', 'এখন চালু করুন')
-                              : l('Pause 60s', '৬০ সেকেন্ড বিরতি')}
+                            {r.adminPause ? 'Resume now' : 'Pause 60s'}
                           </button>
                           <button
                             className="back"
                             disabled={!!r.expires || !!r.paused || !r.players[r.game.turn]?.online}
                             onClick={() => manage(r, 'resetClock')}
                           >
-                            {l('Reset timer', 'সময় রিসেট')} · {r.rules.seconds}s
+                            Reset timer · {r.rules.seconds}s
                           </button>
                         </>
                       )}
                       {r.players.some((p) => p && !p.muted) && (
                         <button className="back" onClick={() => manage(r, 'muteAll')}>
-                          {l('Mute everyone', 'সবার চ্যাট বন্ধ')}
+                          Mute everyone
                         </button>
                       )}
                       {r.players.some((p) => p?.muted) && (
                         <button className="back" onClick={() => manage(r, 'unmuteAll')}>
-                          {l('Unmute everyone', 'সবার চ্যাট চালু')}
+                          Unmute everyone
                         </button>
                       )}
                     </div>
                     {watching === r.watch && (
-                      <Watch key={r.watch} room={r} l={l} refresh={update} update={receiveRoom} />
+                      <Watch
+                        key={r.watch}
+                        room={r}
+                        refresh={update}
+                        update={receiveRoom}
+                        mute={(seat) => manage(r, 'mute', seat)}
+                      />
                     )}
                     {!!r.paused && (
                       <p>
-                        {r.adminPause
-                          ? l('Admin pause until', 'অ্যাডমিনের বিরতি শেষ')
-                          : l('Reconnecting until', 'ফেরার সময়')}{' '}
-                        · {new Date(r.paused).toLocaleTimeString()}
+                        {r.adminPause ? 'Admin pause until' : 'Reconnecting until'} ·{' '}
+                        {new Date(r.paused).toLocaleTimeString()}
                       </p>
                     )}
                     {feedback?.code === r.code && <small role="status">{feedback.text}</small>}
@@ -1388,38 +1262,30 @@ export default function Admin() {
                                 {p.host ? '♛ ' : ''}
                                 {p.name}
                                 <small>
-                                  {l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i])}{' '}
-                                  {r.mode === 'teams' && ' · ' + (i % 2 ? 'B' : 'A')} ·{' '}
-                                  {p.left
-                                    ? l('Left', 'চলে গেছেন')
-                                    : p.online
-                                      ? l('Online', 'অনলাইন')
-                                      : l('Offline', 'অফলাইন')}
-                                  {p.muted && l(' · Muted', ' · চ্যাট বন্ধ')}
+                                  {colors[i]} {r.mode === 'teams' && ' · ' + (i % 2 ? 'B' : 'A')} ·{' '}
+                                  {p.left ? 'Left' : p.online ? 'Online' : 'Offline'}
+                                  {p.muted && ' · Muted'}
                                   {r.game?.turn === i &&
                                     r.game.phase !== 'finished' &&
-                                    (r.autoAt ? l(' · Bot', ' · বট') : l(' · Turn', ' · পালা'))}
+                                    (r.autoAt ? ' · Bot' : ' · Turn')}
                                 </small>
                               </span>
                             </div>
-                            <SeatSource r={r} i={i} l={l} />
-                            <PlayerPing link={r.links[i]} l={l} />
+                            <SeatSource r={r} i={i} />
+                            <PlayerPing link={r.links[i]} />
                             <div className="seatActions">
                               <button onClick={() => manage(r, 'mute', i)}>
-                                {p.muted
-                                  ? l('Unmute', 'চ্যাট চালু')
-                                  : l('Mute chat & reactions', 'চ্যাট ও ইমোজি বন্ধ')}
+                                {p.muted ? 'Unmute' : 'Mute chat & reactions'}
                               </button>
                               {r.game ? (
                                 <span>
-                                  {count(r.game, i)}/{r.game.pawns[i].length} · {r.game.captures[i]}{' '}
-                                  {l('captures', 'কেটেছেন')}
+                                  {count(r.game, i)}/{r.game.pawns[i].length} · {r.game.captures[i]} captures
                                 </span>
                               ) : (
                                 <>
                                   <select
                                     value={i}
-                                    aria-label={l('Seat', 'আসন')}
+                                    aria-label="Seat"
                                     onChange={(e) => manage(r, 'swap', i, +e.target.value)}
                                   >
                                     {colors.map((c, j) => (
@@ -1429,14 +1295,10 @@ export default function Admin() {
                                     ))}
                                   </select>
                                   <button disabled={p.host || !p.online} onClick={() => manage(r, 'host', i)}>
-                                    {l('Make host', 'হোস্ট করুন')}
+                                    Make host
                                   </button>
-                                  <button onClick={() => manage(r, 'remove', i)}>
-                                    {l('Remove', 'সরান')}
-                                  </button>
-                                  <button onClick={() => manage(r, 'revoke', i)}>
-                                    {l('Revoke session', 'সেশন বাতিল')}
-                                  </button>
+                                  <button onClick={() => manage(r, 'remove', i)}>Remove</button>
+                                  <button onClick={() => manage(r, 'revoke', i)}>Revoke session</button>
                                 </>
                               )}
                             </div>
@@ -1444,20 +1306,17 @@ export default function Admin() {
                         )
                       )
                     })}
-                    {r.game && <MatchStats key={'stats-' + r.game.id} room={r} l={l} />}
+                    {r.game && <MatchStats key={'stats-' + r.game.id} room={r} />}
                     {r.game?.controls && (
                       <small>
-                        {r.game.controls.awarded
-                          ? l('Winner declared by admin', 'অ্যাডমিন বিজয়ী ঘোষণা করেছেন')
-                          : l('Custom match', 'পরিবর্তিত ম্যাচ')}{' '}
-                        · #{r.game.controls.revision}
+                        {r.game.controls.awarded ? 'Winner declared by admin' : 'Custom match'} · #
+                        {r.game.controls.revision}
                       </small>
                     )}
                     {r.game && r.game.phase !== 'finished' && (
                       <LiveControls
                         key={'controls-' + r.game.id}
                         room={r}
-                        l={l}
                         submit={async (data) => {
                           const res = await api('match', data)
                           if (!res) return false
@@ -1468,7 +1327,7 @@ export default function Admin() {
                     )}
                     {!r.game && (
                       <details>
-                        <summary>{l('Lobby rules', 'লবির নিয়ম')}</summary>
+                        <summary>Lobby rules</summary>
                         {ruleList
                           .filter(([key]) => key !== 'ranked' || r.mode !== 'teams')
                           .map(([key, label]) => (
@@ -1484,7 +1343,7 @@ export default function Admin() {
                             </label>
                           ))}
                         <label>
-                          {l('Decision time', 'চালের সময়')}
+                          Decision time
                           <select
                             value={r.rules.seconds}
                             onChange={(e) =>
@@ -1502,31 +1361,31 @@ export default function Admin() {
                           className="back"
                           onClick={() => manage(r, 'rules', 0, 0, { ...defaults, ...data.policy.rules })}
                         >
-                          {l('Restore room defaults', 'রুমের মূল নিয়ম ফিরিয়ে আনুন')}
+                          Restore room defaults
                         </button>
                       </details>
                     )}
                     <div className="ops">
                       {!r.game && (
                         <button className="back" onClick={() => manage(r, 'lock')}>
-                          {r.locked ? l('Unlock lobby', 'লবি খুলুন') : l('Lock lobby', 'লবি লক করুন')}
+                          {r.locked ? 'Unlock lobby' : 'Lock lobby'}
                         </button>
                       )}
                       {!r.game && r.mode === 'teams' && r.players.every((p) => p?.online) && (
                         <button className="back" onClick={() => manage(r, 'shuffle')}>
-                          {l('Shuffle teams', 'দল বদলান')}
+                          Shuffle teams
                         </button>
                       )}
                       <button className="back" onClick={() => manage(r, 'clear')}>
-                        {l('Clear chat', 'চ্যাট মুছুন')}
+                        Clear chat
                       </button>
                       {!r.game && (
                         <button className="back" onClick={() => manage(r, 'mode')}>
-                          {l('Switch mode', 'মোড বদলান')}
+                          Switch mode
                         </button>
                       )}
                       <button className="back danger" onClick={() => manage(r, 'close')}>
-                        {l('Close room', 'রুম বন্ধ করুন')}
+                        Close room
                       </button>
                     </div>
                   </section>
@@ -1544,14 +1403,12 @@ export default function Admin() {
               ))}
             {total > limit && (
               <button className="back loadMore" onClick={() => show(limit + (activity ? 30 : 12))}>
-                {l('Show more', 'আরও দেখুন')} · {limit}/{total}
+                Show more · {limit}/{total}
               </button>
             )}
             {!total && (
               <p role="status" className="adminEmpty">
-                {activity
-                  ? l('No matching activity', 'কোনো কার্যক্রম মেলেনি')
-                  : l('No matching rooms', 'কোনো রুম মেলেনি')}
+                {activity ? 'No matching activity' : 'No matching rooms'}
               </p>
             )}
           </>

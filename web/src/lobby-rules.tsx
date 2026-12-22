@@ -1,14 +1,12 @@
 import { ChevronDown } from 'lucide-react'
 import type { Rules } from '../../shared/game.ts'
 import type { View } from '../../shared/protocol.ts'
-type L = (en: string, bn: string) => string
 export function LobbyRules({
   r,
   team,
   host,
   summary,
   advanced,
-  l,
   update,
   reset,
 }: {
@@ -17,21 +15,20 @@ export function LobbyRules({
   host: boolean
   summary: string
   advanced: [keyof Rules, string][]
-  l: L
   reset?: () => void
   update: (rules: Rules) => void
 }) {
   return (
     <>
-      <b>{l('How we play', 'যেভাবে খেলব')}</b>
+      <b>How we play</b>
       <p className="summary">
         {summary}
-        {team && l(' · Finish your pieces, then help your partner.', ' · সব ঘরে নিলে সঙ্গীর গুটি চালান।')}
+        {team && ' · Finish your pieces, then help your partner.'}
       </p>
       {host && (
         <details>
           <summary>
-            {l('Advanced settings', 'অতিরিক্ত সেটিংস')} <ChevronDown />
+            Advanced settings <ChevronDown />
           </summary>
           {advanced
             .filter(([k]) => k !== 'ranked' || !team)
@@ -46,7 +43,7 @@ export function LobbyRules({
               </label>
             ))}
           <label>
-            {l('Turn timer', 'চালের সময়')}
+            Turn timer
             <select
               value={r.rules.seconds}
               onChange={(e) => update({ ...r.rules, seconds: +e.target.value })}
@@ -58,7 +55,7 @@ export function LobbyRules({
           </label>
           {reset && (
             <button type="button" className="back" onClick={reset}>
-              {l('Restore room defaults', 'রুমের মূল নিয়ম ফিরিয়ে আনুন')}
+              Restore room defaults
             </button>
           )}
         </details>

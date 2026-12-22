@@ -11,23 +11,19 @@ const browser = await chromium.launch({
 })
 const sizes: number[] = []
 try {
-  for (const [bn, flat] of [
-    [false, false],
-    [false, true],
-    [true, true],
-  ]) {
+  for (const flat of [false, true]) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
     const p = await ctx.newPage(),
       errors: string[] = []
     p.on('pageerror', (e) => errors.push(e.message))
     await p.addInitScript(
-      ({ bn, flat }) => {
-        localStorage.settings = JSON.stringify({ flat, bn, reduce: true, auto: false })
+      ({ flat }) => {
+        localStorage.settings = JSON.stringify({ flat, reduce: true, auto: false })
         localStorage.nick = 'Orbit Guest'
       },
-      { bn, flat },
+      { flat },
     )
-    await p.goto(url + (bn ? '/bn' : '/'))
+    await p.goto(url + '/')
     await p.waitForFunction(() => !!navigator.serviceWorker.controller)
     const cache = await p.evaluate(async () => {
       const name = (await caches.keys()).find((k) => k.startsWith('orbit-shell-'))!
@@ -47,14 +43,10 @@ try {
     sizes.push(cache.bytes)
     await ctx.setOffline(true)
     await p.reload()
-    const label = bn ? 'এক ফোনে খেলুন' : 'Pass & play'
+    const label = 'Pass & play'
     await p.getByRole('button', { name: label, exact: true }).click()
     await p.locator('.localSetup summary').click()
-    await p
-      .locator('.localSetup label')
-      .filter({ hasText: bn ? 'দ্রুত ম্যাচ' : 'Sprint' })
-      .locator('input')
-      .check()
+    await p.locator('.localSetup label').filter({ hasText: 'Sprint' }).locator('input').check()
     await p.locator('.localSetup summary').click()
     await p.locator('.localSetup .gold').click()
     await p.waitForSelector('.rollNow')
@@ -63,7 +55,7 @@ try {
     assert(saved.game.pawns.every((row: number[]) => row.length === 2))
     if (flat) assert.equal(await p.locator('.flat [data-piece]').count(), saved.game.order.length * 2)
     else await p.waitForSelector('.board canvas[data-painted]')
-    if (!bn) {
+    {
       await p.getByLabel('Settings').tap()
       const modes = p.locator('.boardModes')
       assert.equal(await modes.locator('button:disabled').count(), flat ? 2 : 0)
@@ -81,7 +73,7 @@ try {
     await p.waitForTimeout(600)
     if (process.env.SHOTS)
       await p.screenshot({
-        path: process.env.SHOTS + '/sprint-' + (flat ? 'flat' : '3d') + (bn ? '-bn' : '') + '.png',
+        path: process.env.SHOTS + '/sprint-' + (flat ? 'flat' : '3d') + '.png',
       })
     await p.locator('.rollNow').first().tap()
     await p.waitForFunction((key) => JSON.parse(localStorage[key]).game.last !== undefined, localKey)
@@ -93,8 +85,8 @@ try {
     assert.deepEqual(errors, [])
     await ctx.close()
   }
-  assert(sizes[1] <= 0.75 * sizes[0] && sizes[2] <= 0.75 * sizes[0])
-  console.log('Offline Sprint in English and বাংলা, reload and resume OK. Uncompressed cache bytes', sizes)
+  assert(sizes[1] <= 0.75 * sizes[0])
+  console.log('Offline Sprint, reload and resume OK. Uncompressed cache bytes', sizes)
 } finally {
   await browser.close()
   await app.close()

@@ -45,7 +45,9 @@ export type BoardProps = HomeLabelsProps & {
   confirm?: () => void
   top?: boolean
   low?: boolean
-  heat?: number
+  // Set by the quality controller while a hot or slow device recovers.
+  effects?: boolean
+  scale?: number
   flat?: boolean
   reduce?: boolean
   hero?: boolean
@@ -501,7 +503,6 @@ export const Board = memo(
             game={props.game}
             homeNames={props.homeNames}
             active={props.active}
-            bn={props.bn}
             settling={props.settling}
             rot={boardRotation(props.perspective ?? props.me, props.fixed)}
             flat={flat}
@@ -514,7 +515,6 @@ export const Board = memo(
   },
   (a, b) =>
     a.overlay === b.overlay &&
-    a.bn === b.bn &&
     a.settling === b.settling &&
     (a.homeNames === b.homeNames || seats.every((c) => a.homeNames?.[c] === b.homeNames?.[c])) &&
     a.game === b.game &&
@@ -529,7 +529,8 @@ export const Board = memo(
     a.flat === b.flat &&
     a.reduce === b.reduce &&
     a.low === b.low &&
-    a.heat === b.heat &&
+    a.effects === b.effects &&
+    a.scale === b.scale &&
     a.offset === b.offset &&
     a.hero === b.hero &&
     a.onPaint === b.onPaint &&

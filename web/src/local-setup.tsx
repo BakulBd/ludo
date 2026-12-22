@@ -4,14 +4,8 @@ import { defaults, marks, colors, type Rules } from '../../shared/game.ts'
 import { Avatar } from './avatar.tsx'
 import { localStart, randomBelow, loadRoster, saveRoster, type Profile } from './local.ts'
 import type { View } from '../../shared/protocol.ts'
-const cpuNames: [string, string][] = [
-  ['Nova', 'নোভা'],
-  ['Blaze', 'ব্লেজ'],
-  ['Pixel', 'পিক্সেল'],
-  ['Atlas', 'অ্যাটলাস'],
-]
+const cpuNames = ['Nova', 'Blaze', 'Pixel', 'Atlas']
 export function LocalSetup({
-  bn,
   first,
   saved,
   begin,
@@ -20,7 +14,6 @@ export function LocalSetup({
   cpu = false,
   rename,
 }: {
-  bn: boolean
   first: Profile
   saved?: View
   begin: (view: View) => void
@@ -30,9 +23,8 @@ export function LocalSetup({
   // Seat 1 is this device's own player. A new name there becomes the device nickname.
   rename?: (name: string, avatar: number) => void
 }) {
-  const l = (en: string, bnText: string) => (bn ? bnText : en)
-  const robot = (i: number) => l('CPU ' + cpuNames[i][0], cpuNames[i][1])
-  const human = (i: number) => l('Player ', 'খেলোয়াড় ') + (i + 1)
+  const robot = (i: number) => 'CPU ' + cpuNames[i]
+  const human = (i: number) => 'Player ' + (i + 1)
   // People who played here before, so names need typing only once per device.
   const [roster] = useState(loadRoster)
   const person = (i: number): Profile => {
@@ -77,10 +69,8 @@ export function LocalSetup({
   const replace = saved?.game && saved.game.phase !== 'finished'
   return (
     <div className="localSetup">
-      <h2>{cpu ? l('Play vs Computer', 'কম্পিউটারের সঙ্গে খেলুন') : l('Pass & play', 'এক ফোনে খেলুন')}</h2>
-      <small>
-        {l('Works offline · No timer · Auto-save', 'ইন্টারনেট ছাড়াই · সময়সীমা নেই · নিজে থেকেই সেভ হবে')}
-      </small>
+      <h2>{cpu ? 'Play vs Computer' : 'Pass & play'}</h2>
+      <small>Works offline · No timer · Auto-save</small>
       <div className="tabs">
         {[2, 3, 4, 5].map((n) => (
           <button
@@ -92,7 +82,7 @@ export function LocalSetup({
               pick(undefined)
             }}
           >
-            {n === 5 ? '2v2' : n + l('P', ' জন')}
+            {n === 5 ? '2v2' : n + 'P'}
           </button>
         ))}
       </div>
@@ -104,7 +94,7 @@ export function LocalSetup({
               <div className={'localPlayer c' + c}>
                 <button
                   className="pickAvatar"
-                  aria-label={l('Avatar for player ', 'অ্যাভাটার বাছুন ') + (i + 1)}
+                  aria-label={'Avatar for player ' + (i + 1)}
                   onClick={() => pick(edit === i ? undefined : i)}
                 >
                   <Avatar i={p.avatar} />
@@ -112,13 +102,12 @@ export function LocalSetup({
                 </button>
                 <label>
                   <small>
-                    {marks[c]} {l(colors[c], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][c])}{' '}
-                    {team && ' · ' + l('Team ', 'দল ') + (c % 2 ? 'B' : 'A')}
+                    {marks[c]} {colors[c]} {team && ' · ' + 'Team ' + (c % 2 ? 'B' : 'A')}
                   </small>
                   <input
                     maxLength={24}
                     value={p.name}
-                    aria-label={l('Player ', 'খেলোয়াড় ') + (i + 1)}
+                    aria-label={'Player ' + (i + 1)}
                     onFocus={(e) => e.target.select()}
                     onChange={(e) => patch(i, { name: e.target.value })}
                   />
@@ -127,15 +116,11 @@ export function LocalSetup({
                   type="button"
                   className={'seatKind' + (p.bot === undefined ? '' : ' cpu')}
                   aria-pressed={p.bot !== undefined}
-                  aria-label={
-                    (p.bot === undefined ? l('Person', 'মানুষ') : l('Computer', 'কম্পিউটার')) +
-                    ' · ' +
-                    l('tap to switch', 'বদলাতে চাপুন')
-                  }
+                  aria-label={(p.bot === undefined ? 'Person' : 'Computer') + ' · ' + 'tap to switch'}
                   onClick={() => flip(i)}
                 >
                   {p.bot === undefined ? <User size={17} /> : <Bot size={17} />}
-                  <span>{p.bot === undefined ? l('Person', 'মানুষ') : l('CPU', 'সিপিইউ')}</span>
+                  <span>{p.bot === undefined ? 'Person' : 'CPU'}</span>
                 </button>
               </div>
               {i === edit && (
@@ -144,7 +129,7 @@ export function LocalSetup({
                     <button
                       key={j}
                       className={j === p.avatar ? 'chosen' : ''}
-                      aria-label={l('Avatar ', 'অ্যাভাটার ') + (j + 1)}
+                      aria-label={'Avatar ' + (j + 1)}
                       onClick={() => {
                         patch(i, { avatar: j })
                         pick(undefined)
@@ -160,8 +145,8 @@ export function LocalSetup({
         })}
       </div>
       {active.some((p) => p.bot !== undefined) && (
-        <div className="tabs levels" role="group" aria-label={l('Computer skill', 'কম্পিউটারের দক্ষতা')}>
-          {([l('Easy', 'সহজ'), l('Normal', 'মাঝারি'), l('Hard', 'কঠিন')] as const).map((label, k) => (
+        <div className="tabs levels" role="group" aria-label="Computer skill">
+          {(['Easy', 'Normal', 'Hard'] as const).map((label, k) => (
             <button
               type="button"
               key={k}
@@ -190,12 +175,12 @@ export function LocalSetup({
           }}
         >
           <Shuffle size={18} />
-          {l('Shuffle teams', 'দল বদলান')}
+          Shuffle teams
         </button>
       )}
       <details>
         <summary>
-          {l('Game rules', 'খেলার নিয়ম')} <ChevronDown />
+          Game rules <ChevronDown />
         </summary>
         {advanced
           .filter(([k]) => k !== 'ranked' || !team)
@@ -211,38 +196,28 @@ export function LocalSetup({
           ))}
       </details>
       <small>
-        {rules.sprint && l('Sprint · 2 pieces each. ', 'দ্রুত ম্যাচে জনপ্রতি ২ গুটি। ')}
-        {rules.quick
-          ? l('A six within your first three rolls.', 'প্রথম তিন দানে অন্তত একবার ৬।')
-          : l('Every face has an equal chance.', 'প্রতি দানে সব সংখ্যার সমান সম্ভাবনা।')}
+        {rules.sprint && 'Sprint · 2 pieces each. '}
+        {rules.quick ? 'A six within your first three rolls.' : 'Every face has an equal chance.'}
       </small>
       {!valid && (
         <small role="alert">
-          {people
-            ? l('Give everyone a distinct name.', 'সবার জন্য আলাদা নাম দিন।')
-            : l('At least one person must play.', 'অন্তত একজন মানুষকে খেলতে হবে।')}
+          {people ? 'Give everyone a distinct name.' : 'At least one person must play.'}
         </small>
       )}
       <button
         className="gold"
         disabled={!valid}
         onClick={() => {
-          if (
-            replace &&
-            !confirm(
-              l('Replace the saved game on this device?', 'আগের সেভ করা খেলার বদলে নতুন খেলা শুরু করবেন?'),
-            )
-          )
-            return
+          if (replace && !confirm('Replace the saved game on this device?')) return
           saveRoster(active)
           if (active[0].bot === undefined) rename?.(active[0].name.trim(), active[0].avatar)
           begin(localStart(active, team ? 'teams' : 'classic', rules))
         }}
       >
         <Play />
-        {l('Start game', 'খেলা শুরু করুন')}
+        Start game
       </button>
-      {offlineReady && <small>{l('Ready to reopen offline', 'ইন্টারনেট ছাড়াই আবার খুলতে পারবেন')}</small>}
+      {offlineReady && <small>Ready to reopen offline</small>}
     </div>
   )
 }

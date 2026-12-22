@@ -22,6 +22,8 @@ export type Room = {
   paused: number
   clockPaused?: boolean
   noSpectators?: boolean
+  // A moderator can quiet spectator reactions without closing the audience.
+  quietAudience?: boolean
   viewingLocked?: boolean
 }
 export type ResumeMatch = {
@@ -50,6 +52,8 @@ export type Message = {
   body: string
   // Live messages only: the sender's seat, so the board can show the message at that corner.
   seat?: number
+  // Sent by the game's staff from the admin panel, never by a player.
+  staff?: true
 }
 export type Cmd =
   | 'spectate'
@@ -147,11 +151,16 @@ export type ServerHealth = {
   slow: number
   timeouts: number
 }
-export type ChatEntry = Pick<Message, 'id' | 'stamp' | 'avatar' | 'name' | 'body'> & { code: string }
+// Reactions from people without a seat. They never look like a player's own reaction.
+export type Cheer = { from: 'audience' | 'staff'; emoji: number; at: number }
+export type ChatEntry = Pick<Message, 'id' | 'stamp' | 'avatar' | 'name' | 'body' | 'staff' | 'seat'> & {
+  code: string
+}
 export type ChatPage = { items: ChatEntry[]; more: boolean }
 export type WatchEvent =
   | { kind: 'state'; room: AdminRoom; time: number; initial?: ChatPage }
   | { kind: 'reaction'; i: number; emoji: number; at: number }
+  | ({ kind: 'cheer' } & Cheer)
   | { kind: 'message'; message: ChatEntry }
   | { kind: 'delete'; id: number }
   | { kind: 'clear' | 'end' }
@@ -168,6 +177,7 @@ export type AdminRoom = Omit<View, 'game'> & {
   expires: number
   autoAt: number
 }
+export const staffName = 'Orbit staff'
 export type Role = 'viewer' | 'moderator' | 'owner'
 export type Report = {
   role: Role

@@ -8,24 +8,9 @@ import { randomUUID, scryptSync } from 'node:crypto'
 import { defaults, start } from '../shared/game.ts'
 import { week, type ArchivePage, type RoundDetail } from '../shared/history.ts'
 import { placeOf, pointsFor, type RankingAdmin, type Standings } from '../shared/standings.ts'
-import { boardDensity } from '../web/src/quality.ts'
 import { choose } from '../server/bot.ts'
 import { boot, client, group, origin } from './client.ts'
 
-test('thermal recovery keeps small boards crisp, with a bounded cost on high DPI', () => {
-  for (const edge of [156, 268, 384, 640, 1024, 1792, 3792]) {
-    for (const dpr of [1, 1.5, 2, 3, 4]) {
-      const full = boardDensity(edge, dpr)
-      assert(full >= 1 && full <= 2.5)
-      assert(edge * full <= Math.max(2048, edge))
-      assert.equal(boardDensity(edge, dpr, false, 1), full)
-      assert(boardDensity(edge, dpr, false, 2) <= full)
-      assert(boardDensity(edge, dpr, false, 3) <= boardDensity(edge, dpr, true))
-    }
-  }
-  assert.equal(boardDensity(384, 1), 2)
-  assert.equal(boardDensity(384, 3, false, 2), 1.8)
-})
 test('placements exclude unfinished players and give both partners the same medals', () => {
   const g = start(randomUUID(), 'classic', defaults, [0, 1, 2, 3], 2, Date.now())
   g.ranks = [3, 1]

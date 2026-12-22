@@ -347,15 +347,16 @@ test('Discord SQLite restart preserves mixed game, seat and instance but invalid
   assert.equal(rejoin.game?.id, game.id)
   assert.equal((await (await client(f.url, web.cookie)).cmd('sync', { code })).state!.game?.id, game.id)
 })
-test('Public terms, privacy and installation are readable without a session, in English and Bangla', async (t) => {
+test('Public terms, privacy and installation are readable without a session', async (t) => {
   const f = await boot(t, undefined, 'disabled')
   for (const path of ['/terms', '/privacy', '/discord']) {
-    for (const bn of [false, true]) {
-      const response = await fetch(f.url + path + (bn ? '?lang=bn' : ''))
+    // Shared links may still carry the former language option.
+    for (const query of ['', '?lang=bn']) {
+      const response = await fetch(f.url + path + query)
       assert.equal(response.status, 200)
       assert(!response.headers.has('set-cookie'))
       const html = await response.text()
-      assert(html.includes('<html lang="' + (bn ? 'bn' : 'en') + '">'))
+      assert(html.includes('<html lang="en">'))
       assert(html.includes('https://ludo.cloudclone.io' + path))
       assert(!html.includes('<script'))
       if (path === '/discord')
@@ -587,7 +588,6 @@ test('web and Discord viewers follow a full match without a seat, private chat, 
     'chat',
     'history',
     'profile',
-    'react',
     'rules',
     'rematch',
     'start',
@@ -599,6 +599,9 @@ test('web and Discord viewers follow a full match without a seat, private chat, 
     assert.equal(r.error, 'observer', cmd)
     assert(!r.state && !r.messages)
   }
+  const cheer = await web.cmd('react', { emoji: 0 })
+  assert.equal(cheer.error, undefined, 'spectators can react')
+  assert(!cheer.state && !cheer.messages)
   assert.equal((await p.cmd('audience', { open: false })).error, 'host')
   assert.equal((await h.cmd('spectate')).error, 'playing')
   const actor = [h, p, p2, p3].find((o) => o.v.me === g.turn)!

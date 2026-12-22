@@ -1,5 +1,5 @@
 import type { Server, Socket } from 'socket.io'
-import type { View } from '../shared/protocol.ts'
+import type { Cheer, View } from '../shared/protocol.ts'
 import type { RecordRoom } from './service.ts'
 
 // Separate transport room: no player messages, chat history, receipts,
@@ -63,6 +63,12 @@ export function spectators(io: Server, clock: () => number, project: (r: RecordR
     },
     react(code: string, i: number, emoji: number, at: number) {
       if (count(code)) io.to(key(code)).emit('reaction', { code, i, emoji, at })
+    },
+    // One event for players and spectators, so everyone sees a cheer at the same moment.
+    cheer(code: string, cheer: Cheer) {
+      io.to(code)
+        .to(key(code))
+        .emit('cheer', { code, ...cheer })
     },
   }
 }

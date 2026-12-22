@@ -54,7 +54,7 @@ try {
     assert.equal(await mine.getAttribute('data-corner'), '3')
     assert((await mine.innerText()).includes(colors[i ? 1 : 3]))
     assert(await mine.locator('em').isVisible())
-    const color = (await p.locator('.turnColor').innerText()).split(' ').at(-1)!
+    const color = (await p.locator('.turnColor').innerText()).split(/\s+/).at(-1)!
     assert((await p.locator('.score.active').innerText()).includes(color))
   }
   await host.getByLabel('Room chat').click()
@@ -78,7 +78,7 @@ try {
       await back.waitForSelector('.choices button')
       assert.equal(await back.locator('.die').getAttribute('aria-label'), die)
       assert.equal(await back.locator('.turnColor').innerText(), current)
-      await back.getByText('Your turn', { exact: true }).waitFor()
+      await back.locator('.turn.mine').waitFor()
       await back.getByLabel('Room chat').click()
       await back.getByText('See you soon').waitFor()
       await back.keyboard.press('Escape')

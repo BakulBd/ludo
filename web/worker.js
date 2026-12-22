@@ -1,6 +1,6 @@
-const lite=new URL(self.location.href).searchParams.get('lite')==='1'
-const cacheKey=version+(lite?'-lite':'')
-const offline=lite?shell.filter(path=>!/^\/assets\/(models|scene|dice)-/.test(path)):shell
+const lite = new URL(self.location.href).searchParams.get('lite') === '1'
+const cacheKey = version + (lite ? '-lite' : '')
+const offline = lite ? shell.filter((path) => !/^\/assets\/(models|scene|dice)-/.test(path)) : shell
 // Only the public game shell belongs in Cache Storage. Never cache seats, invites, API or admin responses.
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheKey).then((cache) => cache.addAll(offline)))
@@ -18,7 +18,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request,
     url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== self.location.origin || !offline.includes(url.pathname)) return
-  const entry = url.pathname === '/' || url.pathname === '/bn'
+  const entry = url.pathname === '/'
   if (entry && req.mode !== 'navigate') return
   event.respondWith(
     (async () => {

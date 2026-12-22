@@ -11,6 +11,8 @@ export type DiceProps = {
   reduce: boolean
   flat: boolean
   offset: number
+  // Render resolution, as a share of the full one.
+  scale?: number
 }
 export function Pips({ skin, face, at, offset, reduce }: DiceProps) {
   const id = useId()
@@ -46,12 +48,12 @@ export function Pips({ skin, face, at, offset, reduce }: DiceProps) {
         </linearGradient>
         <linearGradient id={id + 'pip'} x1="0" x2="0" y1="0" y2="1">
           <stop stopColor="#150d23" />
-          <stop offset=".32" stopColor={skins[skin][3]} />
-          <stop offset=".8" stopColor={skins[skin][3]} />
+          <stop offset=".32" stopColor={skins[skin][2]} />
+          <stop offset=".8" stopColor={skins[skin][2]} />
           <stop offset="1" stopColor="#927978" />
         </linearGradient>
       </defs>
-      <rect width="60" height="60" rx="10" fill={skins[skin][2]} />
+      <rect width="60" height="60" rx="10" fill={skins[skin][1]} />
       <rect width="60" height="60" rx="10" fill={'url(#' + id + ')'} />
       <rect x="2" y="1.5" width="56" height="55" rx="9" fill="none" stroke="#fff6" strokeWidth="1.4" />
       {marks.map((j) => (

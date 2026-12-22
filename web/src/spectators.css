@@ -60,30 +60,20 @@
   }
 }
 @media (max-width: 480px), (max-height: 450px) and (max-width: 680px) {
-  .app:is(.playing, .waiting) header:has(> .audienceButton) {
+  .app.waiting header:has(> .audienceButton) {
     display: flex;
     justify-content: space-between;
     column-gap: clamp(1px, 0.8vw, 5px);
     min-width: 0;
     box-sizing: border-box;
   }
-  .app:is(.playing, .waiting) header:has(> .audienceButton) .tools {
+  .app.waiting header:has(> .audienceButton) .tools {
     display: contents;
   }
-  .app:is(.playing, .waiting) header:has(> .audienceButton) :is(.icon, .language, .chatBtn) {
-    min-width: 0;
-    flex: 1 1 0;
-    padding-inline: 0;
-    max-width: 46px;
+  .app.waiting header:has(> .audienceButton) .chatBtn .icon {
     width: 100%;
   }
-  .app:is(.playing, .waiting) header:has(> .audienceButton) :is(.language svg, .goHome span) {
-    display: none;
-  }
-  .app:is(.playing, .waiting) header:has(> .audienceButton) .chatBtn .icon {
-    width: 100%;
-  }
-  .app:is(.playing, .waiting) header:has(> .audienceButton) svg {
+  .app.waiting header:has(> .audienceButton) svg {
     max-width: 72%;
   }
 }
@@ -293,97 +283,6 @@ dialog[open] section:has(.inviteLink) :is(h2, h3) {
 dialog button > svg:not(.avatar) {
   pointer-events: none;
 }
-@media (min-aspect-ratio: 1/1) {
-  .app.playing:not(.tabletop) header:has(> .audienceButton) {
-    justify-content: space-between;
-    column-gap: clamp(1px, 0.3vw, 4px);
-    min-width: 0;
-  }
-  .app.playing:not(.tabletop) header:has(> .audienceButton) .tools {
-    display: contents;
-  }
-  .app.playing:not(.tabletop) header:has(> .audienceButton) :is(.icon, .tools .language, .goHome) {
-    flex: 1 1 0;
-    width: 100%;
-    min-width: 0;
-    max-width: 46px;
-    padding-inline: 0;
-  }
-  .app.playing:not(.tabletop)
-    header:has(> .audienceButton)
-    :is(.goHome span, .audienceButton span, .language svg) {
-    display: none;
-  }
-  .app.playing:not(.tabletop) header:has(> .audienceButton) .audienceButton {
-    gap: 0;
-  }
-  .app.playing:not(.tabletop) header:has(> .audienceButton) .audienceButton b {
-    position: absolute;
-    bottom: -1px;
-    right: -1px;
-    min-width: 15px;
-    padding: 1px 3px;
-    border-radius: 12px;
-    border: 1px solid #8c83c6;
-    font-size: 11px;
-    background: #16152e;
-  }
-}
-@media (max-width: 260px), (min-aspect-ratio: 1/1) and (max-width: 710px) {
-  .app.activity:is(.waiting, .playing) header:has(.audienceButton) .tools .language {
-    font-size: 0;
-    gap: 0;
-  }
-  .app.activity:is(.waiting, .playing) header:has(.audienceButton) .tools .language svg {
-    display: block;
-  }
-}
-
-.playing .score:has(.watchAngle) {
-  position: relative;
-}
-.playing .score .watchAngle {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 0;
-  background: transparent;
-  border-radius: inherit;
-  color: #d4ecff;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.watchAngle svg {
-  position: absolute;
-  bottom: 0;
-  right: 4px;
-  border-radius: 8px;
-  background: #121331;
-  border: 1px solid currentColor;
-  width: 18px;
-  height: 13px;
-  padding: 0 1px;
-}
-.playing .score .watchAngle:focus-visible {
-  outline: 2px solid white;
-  outline-offset: -3px;
-}
-@media (hover: hover) {
-  .playing .score .watchAngle:hover {
-    background: #bfcaff17;
-  }
-}
-@media (max-width: 360px), (max-height: 500px) {
-  .watchAngle svg {
-    display: none;
-  }
-  .playing .score .watchAngle[aria-pressed='true'] {
-    box-shadow: inset 0 -2px 0 #d4ecff;
-  }
-}
 .inviteSheet .angleHelp {
   padding-left: 10px;
   border-left: 2px solid #90afff;
@@ -436,5 +335,21 @@ dialog button > svg:not(.avatar) {
   .lobby .seat:enabled:not(.swapping):hover {
     border-color: var(--c);
     filter: brightness(1.15);
+  }
+}
+
+@media (max-width: 480px), (max-height: 450px) and (max-width: 680px) {
+  .app.waiting header:has(> .audienceButton) :is(.icon, .chatBtn) {
+    min-width: 0;
+    flex: 1 1 0;
+    padding-inline: 0;
+    max-width: 46px;
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px), (max-height: 450px) and (max-width: 680px) {
+  .app.waiting header:has(> .audienceButton) :is(.goHome span) {
+    display: none;
   }
 }

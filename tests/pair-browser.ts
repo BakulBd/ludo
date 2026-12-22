@@ -82,9 +82,9 @@ try {
     })
     p.setDefaultTimeout(18000)
     await p.context().addCookies([{ url, name: 'orbit', value: cookie, httpOnly: true }])
-    await p.addInitScript((second) => {
-      localStorage.settings = JSON.stringify({ flat: false, auto: false, preview: false, bn: second })
-    }, second)
+    await p.addInitScript(() => {
+      localStorage.settings = JSON.stringify({ flat: false, auto: false, preview: false })
+    })
     await p.goto(url + '/r/' + code)
     await p.waitForSelector('.board canvas')
     await p.waitForSelector('.die canvas[data-painted]')
@@ -95,7 +95,7 @@ try {
     assert.equal(labels.length, second ? 2 : 1)
     assert.doesNotMatch(
       [await p.locator('.choices').innerText(), await p.locator('.hint').innerText(), ...labels].join(' '),
-      /capture|share square|safe landing|finish|কাট|নিরাপদ|একই ঘর|✦|★/i,
+      /capture|share square|safe landing|finish|✦|★/i,
     )
     if (second) assert.equal(labels[0]!.replace('1', '2'), labels[1])
     await p.waitForTimeout(1300)

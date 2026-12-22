@@ -31,7 +31,7 @@ try {
       ({ i, name }) => {
         localStorage.nick = name
         localStorage.avatar = String(i)
-        localStorage.settings = JSON.stringify({ flat: true, auto: false, reduce: true, bn: i === 2 })
+        localStorage.settings = JSON.stringify({ flat: true, auto: false, reduce: true })
       },
       { i, name },
     )

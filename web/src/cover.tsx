@@ -2,12 +2,12 @@ import { memo, useCallback, useEffect, useState } from 'react'
 import { Board, available } from './board.tsx'
 import { coverPosition, coverStep } from './showcase.ts'
 
-type Props = { flat: boolean; low: boolean; reduce: boolean; paused: boolean; bn: boolean }
+type Props = { flat: boolean; low: boolean; reduce: boolean; paused: boolean }
 const opening = coverPosition()
 
 // Start only when the actual renderer is visible. The canvas returns to demand
 // rendering after one capture. A new run requires an explicit tap or keypress.
-export const Showcase = memo(function Showcase({ flat, low, reduce, paused, bn }: Props) {
+export const Showcase = memo(function Showcase({ flat, low, reduce, paused }: Props) {
   const [painted, setPainted] = useState(false)
   const onPaint = useCallback(() => setPainted(true), [])
   const [game, show] = useState(opening)
@@ -47,7 +47,7 @@ export const Showcase = memo(function Showcase({ flat, low, reduce, paused, bn }
       document.removeEventListener('visibilitychange', sync)
     }
   }, [game, ready, run, still, paused])
-  const label = bn ? 'পাশা ও গুটির চাল আবার দেখুন' : 'Replay the dice roll and capture'
+  const label = 'Replay the dice roll and capture'
   return (
     <Board
       hero

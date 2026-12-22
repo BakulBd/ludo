@@ -8,12 +8,24 @@ import { webLanding } from './source.ts'
 import { Playback } from './playback.ts'
 import { activityOrigin, website } from '../../shared/discord.ts'
 import type { Activity } from './discord.ts'
-import { lazy as ReactLazy, useCallback, useEffect, useState, useRef, Suspense, type ReactNode } from 'react'
+import {
+  lazy as ReactLazy,
+  useCallback,
+  useEffect,
+  useState,
+  useRef,
+  Suspense,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  BatteryCharging,
   BookOpen,
+  Gem,
   Eye,
   EyeOff,
+  ShieldCheck,
   Sparkles,
   Star,
   Gamepad2,
@@ -38,7 +50,6 @@ import {
   Shuffle,
   Check,
   ArrowLeft,
-  Globe2,
   Dices,
   UsersRound,
   Pencil,
@@ -68,6 +79,8 @@ import {
   normalize,
   alphabet,
   reactions,
+  staffName,
+  type Cheer,
   type ResumeMatch,
   type Request,
   type Reply,
@@ -79,10 +92,21 @@ import { tumbleMs, forcedMoveMs } from '../../shared/timing.ts'
 import { pulse, stopPulse } from './haptics.ts'
 import { buzz } from './soundtrack.ts'
 import { socket, send, silence, sound, cue, voice, unlock, muteAudio, fetchMatches } from './net.ts'
+import { graphicsModes, rates, type Graphics } from './quality.ts'
+import {
+  lost3D as lost3DView,
+  offeredRates,
+  recentFrames,
+  setStill,
+  skipTime,
+  step,
+  useQuality,
+} from './frames.ts'
 import { choose } from '../../shared/ai.ts'
 import { Fx } from './fx.tsx'
 import { Board, Dice, available, boardCorner, moveOptions } from './board.tsx'
 import { useFullscreen } from './fullscreen.ts'
+import { useLayout } from './layout.ts'
 import { LocalSetup } from './local-setup.tsx'
 import { loadLocal, localKey, localCode, localStep, humans } from './local.ts'
 import { Avatar } from './avatar.tsx'
@@ -92,11 +116,11 @@ import { Showcase } from './cover.tsx'
 import { Sky } from './sky.tsx'
 import '@fontsource-variable/nunito'
 import '@fontsource-variable/baloo-2'
-import '@fontsource-variable/noto-sans-bengali'
 import './style.css'
 import './mobile.css'
 import './finish.css'
 import './spectators.css'
+import './match.css'
 
 // Some embedded and privacy browsers block storage even on property access.
 function readSetting(key: string) {
@@ -115,7 +139,11 @@ function remember(key: string, value: string | number) {
 }
 function storedSettings() {
   try {
-    return JSON.parse(readSetting('settings') || '{}')
+    const saved = JSON.parse(readSetting('settings') || '{}')
+    // Low graphics became Battery saver.
+    if (!graphicsModes.includes(saved.graphics)) saved.graphics = saved.low ? 'saver' : 'auto'
+    if (!rates.includes(saved.fps)) saved.fps = 60
+    return saved
   } catch {
     return {}
   }
@@ -130,7 +158,7 @@ function context() {
   }
   return {
     guide,
-    lang: document.documentElement.lang === 'bn' ? 'bn' : 'en',
+    lang: 'en',
     device: matchMedia('(pointer:coarse)').matches ? 'mobile' : 'desktop',
     qa: navigator.webdriver,
   }
@@ -153,43 +181,36 @@ const initial =
     : ''
 const watchInvite = (s: string) => /[?&]watch=1(?:[&#]|$)/.test(s)
 const watchingURL = !!initial && watchInvite(location.search)
-const errors: Record<string, [string, string]> = {
-  discordTimeout: [
-    'Discord is taking a while. Reopen this Activity or retry.',
-    'Discord সাড়া দিচ্ছে না। আবার চেষ্টা করুন।',
-  ],
-  discordConsent: [
-    'Discord authorization was cancelled or unavailable. Try again with basic access.',
-    'Discord অনুমোদন বাতিল হয়েছে অথবা পাওয়া যায়নি। সীমিত অনুমতি দিয়ে আবার চেষ্টা করুন।',
-  ],
-  discordAccess: [
-    'Could not verify this Discord session. Reopen the Activity.',
-    'Discord সংযোগ যাচাই হয়নি। Activity আবার খুলুন।',
-  ],
-  discordSetup: ['Discord access is not configured on this server.', 'এই সার্ভারে Discord সেটআপ সম্পূর্ণ হয়নি।'],
-  muted: ['Chat and reactions are muted for this seat', 'এই আসনের চ্যাট ও ইমোজি বন্ধ আছে'],
-  viewEnded: ['Viewing has ended', 'দেখা শেষ হয়েছে'],
-  observer: ['Spectators can only watch', 'দর্শকেরা শুধু খেলা দেখতে পারেন'],
-  audienceFull: ['The spectator area is full', 'দর্শকের সব জায়গা পূর্ণ'],
-  private: ['Spectators are disabled in this room', 'এই রুমে দর্শক প্রবেশ বন্ধ'],
-  playing: ['You have a seat here. Resume the match instead.', 'এখানে আপনার আসন আছে। খেলায় ফিরুন।'],
-  locked: ['The lobby is locked', 'লবিতে নতুন করে যোগ দেওয়া বন্ধ'],
-  maintenance: ['New rooms are temporarily paused', 'আপাতত নতুন রুম খোলা বন্ধ'],
-  teamFull: ['This team is full. Choose the other team.', 'এই দলে জায়গা নেই। অন্য দল বাছুন।'],
-  expired: ['Room not found or expired', 'রুম পাওয়া যায়নি বা মেয়াদ শেষ'],
-  seat: ['Your seat is unavailable', 'আপনার আসনটি আর নেই'],
-  invalid: ['Enter a valid six-character code', 'সঠিক ছয় অক্ষরের কোড দিন'],
-  host: ['Only the host can do that', 'শুধু হোস্ট এটি করতে পারবেন'],
-  full: ['Room is full', 'রুমে আর জায়গা নেই'],
-  started: ['Match already started', 'খেলা শুরু হয়ে গেছে'],
-  slow: ['Too many attempts. Try again shortly.', 'একটু পরে আবার চেষ্টা করুন'],
-  stale: ['Table updated. Try again.', 'বোর্ড বদলেছে। আবার চেষ্টা করুন'],
-  server: ['Connection interrupted. Try again.', 'সংযোগে সমস্যা। আবার চেষ্টা করুন'],
-  turn: ['Wait for your turn', 'আপনার পালার জন্য অপেক্ষা করুন'],
-  illegal: ['Choose a highlighted piece', 'চিহ্নিত গুটি বাছুন'],
-  players: ['More players needed', 'আরও খেলোয়াড় দরকার'],
-  name: ['Enter a nickname', 'একটি ডাকনাম দিন'],
-  offline: ['Waiting for reconnection', 'আবার সংযোগের অপেক্ষায়'],
+const errors: Record<string, string> = {
+  discordTimeout: 'Discord is taking a while. Reopen this Activity or retry.',
+  discordConsent: 'Discord authorization was cancelled or unavailable. Try again with basic access.',
+  discordAccess: 'Could not verify this Discord session. Reopen the Activity.',
+  discordSetup: 'Discord access is not configured on this server.',
+  muted: 'Chat and reactions are muted for this seat',
+  viewEnded: 'Viewing has ended',
+  observer: 'Spectators can only watch',
+  quiet: 'Spectator reactions are off in this room',
+  crowd: 'Lots of reactions right now. Try again in a moment.',
+  audienceFull: 'The spectator area is full',
+  private: 'Spectators are disabled in this room',
+  playing: 'You have a seat here. Resume the match instead.',
+  locked: 'The lobby is locked',
+  maintenance: 'New rooms are temporarily paused',
+  teamFull: 'This team is full. Choose the other team.',
+  expired: 'Room not found or expired',
+  seat: 'Your seat is unavailable',
+  invalid: 'Enter a valid six-character code',
+  host: 'Only the host can do that',
+  full: 'Room is full',
+  started: 'Match already started',
+  slow: 'Too many attempts. Try again shortly.',
+  stale: 'Table updated. Try again.',
+  server: 'Connection interrupted. Try again.',
+  turn: 'Wait for your turn',
+  illegal: 'Choose a highlighted piece',
+  players: 'More players needed',
+  name: 'Enter a nickname',
+  offline: 'Waiting for reconnection',
 }
 function Modal({ close, children, label }: { close: () => void; children: ReactNode; label?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -223,12 +244,7 @@ function Modal({ close, children, label }: { close: () => void; children: ReactN
       }}
     >
       <section>
-        <button
-          className="close icon"
-          aria-label={label ? (document.documentElement.lang === 'bn' ? 'বন্ধ করুন' : 'Close') : '×'}
-          title={document.documentElement.lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
-          onClick={close}
-        >
+        <button className="close icon" aria-label={label ? 'Close' : '×'} title={'Close'} onClick={close}>
           <X />
         </button>
         {children}
@@ -237,7 +253,6 @@ function Modal({ close, children, label }: { close: () => void; children: ReactN
   )
 }
 const prefs = {
-  bn: false,
   mute: false,
   top: false,
   reduce: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -245,18 +260,33 @@ const prefs = {
   // Off means one tap moves a piece, as most mobile Ludo apps do.
   preview: false,
   vibrate: false,
-  low: false,
-  flat: !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
+  showFps: false,
+  flat: false,
+  graphics: 'auto' as Graphics,
+  fps: 60,
 }
-type Pref = keyof typeof prefs
+type Pref = Exclude<keyof typeof prefs, 'graphics' | 'fps'>
 type BoardMode = 'angled' | 'top' | 'flat'
+// Written straight to the page, so measuring does not re-render the match.
+function FrameRate() {
+  const label = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const spans = recentFrames()
+      if (!label.current) return
+      const fps = spans.length > 4 ? Math.round((1000 * spans.length) / spans.reduce((a, b) => a + b)) : 0
+      // A still board draws nothing. That is a rest, not a slow frame rate.
+      label.current.textContent = (fps ? fps + ' fps' : 'idle') + (step() ? ' · −' + step() : '')
+    }, 500)
+    return () => clearInterval(timer)
+  }, [])
+  return <span ref={label} className="frameRate" aria-hidden="true" />
+}
 function App() {
   const [opt, setOpt] = useState<typeof prefs>(() => ({
     ...prefs,
     ...storedSettings(),
-    ...(!embedded && location.pathname === '/bn' ? { bn: true } : {}),
   }))
-  const l = (en: string, bn: string) => (opt.bn ? bn : en)
   useEffect(() => {
     muteAudio(opt.mute)
   }, [opt.mute])
@@ -270,14 +300,6 @@ function App() {
     if (key === 'vibrate') {
       if (next.vibrate) pulse([12, 60, 14])
       else stopPulse()
-    }
-    if (
-      key === 'bn' &&
-      !embedded &&
-      !current.current &&
-      (location.pathname === '/' || location.pathname === '/bn')
-    ) {
-      history.replaceState(history.state, '', next.bn ? '/bn' : '/')
     }
     saveOptions(next)
   }
@@ -345,16 +367,7 @@ function App() {
   const [angle, setAngle] = useState<{ game: string; seat: number }>()
   const [viewers, showViewers] = useState(0)
   const watching = !!r?.spectating
-  const [heat, setHeat] = useState(0)
-  useEffect(() => {
-    if (!embedded) return
-    const thermal = (e: Event) => {
-      const level = (e as CustomEvent<number>).detail
-      if ([0, 1, 2, 3].includes(level)) setHeat(level)
-    }
-    addEventListener('orbit-thermal', thermal)
-    return () => removeEventListener('orbit-thermal', thermal)
-  }, [])
+  const { plan, best } = useQuality(opt.graphics, opt.fps)
   const [activityStatus, setActivityStatus] = useState(embedded ? 'loading' : '')
   const activityPaused = useRef(false)
   const activityJoin = useRef<(code?: string, newTable?: boolean) => void>(() => {})
@@ -384,26 +397,60 @@ function App() {
     bubbles = useRef(new Map<number, number>()),
     peekTimers = useRef(new Map<number, number>()),
     sentReactions = useRef<number[]>([])
+  // Reactions from spectators and staff. They rise from the edge of the board, never from a player's home.
+  const [cheers, setCheers] = useState<{ id: number; from: Cheer['from']; emoji: number; x: number }[]>([])
+  const cheerTimers = useRef(new Set<number>())
+  const lastCheer = useRef({ id: 0, heard: 0 })
   function resetReactions() {
-    for (const timer of [...bubbles.current.values(), ...peekTimers.current.values()]) clearTimeout(timer)
+    for (const timer of [...bubbles.current.values(), ...peekTimers.current.values(), ...cheerTimers.current])
+      clearTimeout(timer)
+    cheerTimers.current.clear()
+    setCheers([])
     bubbles.current.clear()
     peekTimers.current.clear()
     playFx([])
     setPeeks([])
   }
+  function cheer(from: Cheer['from'], emoji: number, delay: number) {
+    const game = current.current?.game?.id
+    if (!game || document.hidden) return
+    const later = (run: () => void, ms: number) => {
+      const timer = window.setTimeout(() => {
+        cheerTimers.current.delete(timer)
+        run()
+      }, ms)
+      cheerTimers.current.add(timer)
+    }
+    later(() => {
+      if (current.current?.game?.id !== game || document.hidden || opened.current) return
+      const id = ++lastCheer.current.id
+      // Neighbouring cheers use different lanes, so they stay readable.
+      setCheers((old) => [...old.slice(-5), { id, from, emoji, x: 26 + ((id * 17) % 49) }])
+      // A busy audience is heard now and then instead of for every single emoji.
+      if (!pref.current.mute && (from === 'staff' || Date.now() - lastCheer.current.heard > 1500)) {
+        lastCheer.current.heard = Date.now()
+        voice(emoji, -1)
+      }
+      later(() => setCheers((old) => old.filter((c) => c.id !== id)), from === 'staff' ? 2600 : 2000)
+    }, delay)
+  }
   // A chat message also shows for a moment at the sender's corner of the board, as a speech bubble.
+  // Seat -1 is a message from staff: it shows in the middle and stays longer.
   function peek(i: number, text: string, id: number) {
     const g = current.current?.game
-    if (!g || g.phase === 'finished' || !g.order.includes(i)) return
+    if (!g || g.phase === 'finished' || (i >= 0 && !g.order.includes(i))) return
     clearTimeout(peekTimers.current.get(i))
     const at = Date.now()
     setPeeks((old) => [...old.filter((b) => b.i !== i), { i, at, text, id }])
     peekTimers.current.set(
       i,
-      window.setTimeout(() => {
-        peekTimers.current.delete(i)
-        setPeeks((old) => old.filter((b) => b.i !== i))
-      }, 3600),
+      window.setTimeout(
+        () => {
+          peekTimers.current.delete(i)
+          setPeeks((old) => old.filter((b) => b.i !== i))
+        },
+        i < 0 ? 7000 : 3600,
+      ),
     )
   }
   // The server takes 3 reactions in 4 seconds. Pausing the tray here avoids an error toast.
@@ -461,11 +508,17 @@ function App() {
     joining && (watchInvite(code) || (!!initial && cn === initial && watchInvite(location.search)))
   const local = r?.code === localCode
   const full = useFullscreen(!!r?.game)
+  const layout = useLayout()
   const g = r?.game,
     me = r?.me ?? 3,
     host = r?.players[me]?.host,
     team = r?.mode === 'teams',
     last = g?.last
+  const graphicsNames: Record<Graphics, string> = {
+    auto: 'Auto',
+    ultra: 'Ultra',
+    saver: 'Battery saver',
+  }
   const [playback] = useState(
     () =>
       new Playback(presentRoom, (draw) => {
@@ -491,7 +544,8 @@ function App() {
       frame = requestAnimationFrame(sample)
     }
     frame = requestAnimationFrame(sample)
-    const host = window as Window & { orbitDiagnostics?: () => unknown }
+    const host = window as Window & { orbitDiagnostics?: () => unknown; orbitSkip?: typeof skipTime }
+    host.orbitSkip = skipTime
     host.orbitDiagnostics = () => ({
       ...playback.stats.summary(),
       activeFrames: spans.length,
@@ -500,6 +554,7 @@ function App() {
     return () => {
       cancelAnimationFrame(frame)
       delete host.orbitDiagnostics
+      delete host.orbitSkip
     }
   }, [playback])
   const now = tick + offset.current,
@@ -520,28 +575,33 @@ function App() {
   const optionsByPosition = moveOptions(g, choices, sel)
   const forced = optionsByPosition.size === 1
   const name = (i: number) => r?.players[i]?.name || '',
-    color = (i: number) => l(colors[i], ['লাল', 'হলুদ', 'সবুজ', 'নীল'][i])
-  const mode = (t: boolean) => (t ? l('Teams · 2v2', 'দল · ২ বনাম ২') : l('Classic', 'ক্লাসিক'))
+    color = (i: number) => colors[i]
+  const mode = (t: boolean) => (t ? 'Teams · 2v2' : 'Classic')
   const toast = (msg: string, duration = 3200) => {
     setNotice(msg)
     clearTimeout(timeout.current)
     timeout.current = window.setTimeout(() => setNotice(''), duration)
   }
   const [lost3D, setLost3D] = useState(false)
-  const fallback = useCallback(() => setLost3D(true), [])
+  const retries = useRef({ game: '', count: 0 })
+  const fallback = useCallback(() => {
+    lost3DView()
+    setLost3D(true)
+  }, [])
   const offlineLite = !navigator.onLine && !cached3D && (opt.flat || lost3D)
   const canRender3D = !offlineLite && (!(g || modal === 'options') || available())
   const flat = opt.flat || lost3D || !canRender3D
   const boardMode: BoardMode = flat ? 'flat' : opt.top ? 'top' : 'angled'
   const views: Record<BoardMode, string> = {
-    angled: l('Angled 3D', 'তির্যক ৩ডি'),
-    top: l('Top view', 'ওপর থেকে'),
-    flat: l('2D board', '২ডি বোর্ড'),
+    angled: 'Angled 3D',
+    top: 'Top view',
+    flat: '2D board',
   }
   const nextView = boardMode === 'angled' ? 'top' : boardMode === 'top' ? 'flat' : 'angled'
   function chooseView(mode: BoardMode) {
     if (!canRender3D && mode !== 'flat') return
     setLost3D(false)
+    retries.current.count = 0
     saveOptions({ ...opt, top: mode === 'top', flat: mode === 'flat' })
     if (!modal) toast(views[mode], 1350)
   }
@@ -581,7 +641,7 @@ function App() {
       try {
         localStorage.setItem(localKey, JSON.stringify(state))
       } catch {
-        toast(l('Storage unavailable. Keep this tab open.', 'সেভ করা যায়নি। এই ট্যাব খোলা রাখুন।'))
+        toast('Storage unavailable. Keep this tab open.')
       }
     }
     setSaved(state)
@@ -653,11 +713,7 @@ function App() {
       resetReactions()
     }
     if (!state.spectating && state.game && old?.game?.id === state.game.id && old.me !== state.me) {
-      toast(
-        pref.current.bn
-          ? 'আপনার নতুন রং ' + ['লাল', 'হলুদ', 'সবুজ', 'নীল'][state.me]
-          : 'You are now ' + colors[state.me],
-      )
+      toast('You are now ' + colors[state.me])
     }
     if (old?.game?.id !== state.game?.id || old?.me !== state.me) {
       resetReactions()
@@ -1015,7 +1071,7 @@ function App() {
           home()
           if (watching) {
             if (embedded) setActivityStatus('viewEnded')
-            else toast(pref.current.bn ? 'দেখা শেষ হয়েছে' : 'Viewing ended')
+            else toast('Viewing ended')
           }
         }
       })
@@ -1026,7 +1082,11 @@ function App() {
         if (document.hidden) return
         if (!pref.current.mute) cue('chat')
         if (pref.current.vibrate) pulse([10], true)
-        if (e.message.seat !== undefined && !opened.current)
+        if (e.message.staff) {
+          const g = current.current?.game
+          if (g && g.phase !== 'finished' && !opened.current) peek(-1, e.message.body, e.message.id)
+          else toast(staffName + ': ' + e.message.body, 7000)
+        } else if (e.message.seat !== undefined && !opened.current)
           peek(e.message.seat, e.message.body, e.message.id)
       })
       .on('clearChat', (code) => {
@@ -1043,6 +1103,10 @@ function App() {
       .on('reaction', ({ code, i, emoji, at }) => {
         if (current.current?.code !== code || document.hidden) return
         react(i, emoji, Math.min(200, Math.max(0, at - Date.now() - serverOffset.current)))
+      })
+      .on('cheer', ({ code, from, emoji, at }: Cheer & { code: string }) => {
+        if (current.current?.code !== code || document.hidden) return
+        cheer(from, emoji, Math.min(200, Math.max(0, at - Date.now() - serverOffset.current)))
       })
     const restore = () => {
       const next = loadLocal()
@@ -1125,9 +1189,6 @@ function App() {
       return () => clearTimeout(id)
     }
   }, [resume, r])
-  useEffect(() => {
-    document.documentElement.lang = opt.bn ? 'bn' : 'en'
-  }, [opt.bn])
   useEffect(() => {
     setInfo(undefined)
     if (!joining || !valid || r) return
@@ -1233,7 +1294,7 @@ function App() {
   useEffect(() => {
     if (!g || g.phase === 'finished' || !mine || local) return
     const flag = () => {
-      document.title = document.hidden ? '🎲 ' + l('Your turn', 'আপনার পালা') + ' · ' + baseTitle : baseTitle
+      document.title = document.hidden ? '🎲 ' + 'Your turn' + ' · ' + baseTitle : baseTitle
     }
     flag()
     document.addEventListener('visibilitychange', flag)
@@ -1241,9 +1302,9 @@ function App() {
       document.removeEventListener('visibilitychange', flag)
       document.title = baseTitle
     }
-  }, [mine, local, g?.phase, opt.bn])
-  const codeCopied = l('Room code copied', 'রুম কোড কপি হয়েছে')
-  const linkCopied = l('Link copied', 'লিংক কপি হয়েছে')
+  }, [mine, local, g?.phase])
+  const codeCopied = 'Room code copied'
+  const linkCopied = 'Link copied'
   function noteInvite() {
     if (r && !g && !watching && socket.connected) socket.emit('invitation', r.code)
   }
@@ -1270,13 +1331,7 @@ function App() {
       </button>
     )
   }
-  const lang = (
-    <button className="language" aria-label={l('বাংলা', 'EN')} onClick={() => toggle('bn')}>
-      <Globe2 />
-      {l('বাংলা', 'EN')}
-    </button>
-  )
-  const leagueTitle = l('Leaderboard', 'লিডারবোর্ড')
+  const leagueTitle = 'Leaderboard'
   const leagueButton = (
     <button
       type="button"
@@ -1289,24 +1344,16 @@ function App() {
       <span>{leagueTitle}</span>
     </button>
   )
-  const settings = icon(l('Settings', 'সেটিংস'), <Settings />, () => setModal('options'))
-  const mute = icon(
-    opt.mute ? l('Unmute', 'শব্দ চালু') : l('Mute', 'শব্দ বন্ধ'),
-    opt.mute ? <VolumeX /> : <Volume2 />,
-    () => toggle('mute'),
-  )
+  const settings = icon('Settings', <Settings />, () => setModal('options'))
+  const mute = icon(opt.mute ? 'Unmute' : 'Mute', opt.mute ? <VolumeX /> : <Volume2 />, () => toggle('mute'))
   const chat = !watching && (
     <div className={'chatBtn ' + (unread ? 'unread' : '')}>
-      {icon(l('Room chat', 'রুমের চ্যাট'), <MessageCircle />, () => {
+      {icon('Room chat', <MessageCircle />, () => {
         clearUnread()
         setModal('chat')
       })}
       {unread > 0 && (
-        <span
-          className="unreadCount"
-          role="status"
-          aria-label={unread + l(' unread messages', 'টি নতুন বার্তা')}
-        >
+        <span className="unreadCount" role="status" aria-label={unread + ' unread messages'}>
           {unread > 99 ? '99+' : unread}
         </span>
       )}
@@ -1315,8 +1362,8 @@ function App() {
   const leave = (
     <button
       type="button"
-      aria-label={l('Home', 'হোম')}
-      title={l('Back to home', 'হোমে ফিরুন')}
+      aria-label={watching ? 'Stop watching' : 'Home'}
+      title={watching ? 'Stop watching' : 'Back to home'}
       className="icon goHome"
       onClick={() => {
         setTray(false)
@@ -1327,58 +1374,41 @@ function App() {
       }}
     >
       <House size={21} />
-      <span>{l('Home', 'হোম')}</span>
+      <span>Home</span>
     </button>
   )
-  const skill = (k: number) => [l('Easy', 'সহজ'), l('Normal', 'মাঝারি'), l('Hard', 'কঠিন')][k]
+  const skill = (k: number) => ['Easy', 'Normal', 'Hard'][k]
   const ruleText = (u: Rules) =>
     [
-      ...(u.sprint ? [l('Sprint · 2 pieces', 'দ্রুত ম্যাচ · ২ গুটি')] : []),
-      ...(u.quick ? [l('A 6 in your first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')] : []),
-      l('Enter on ', 'গুটি বের হবে ') + (u.one ? l('1 or 6', '১ বা ৬ পেলে') : l('6', '৬ পেলে')),
-      l('Exact finish', 'ঠিক দানে ঘরে ঢুকুন'),
-      l('Safe stars', 'তারায় নিরাপদ'),
-      u.pairs
-        ? l('Land on pairs · Use two to capture a pair', 'জোড়ার ঘরে ওঠা যায়। জোড়া কাটতে দুই গুটি লাগে')
-        : l('Capture entire enemy stacks', 'একসঙ্গে থাকা সব প্রতিপক্ষের গুটি কাটা যাবে'),
-      ...(u.blockade
-        ? [
-            l(
-              'Cannot pass a rival pair outside safe stars',
-              'তারার বাইরে প্রতিপক্ষের একই রঙের জোড়া টপকানো যাবে না',
-            ),
-          ]
-        : []),
-      l('Extra roll for 6', '৬ পেলে আবার চাল') +
-        (u.capture ? l(', capture', ', কাটলে') : '') +
-        (u.finish ? l(', finish', ', ঘরে নিলে') : ''),
-      u.penalty ? l('Third six forfeited', 'তৃতীয় ৬ বাতিল') : l('Unlimited sixes', '৬ পেলে সীমা নেই'),
-      ...(team
-        ? []
-        : [
-            u.ranked
-              ? l('Play for all places', 'সবার স্থান ঠিক হওয়া পর্যন্ত খেলা')
-              : l('First to finish wins immediately', 'প্রথম জনের জয়ে খেলা শেষ'),
-          ]),
-      local ? l('No timer', 'সময় সীমা নেই') : u.seconds + l('s per decision', ' সেকেন্ড প্রতি সিদ্ধান্তে'),
+      ...(u.sprint ? ['Sprint · 2 pieces'] : []),
+      ...(u.quick ? ['A 6 in your first 3 rolls'] : []),
+      'Enter on ' + (u.one ? '1 or 6' : '6'),
+      'Exact finish',
+      'Safe stars',
+      u.pairs ? 'Land on pairs · Use two to capture a pair' : 'Capture entire enemy stacks',
+      ...(u.blockade ? ['Cannot pass a rival pair outside safe stars'] : []),
+      'Extra roll for 6' + (u.capture ? ', capture' : '') + (u.finish ? ', finish' : ''),
+      u.penalty ? 'Third six forfeited' : 'Unlimited sixes',
+      ...(team ? [] : [u.ranked ? 'Play for all places' : 'First to finish wins immediately']),
+      local ? 'No timer' : u.seconds + 's per decision',
     ].join(' • ')
-  const how = l('How to play', 'খেলার নিয়ম')
+  const how = 'How to play'
   const nickname = (
     <div className="nickname">
       <button
         type="button"
         className="pickAvatar"
-        aria-label={l('Choose avatar', 'অ্যাভাটার বাছুন')}
+        aria-label="Choose avatar"
         onClick={() => setModal('avatar')}
       >
         <Avatar i={avatar} />
         <Plus size={15} />
       </button>
       <label htmlFor="nick">
-        <small>{l('Nickname', 'ডাকনাম')}</small>
+        <small>Nickname</small>
         <input
           id="nick"
-          aria-label={l('Nickname', 'ডাকনাম')}
+          aria-label="Nickname"
           value={nick}
           maxLength={24}
           onFocus={(e) => e.target.select()}
@@ -1394,23 +1424,23 @@ function App() {
   )
   type Switch = [Exclude<Pref, 'flat' | 'top'>, string]
   const options: Switch[] = [
-    ['preview', l('Preview before moving', 'চালের আগে পথ দেখুন')],
-    ['auto', l('Auto-move a single choice', 'একটিই চাল থাকলে স্বয়ংক্রিয় চাল')],
-    ['reduce', l('Reduce motion', 'অ্যানিমেশন কমান')],
+    ['preview', 'Preview before moving'],
+    ['auto', 'Auto-move a single choice'],
+    ['reduce', 'Reduce motion'],
     // Browsers without the Vibration API (Safari on iPhone) would show a switch that does nothing.
-    ...(('vibrate' in navigator ? [['vibrate', l('Haptics', 'কম্পন')]] : []) as Switch[]),
-    ['low', l('Low graphics', 'কম গ্রাফিক্স')],
+    ...(('vibrate' in navigator ? [['vibrate', 'Haptics']] : []) as Switch[]),
+    ['showFps', 'Show FPS'],
   ]
   const advanced: [keyof Rules, string][] = [
-    ['sprint', l('Sprint · 2 pieces per player', 'দ্রুত ম্যাচ · জনপ্রতি ২ গুটি')],
-    ['pairs', l('Match stack size to capture', 'কাটতে অন্তত সমান গুটি লাগবে')],
-    ['blockade', l('Block passing over rival pairs', 'প্রতিপক্ষের জোড়া টপকানো বন্ধ')],
-    ['ranked', l('Play for all places', 'সবার স্থান নির্ধারণ করুন')],
-    ['quick', l('A 6 within the first 3 rolls', 'প্রথম ৩ দানে অন্তত একবার ৬')],
-    ['one', l('Enter on 1 or 6', '১ বা ৬ পেলে বের হবে')],
-    ['capture', l('Bonus for capture', 'কাটলে বোনাস')],
-    ['finish', l('Bonus for finishing', 'ঘরে নিলে বোনাস')],
-    ['penalty', l('Cancel third six', 'তৃতীয় ৬ বাতিল')],
+    ['sprint', 'Sprint · 2 pieces per player'],
+    ['pairs', 'Match stack size to capture'],
+    ['blockade', 'Block passing over rival pairs'],
+    ['ranked', 'Play for all places'],
+    ['quick', 'A 6 within the first 3 rolls'],
+    ['one', 'Enter on 1 or 6'],
+    ['capture', 'Bonus for capture'],
+    ['finish', 'Bonus for finishing'],
+    ['penalty', 'Cancel third six'],
   ]
   const countOnline = r?.players.filter((p) => p?.online).length || 0,
     need = (team ? 4 : 2) - countOnline,
@@ -1419,6 +1449,43 @@ function App() {
   // the die or piece settles, without changing the authoritative turn or timer.
   const rolling = !!last && last.kind !== 'move' && !ready && now - last.at < tumbleMs
   const animating = rolling || (last?.kind === 'move' && !ready)
+  useEffect(() => setStill(!animating), [animating])
+  // The phone can close the 3D view when it is hot or the game is in the
+  // background. Return to it between moves, with a limit for each match.
+  useEffect(() => {
+    const id = g?.id ?? ''
+    if (retries.current.game !== id) retries.current = { game: id, count: 0 }
+    const wait = [3000, 20000, 60000][retries.current.count]
+    if (!lost3D || opt.flat || animating || plan.why === 'critical' || !wait) return
+    let timer = 0
+    const start = () => {
+      clearTimeout(timer)
+      if (!document.hidden)
+        timer = window.setTimeout(() => {
+          retries.current.count++
+          setLost3D(false)
+        }, wait)
+    }
+    start()
+    document.addEventListener('visibilitychange', start)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', start)
+    }
+  }, [lost3D, opt.flat, animating, plan.why, g?.id])
+  // Tell the player once per match why the picture changed.
+  const [heatNote, setHeatNote] = useState<'' | 'hot' | 'slow' | 'critical'>('')
+  const noted = useRef('')
+  useEffect(() => {
+    const why = plan.why === 'lost' ? '' : plan.why
+    if (!g || !why || flat) return setHeatNote('')
+    const key = g.id + (why === 'critical' ? '!' : '')
+    if (noted.current === key || noted.current === g.id + '!') return setHeatNote('')
+    noted.current = key
+    setHeatNote(why)
+    const timer = window.setTimeout(() => setHeatNote(''), 9000)
+    return () => clearTimeout(timer)
+  }, [plan.why, g?.id, flat])
   const fixed = local && !solo
   const displayed = (animating || (fixed && !ready)) && last ? last.by : (g?.turn ?? me)
   const perspective = watching && angle && angle.game === g?.id ? angle.seat : undefined
@@ -1455,34 +1522,37 @@ function App() {
     window.addEventListener('keydown', back)
     return () => window.removeEventListener('keydown', back)
   }, [done, reviewing])
-  const leaderboard = (result = false, edge?: 'north' | 'south') =>
+  const seconds = g
+    ? Math.max(
+        0,
+        Math.min(
+          r?.paused ? 60 : g.rules.seconds,
+          Math.ceil(((r?.paused || g.deadline) - (tick + serverOffset.current)) / 1000),
+        ),
+      )
+    : 0
+  // The die sits beside whoever plays now, in every mode. On your own turn it moves to the thumb.
+  const away = fixed || displayed !== you
+  const total = r?.clockPaused ? 60 : r?.paused ? 5 : (g?.rules.seconds ?? 30)
+  const leaderboard = (result = false) =>
     r &&
     g && (
-      <div
-        className={
-          result
-            ? 'ranking'
-            : edge
-              ? 'scores tableRow ' + edge
-              : 'scores' + (g.order.length > 2 ? ' byCorner' : '')
-        }
-      >
+      <div className={result ? 'ranking' : 'scores'}>
         {(result ? resultOrder : boardOrder).map((i) => {
-          if (edge && corner(i) < 2 !== (edge === 'north')) return null
           const player = r.players[i]!
           const active = i === displayed && !result && g.phase !== 'finished'
           const place = shownPlace(g, i, !!animating)
-          const medal = placeLabel(place, l)
+          const medal = placeLabel(place)
           const status = result
-            ? g.captures[i] + l(g.captures[i] === 1 ? ' capture' : ' captures', 'টি কেটেছেন')
+            ? g.captures[i] + (g.captures[i] === 1 ? ' capture' : ' captures')
             : place
-              ? l('Finished', 'শেষ')
+              ? 'Finished'
               : player.bot !== undefined
-                ? l('CPU · ', 'সিপিইউ · ') + skill(player.bot)
+                ? 'CPU · ' + skill(player.bot)
                 : !player.online
                   ? active && !r.paused
-                    ? l('Bot playing', 'বট খেলছে')
-                    : l('Offline', 'অফলাইন')
+                    ? 'Bot playing'
+                    : 'Offline'
                   : ''
           const teamName = team ? (i % 2 ? 'B' : 'A') : ''
           return (
@@ -1491,26 +1561,32 @@ function App() {
                 'score c' +
                 i +
                 (active ? ' active' : '') +
+                (active && away ? ' hasDie' : '') +
                 ((result || reviewing) && g.winner !== null && ally(g, i, g.winner) ? ' victor' : '')
               }
               key={i}
               data-corner={corner(i)}
               aria-current={active ? 'true' : undefined}
               data-place={place || undefined}
-              title={[name(i), color(i), teamName, medal, status].filter(Boolean).join(' · ')}
+              title={[name(i), color(i), teamName && 'Team ' + teamName, medal, status]
+                .filter(Boolean)
+                .join(' · ')}
             >
               {watching && !result && (
                 <button
                   type="button"
                   className="watchAngle"
                   aria-pressed={perspective === i}
-                  aria-label={l('View from ', 'যাঁর দিক থেকে দেখবেন · ') + name(i) + ' · ' + color(i)}
+                  aria-label={'View from ' + name(i) + ' · ' + color(i)}
                   onClick={() => setAngle(perspective === i ? undefined : { game: g.id, seat: i })}
                 >
                   {perspective === i && <Eye size={14} aria-hidden="true" />}
                 </button>
               )}
-              <span className="portrait">
+              <span
+                className={'portrait' + (active && !local ? ' timed' : '')}
+                style={active && !local ? ({ '--left': seconds / total } as CSSProperties) : undefined}
+              >
                 <Avatar i={player.avatar} photo={player.photo} />
                 {status && !result && !place && (
                   <span className="seatStatus" role="img" aria-label={status}>
@@ -1521,36 +1597,36 @@ function App() {
               <div className="identity">
                 <div className="seatName">
                   {result && place > 0 && (
-                    <span className={'finishPlace p' + place} aria-label={l('Place ', 'স্থান ') + medal}>
+                    <span className={'finishPlace p' + place} aria-label={'Place ' + medal}>
                       {place === 1 && <Crown size={14} aria-hidden="true" />}
                       {medal}
                     </span>
                   )}
                   <b dir="auto">{name(i)}</b>
-                  {i === you && <em>{l('You', 'আপনি')}</em>}
+                  {i === you && <em>You</em>}
                 </div>
-                <small className={!status || place ? (team ? 'scoreTeam' : 'scoreColor') : undefined}>
-                  {marks[i]} {(!fixed || result) && <span className="seatColor">{color(i)}</span>}
-                  {team && ' · ' + teamName}
-                  {fixed && !result && (
-                    <span className="tableCount">
-                      {' '}
-                      · {count(g, i)}/{goal(g.rules)}
+                {result ? (
+                  <small>
+                    {marks[i]} <span className="seatColor">{color(i)}</span>
+                    {team && ' · ' + teamName} · {status}
+                  </small>
+                ) : (
+                  <small>
+                    <span className="srOnly">{marks[i] + ' ' + color(i)} · </span>
+                    {team && <span className="teamTag">Team {teamName}</span>}
+                    <span className="tally">
+                      <span className="tallyWord">Home </span>
+                      {count(g, i)}/{goal(g.rules)}
                     </span>
-                  )}
-                  {status && (result || !place) && (
-                    <span className={result ? '' : 'statusDetail'}>{' · ' + status}</span>
-                  )}
-                </small>
+                    {status && !place && <span className="statusDetail">{status}</span>}
+                  </small>
+                )}
               </div>
-              <strong className="homeTotal">
-                {count(g, i)}/{goal(g.rules)}
-                <span className="homeDots" aria-hidden="true">
-                  {seats.slice(0, goal(g.rules)).map((n) => (
-                    <i key={n} className={n < count(g, i) ? 'filled' : ''} />
-                  ))}
-                </span>
-              </strong>
+              {result && (
+                <strong className="homeTotal">
+                  {count(g, i)}/{goal(g.rules)}
+                </strong>
+              )}
             </div>
           )
         })}
@@ -1573,15 +1649,6 @@ function App() {
   // The memoized board keeps its first callback, so it calls through to the latest one.
   const tapLatest = useRef(tap)
   tapLatest.current = tap
-  const seconds = g
-    ? Math.max(
-        0,
-        Math.min(
-          r?.paused ? 60 : g.rules.seconds,
-          Math.ceil(((r?.paused || g.deadline) - (tick + serverOffset.current)) / 1000),
-        ),
-      )
-    : 0
   // A clock tick for each of the last five seconds of this player's online decision.
   useEffect(() => {
     if (!g || local || !mine || !ready || r?.paused || seconds < 1 || seconds > 5 || opt.mute) return
@@ -1589,60 +1656,70 @@ function App() {
   }, [seconds])
   const hint =
     last?.kind === 'third'
-      ? l('Third six lost', 'তৃতীয় ৬ বাতিল')
+      ? 'Third six lost'
       : last?.kind === 'blocked'
-        ? l('No legal move', 'চাল নেই')
+        ? 'No legal move'
         : last?.kind === 'move'
           ? last.victims?.length
-            ? l('Captured ×', 'কেটেছেন ×') +
-              last.victims.length +
-              (last.bonus ? l(' · Bonus roll', ' · বোনাস চাল') : '')
+            ? 'Captured ×' + last.victims.length + (last.bonus ? ' · Bonus roll' : '')
             : last.to === 56
-              ? l('Home!', 'ঘরে পৌঁছেছে!')
+              ? 'Home!'
               : last.bonus
-                ? l('Bonus roll', 'বোনাস চাল')
-                : l('Moved #', 'চাল দিয়েছেন #') + (last.token! + 1)
+                ? 'Bonus roll'
+                : 'Moved #' + (last.token! + 1)
           : last?.kind === 'roll' && last.die === 6 && ready
             ? g?.sixes === 2 && g.rules.penalty
-              ? l('One more six loses the turn', 'আরেকটি ছক্কায় পালা বাতিল')
-              : l('Six!', 'ছক্কা!')
+              ? 'One more six loses the turn'
+              : 'Six!'
             : ''
   const title =
     g &&
     (fixed && !ready && !animating && last && displayed !== g.turn
       ? name(displayed) + ' · ' + hint
       : animating
-        ? name(displayed) + (rolling ? l(' · Rolling…', ' · পাশা ঘুরছে…') : l(' · Moving…', ' · চাল চলছে…'))
+        ? name(displayed) + (rolling ? ' · Rolling…' : ' · Moving…')
         : r?.clockPaused
-          ? l('Match paused', 'খেলায় বিরতি')
+          ? 'Match paused'
           : r?.paused
-            ? name(g.turn) + l(' · Reconnecting', ' · ফিরছেন')
+            ? name(g.turn) + ' · Reconnecting'
             : !local && !r?.players[g.turn]?.online
-              ? l('Bot · ', 'বট · ') + name(g.turn)
+              ? 'Bot · ' + name(g.turn)
               : mine && (!local || solo)
-                ? l('Your turn', 'আপনার পালা')
-                : name(g.turn) + l('’s turn', ' এর পালা'))
+                ? 'Your turn'
+                : name(g.turn) + '’s turn')
   const canRoll = !disabled && ready && mine && g?.phase === 'roll' && !r?.paused
   const vote = r?.players[me]?.vote
   // Players still at the table after a match. Those who left or did not come back are not waited for.
   const present = seats.filter((i) => r?.players[i] && !r.players[i]!.left && r.players[i]!.online)
+  // Says what to do next, in words, right beside whose turn it is.
+  const prompt =
+    !g || !mine || animating || !ready || r?.paused || (!local && !online)
+      ? ''
+      : g.phase === 'roll'
+        ? 'Tap the die'
+        : chosen
+          ? 'Tap Move to confirm'
+          : moving(g) !== me
+            ? 'Move your partner’s ' + color(moving(g)) + ' piece'
+            : forced && opt.auto
+              ? ''
+              : 'Tap a glowing piece'
   const dieButton = (
     <button
-      data-corner={fixed ? corner(displayed) : undefined}
+      data-corner={away ? corner(displayed) : undefined}
       className={
-        'rollPad' +
-        (fixed ? ' seatDie c' + displayed : '') +
+        'rollPad c' +
+        displayed +
+        (away ? ' seatDie' : ' ownDie') +
         (canRoll ? ' rollNow' : '') +
         (chosen && ready ? ' narrow' : '')
       }
-      aria-label={
-        l('Roll dice', 'পাশা ঘোরান') + (fixed ? ' · ' + color(displayed) + ' · ' + name(displayed) : '')
-      }
+      aria-label={'Roll dice' + (fixed ? ' · ' + color(displayed) + ' · ' + name(displayed) : '')}
       disabled={!canRoll}
       onClick={() => act('roll')}
     >
-      {canRoll && !fixed && <ChevronsRight />}
-      <span className="die" role="img" aria-live="polite" aria-label={l('Die ', 'পাশা ') + (last?.die || 6)}>
+      {canRoll && !away && <ChevronsRight />}
+      <span className="die" role="img" aria-live="polite" aria-label={'Die ' + (last?.die || 6)}>
         <Suspense fallback={last?.die || 6}>
           <Dice
             skin={skin}
@@ -1651,13 +1728,14 @@ function App() {
             offset={offset.current}
             reduce={opt.reduce}
             flat={flat}
+            scale={plan.saver ? 0.72 : plan.scale}
           />
         </Suspense>
-        {last && !rolling && (!fixed || (last.by === displayed && !canRoll)) && (
+        {last && !rolling && (last.by === displayed || !away) && !canRoll && (
           <span className="face">{last.die}</span>
         )}
       </span>
-      {canRoll && !fixed && <ChevronsLeft />}
+      {canRoll && !away && <ChevronsLeft />}
     </button>
   )
   const moveHint = g && (
@@ -1666,34 +1744,25 @@ function App() {
         ? ''
         : last?.kind === 'move' && last.to === 56 && g.ranks.includes(last.color)
           ? ''
-          : mine && moving(g) !== me
-            ? l('Moving your partner’s pieces', 'সঙ্গীর গুটি চালছেন') + ' · ' + color(moving(g))
-            : chosen
-              ? l('Piece #', 'গুটি #') + (sel! + 1) + ' · ' + l('Move ', 'চাল ') + g.die
-              : mine && ready && choices.length && !(last?.die === 6 && g.sixes === 2 && g.rules.penalty)
-                ? ''
-                : last && hint
-                  ? name(last.by) +
-                    ' · ' +
-                    last.die +
-                    ' · ' +
-                    hint +
-                    (last.auto ? l(' · Auto', ' · স্বয়ংক্রিয়') : '')
-                  : g.previous
-                    ? name(g.previous.by) + ' · ' + l('moved #', 'চাল #') + (g.previous.token! + 1)
-                    : fixed
-                      ? l('Tap the die beside your name', 'নিজের নামের পাশের পাশা চাপুন')
-                      : watching
-                        ? perspective === undefined
-                          ? l('Tap a player to rotate the board', 'বোর্ড ঘোরাতে খেলোয়াড়ের নাম চাপুন')
-                          : l('Viewing from ', 'দেখছেন · ') + name(perspective) + ' · ' + color(perspective)
-                        : ''}
+          : chosen
+            ? 'Piece #' + (sel! + 1) + ' · ' + 'Move ' + g.die
+            : mine && ready && choices.length && !(last?.die === 6 && g.sixes === 2 && g.rules.penalty)
+              ? ''
+              : last && hint
+                ? name(last.by) + ' · ' + last.die + ' · ' + hint + (last.auto ? ' · Auto' : '')
+                : g.previous
+                  ? name(g.previous.by) + ' · ' + 'moved #' + (g.previous.token! + 1)
+                  : watching
+                    ? perspective === undefined
+                      ? 'Tap a player to rotate the board'
+                      : 'Viewing from ' + name(perspective) + ' · ' + color(perspective)
+                    : ''}
     </div>
   )
   const policies = (
-    <nav className="policies" aria-label={l('Game information', 'গেমের তথ্য')}>
+    <nav className="policies" aria-label="Game information">
       {(embedded ? ['privacy', 'terms'] : ['discord', 'privacy', 'terms']).map((page) => {
-        const href = (embedded ? website : '') + '/' + page + (opt.bn ? '?lang=bn' : '')
+        const href = (embedded ? website : '') + '/' + page
         return (
           <a
             key={page}
@@ -1706,11 +1775,7 @@ function App() {
               if (!(await activity?.open(href))) setManual(href)
             }}
           >
-            {page === 'discord'
-              ? 'Discord'
-              : page === 'privacy'
-                ? l('Privacy', 'গোপনীয়তা')
-                : l('Terms', 'শর্ত')}
+            {page === 'discord' ? 'Discord' : page === 'privacy' ? 'Privacy' : 'Terms'}
           </a>
         )
       })}
@@ -1721,33 +1786,31 @@ function App() {
       {host ? (
         <>
           <ArrowRightLeft size={16} />
-          {swap === undefined
-            ? l('Tap seats to swap', 'আসন বদলাতে চাপুন')
-            : l('Choose a second seat', 'দ্বিতীয় আসন বাছুন')}
+          {swap === undefined ? 'Tap seats to swap' : 'Choose a second seat'}
           {team && (
             <button disabled={countOnline < 4} onClick={() => act('shuffle')}>
               <Shuffle />
-              {l('Shuffle teams', 'দল বদলান')}
+              Shuffle teams
             </button>
           )}
         </>
       ) : (
-        l('Host controls seats, rules and start', 'হোস্ট আসন ও নিয়ম ঠিক করে খেলা শুরু করবেন')
+        'Host controls seats, rules and start'
       )}
     </div>
   )
   const lobbyRules = r && !g && (
     <LobbyRules
-      {...{ r, team, host: !!host, advanced, l }}
+      {...{ r, team, host: !!host, advanced }}
       reset={() => act('rules', { rules: { ...defaults, ...policy.rules } })}
       summary={ruleText(r.rules)}
       update={(rules) => act('rules', { rules })}
     />
   )
   const spectate = (target?: string) => void act('spectate', { code: target, fromCode: r?.code })
-  const watchLabel = l('Watch match', 'খেলা দেখুন')
-  const audienceLabel = l('Spectators', 'দর্শক')
-  const joinLabel = l('Join by code', 'কোড দিয়ে যোগ দিন')
+  const watchLabel = 'Watch match'
+  const audienceLabel = 'Spectators'
+  const joinLabel = 'Join by code'
   const roomForm = embedded && (
     <form
       className="roomCode"
@@ -1759,9 +1822,7 @@ function App() {
         else if (!r.game) void act('activity', { code: cn, fromCode: r.code })
       }}
     >
-      <label htmlFor="externalRoom">
-        {r ? l('Room code or invite link', 'রুম কোড বা আমন্ত্রণ লিংক') : joinLabel}
-      </label>
+      <label htmlFor="externalRoom">{r ? 'Room code or invite link' : joinLabel}</label>
       <div>
         <input
           id="externalRoom"
@@ -1774,12 +1835,12 @@ function App() {
             setCode(e.target.value)
             setJoinError('')
           }}
-          placeholder={l('Code or link', 'কোড বা লিংক')}
+          placeholder="Code or link"
           autoCapitalize="characters"
           enterKeyHint="go"
         />
         <button disabled={!valid || !online || busy || cn === r?.code}>
-          {busy ? '…' : watchInvite(code) ? l('Watch', 'দেখুন') : l('Join', 'যোগ দিন')}
+          {busy ? '…' : watchInvite(code) ? 'Watch' : 'Join'}
         </button>
       </div>
       {/* Reserve the action row in the lobby. The Join button must stay put while typing. */}
@@ -1794,23 +1855,16 @@ function App() {
           {watchLabel}
         </button>
       )}
-      {!r && code && !valid && (
-        <small role="status">
-          {l('Enter a six-character code or invite link.', '৬ অক্ষরের রুম কোড বা লিংক দিন।')}
-        </small>
-      )}
+      {!r && code && !valid && <small role="status">Enter a six-character code or invite link.</small>}
       {r && (
         <small role="status">
           {joinError
-            ? l(...(errors[joinError] || errors.server))
+            ? errors[joinError] || errors.server
             : cn === r.code
-              ? l('You’re already in this room.', 'আপনি এই রুমেই আছেন।')
+              ? 'You’re already in this room.'
               : code && !valid
-                ? l(...errors.invalid)
-                : l(
-                    'You keep your seat until you join another room.',
-                    'অন্য রুমে যোগ দেওয়া পর্যন্ত আপনার আসন থাকবে।',
-                  )}
+                ? errors.invalid
+                : 'You keep your seat until you join another room.'}
         </small>
       )}
     </form>
@@ -1820,15 +1874,15 @@ function App() {
       <>
         <small className="skinHeading">
           <Dices size={18} />
-          {l('Dice', 'পাশা')} · {skins[skin][opt.bn ? 1 : 0]}
+          Dice · {skins[skin][0]}
         </small>
         <div className={modal === 'diceStyle' ? 'skins dicePalette' : 'skins'}>
-          {skins.map(([en, bn, fill, pip], k) => (
+          {skins.map(([label, fill, pip], k) => (
             <button
-              title={l(en, bn)}
-              aria-label={l(en, bn)}
+              title={label}
+              aria-label={label}
               aria-pressed={skin === k}
-              key={en}
+              key={label}
               onClick={() => {
                 skinSet(k)
                 remember('skin', k)
@@ -1839,7 +1893,7 @@ function App() {
                   <i key={n} style={{ gridArea: Math.floor(n / 3) + 1 + ' / ' + ((n % 3) + 1) }} />
                 ))}
               </span>
-              {modal === 'diceStyle' && <b>{l(en, bn)}</b>}
+              {modal === 'diceStyle' && <b>{label}</b>}
             </button>
           ))}
         </div>
@@ -1852,8 +1906,8 @@ function App() {
   }
   const resumeList = (
     <div className="matchList">
-      <h2>{l('Resume Match', 'আবার খেলুন')}</h2>
-      {!resume.length && <p>{l('No available seats', 'ফিরে যাওয়ার মতো রুম নেই')}</p>}
+      <h2>Resume Match</h2>
+      {!resume.length && <p>No available seats</p>}
       {resume.map((m) => (
         <button className={'c' + m.seat} key={m.code} disabled={disabled} onClick={() => resumeSeat(m)}>
           <span>
@@ -1861,16 +1915,10 @@ function App() {
               {marks[m.seat]} {m.code}
             </b>
             <br />
-            {color(m.seat)} · {m.mode === 'teams' ? '2v2' : l('Classic', 'ক্লাসিক')}
+            {color(m.seat)} · {m.mode === 'teams' ? '2v2' : 'Classic'}
           </span>
           <small>{m.names.join(' · ')}</small>
-          <strong>
-            {m.phase === 'lobby'
-              ? l('Lobby', 'লবি')
-              : m.phase === 'playing'
-                ? l('In play', 'চলছে')
-                : l('Results', 'ফলাফল')}
-          </strong>
+          <strong>{m.phase === 'lobby' ? 'Lobby' : m.phase === 'playing' ? 'In play' : 'Results'}</strong>
         </button>
       ))}
     </div>
@@ -1882,7 +1930,7 @@ function App() {
       onClick={() => (resume.length === 1 ? resumeSeat(resume[0]) : setModal('resume'))}
     >
       <RefreshCw size={16} aria-hidden />
-      {l('Resume match', 'ফিরে খেলুন')}
+      Resume match
       {resume.length === 1 ? (
         <span className={'c' + resume[0].seat} aria-label={color(resume[0].seat)}>
           {marks[resume[0].seat]}
@@ -1912,10 +1960,10 @@ function App() {
             </div>
             <p role="status">
               {loading
-                ? l('Connecting to your table…', 'রুমে সংযোগ হচ্ছে…')
+                ? 'Connecting to your table…'
                 : away
-                  ? l('You left the table.', 'আপনি রুম ছেড়েছেন।')
-                  : l(...(errors[activityStatus] || errors.server))}
+                  ? 'You left the table.'
+                  : errors[activityStatus] || errors.server}
             </p>
             {!loading && (
               <div className="activityMenu">
@@ -1927,9 +1975,7 @@ function App() {
                     onClick={() => activityJoin.current(undefined, true)}
                   >
                     <Plus size={21} aria-hidden="true" />
-                    {policy.accepting
-                      ? l('Play new game', 'নতুন খেলা শুরু করুন')
-                      : l('New rooms paused', 'নতুন রুম খোলা বন্ধ')}
+                    {policy.accepting ? 'Play new game' : 'New rooms paused'}
                   </button>
                 )}
                 {online && !valid && ['full', 'started'].includes(activityStatus) && (
@@ -1951,19 +1997,18 @@ function App() {
                   }}
                 >
                   <RefreshCw size={18} />
-                  {away ? l('Return to Activity', 'Activity-তে ফিরুন') : l('Try again', 'আবার চেষ্টা করুন')}
+                  {away ? 'Return to Activity' : 'Try again'}
                 </button>
               </div>
             )}
             {!loading && online && !r && roomForm}
             <div className="activityFoot">
               {online && leagueButton}
-              {lang}
               {policies}
             </div>
             {manual && (
               <input
-                aria-label={l('Copy link', 'লিংক কপি')}
+                aria-label="Copy link"
                 value={manual}
                 readOnly
                 onFocus={(e) => e.currentTarget.select()}
@@ -1974,7 +2019,7 @@ function App() {
         {modal === 'resume' && <Modal close={() => setModal('')}>{resumeList}</Modal>}
         {modal === 'league' && (
           <Modal label={leagueTitle} close={() => setModal('')}>
-            <Leaderboard l={l} />
+            <Leaderboard />
           </Modal>
         )}
       </>
@@ -1991,6 +2036,8 @@ function App() {
           (embedded ? 'app activity ' : 'app ') +
           (g ? (fixed ? 'playing tabletop' : 'playing') : r ? 'waiting' : 'landing')
         }
+        data-layout={g ? layout : undefined}
+        data-seats={g ? g.order.length : undefined}
       >
         <header>
           {r ? (
@@ -2008,7 +2055,7 @@ function App() {
                   onClick={() => setModal('audience')}
                 >
                   {r.locked || r.noSpectators ? <EyeOff /> : <Eye />}
-                  <span>{watching ? l('Watching', 'দেখছেন') : audienceLabel}</span>
+                  <span>{watching ? 'Watching' : audienceLabel}</span>
                   {(viewers > 0 || watching) && <b>{viewers}</b>}
                 </button>
               )}
@@ -2023,11 +2070,7 @@ function App() {
             {!g && leagueButton}
             {g &&
               icon(
-                full.active
-                  ? l('Exit fullscreen', 'পূর্ণ পর্দা ছাড়ুন')
-                  : document.fullscreenEnabled
-                    ? l('Fullscreen', 'পূর্ণ পর্দা')
-                    : l('Focus view', 'বোর্ড বড় করুন'),
+                full.active ? 'Exit fullscreen' : document.fullscreenEnabled ? 'Fullscreen' : 'Focus view',
                 full.active ? <Minimize /> : <Maximize />,
                 full.toggle,
               )}
@@ -2035,8 +2078,8 @@ function App() {
               <button
                 type="button"
                 className="icon"
-                title={l('Change view', 'দৃশ্য বদলান') + ' · ' + views[nextView]}
-                aria-label={l('Change view', 'দৃশ্য বদলান')}
+                title={'Change view' + ' · ' + views[nextView]}
+                aria-label="Change view"
                 data-view={boardMode}
                 onClick={() => chooseView(nextView)}
               >
@@ -2044,7 +2087,6 @@ function App() {
               </button>
             )}
             {r && !g && chat}
-            {lang}
             {mute}
             {settings}
           </div>
@@ -2071,17 +2113,15 @@ function App() {
                       />
                     </svg>
                   </div>
-                  <p className="tag">
-                    {l('Free Ludo · No signup · No ads', 'ফ্রি লুডু · নিবন্ধন ও বিজ্ঞাপন ছাড়াই')}
-                  </p>
+                  <p className="tag">Free Ludo · No signup · No ads</p>
                 </>
               ) : (
                 <>
                   <button className="back" onClick={home}>
                     <ArrowLeft />
-                    {l('Back', 'ফিরুন')}
+                    Back
                   </button>
-                  <h2>{watchOnly ? watchLabel : l('Join Room', 'রুমে যোগ দিন')}</h2>
+                  <h2>{watchOnly ? watchLabel : 'Join Room'}</h2>
                 </>
               )}
               <form
@@ -2103,8 +2143,8 @@ function App() {
                   <>
                     <input
                       className="code"
-                      placeholder={l('Room code or invite link', 'রুম কোড বা লিংক')}
-                      aria-label={l('Room code', 'রুম কোড')}
+                      placeholder="Room code or invite link"
+                      aria-label="Room code"
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
                       autoComplete="off"
@@ -2115,8 +2155,7 @@ function App() {
                     />
                     {info && (
                       <p>
-                        {mode(info.mode === 'teams')} · {info.size}/4{' '}
-                        {info.started ? l('· Started', '· শুরু হয়েছে') : ''}
+                        {mode(info.mode === 'teams')} · {info.size}/4 {info.started ? '· Started' : ''}
                       </p>
                     )}
                   </>
@@ -2131,7 +2170,7 @@ function App() {
                         className={side === a ? 'on' : ''}
                         onClick={() => setSide(side === a ? undefined : a)}
                       >
-                        {l('Team', 'দল')} {a ? 'B' : 'A'}
+                        Team {a ? 'B' : 'A'}
                       </button>
                     ))}
                   </div>
@@ -2139,12 +2178,9 @@ function App() {
                 {!watchOnly && nickname}
                 {cookieIssue ? (
                   <small className="availability" role="alert">
-                    {l(
-                      'Allow cookies to play online and remember your seat.',
-                      'অনলাইনে খেলতে ও আসন মনে রাখতে কুকি চালু করুন।',
-                    )}{' '}
+                    Allow cookies to play online and remember your seat.{' '}
                     <button type="button" onClick={() => window.dispatchEvent(new Event('orbit-retry'))}>
-                      {l('Retry', 'আবার চেষ্টা করুন')}
+                      Retry
                     </button>
                   </small>
                 ) : (
@@ -2152,9 +2188,9 @@ function App() {
                     <small className="availability">
                       {showOffline
                         ? joining
-                          ? l('Reconnect to join this room.', 'যোগ দিতে ইন্টারনেট চালু করুন।')
-                          : l('Offline? Choose Pass & play below.', 'ইন্টারনেট নেই? এক ফোনে খেলুন।')
-                        : policy.notice || l('New rooms are paused', 'নতুন রুম খোলা বন্ধ')}
+                          ? 'Reconnect to join this room.'
+                          : 'Offline? Choose Pass & play below.'
+                        : policy.notice || 'New rooms are paused'}
                     </small>
                   )
                 )}
@@ -2168,16 +2204,12 @@ function App() {
                     }
                   >
                     <RefreshCw />
-                    {l('Resume Match', 'আবার খেলুন')} · {resume.length === 1 ? resume[0].code : resume.length}
+                    Resume Match · {resume.length === 1 ? resume[0].code : resume.length}
                   </button>
                 )}
                 <button className="gold" disabled={disabled || (!joining && !policy.accepting)}>
                   {watchOnly ? <Eye /> : joining ? <LogIn /> : <Plus />}
-                  {watchOnly
-                    ? watchLabel
-                    : joining
-                      ? l('Join Room', 'রুমে যোগ দিন')
-                      : l('Create Room', 'রুম তৈরি করুন')}
+                  {watchOnly ? watchLabel : joining ? 'Join Room' : 'Create Room'}
                 </button>
                 {joining && !watchOnly && (
                   <button
@@ -2193,7 +2225,7 @@ function App() {
                 {!joining && (
                   <button type="button" className="glass" onClick={() => setJoining(true)}>
                     <LogIn />
-                    {l('Join Room', 'রুমে যোগ দিন')}
+                    Join Room
                   </button>
                 )}
                 {!joining && (
@@ -2201,40 +2233,38 @@ function App() {
                     {saved && (
                       <button type="button" onClick={() => useLocalGame(saved, false)}>
                         <RefreshCw size={17} />
-                        {l('Resume local', 'আগের খেলা')}
+                        Resume local
                       </button>
                     )}
                     <button type="button" className="cpuLink" onClick={() => setModal('cpu')}>
                       <Bot size={18} />
-                      {l('vs Computer', 'কম্পিউটার')}
+                      vs Computer
                     </button>
                     <button type="button" onClick={() => setModal('local')}>
                       <Smartphone size={18} />
-                      {l('Pass & play', 'এক ফোনে খেলুন')}
+                      {'Pass & play'}
                     </button>
                   </div>
                 )}
               </form>
             </div>
-            <Showcase paused={!!modal || joining} bn={opt.bn} low={opt.low} flat={flat} reduce={opt.reduce} />
+            <Showcase paused={!!modal || joining} low={plan.saver} flat={flat} reduce={opt.reduce} />
           </main>
         ) : !g ? (
           <main className="lobby panel">
             <div className="lobbySeats">
               <h2>
-                {resumeActivity || l('Room lobby', 'খেলার রুম')}{' '}
+                {resumeActivity || 'Room lobby'}{' '}
                 <span className="lobbyCount" role="status" aria-live="polite" aria-atomic="true">
                   <UsersRound size={15} aria-hidden="true" />
                   <span aria-hidden="true">{countOnline}/4</span>
-                  <span className="lobbyCountText">
-                    {l(countOnline + ' of 4 players connected', '৪ জনের মধ্যে ' + countOnline + ' জন অনলাইনে')}
-                  </span>
+                  <span className="lobbyCountText">{countOnline + ' of 4 players connected'}</span>
                 </span>
               </h2>
               {watching ? (
                 <div className="observerLine">
                   <Eye size={18} />
-                  {l('Watching · Waiting for the host', 'দর্শক · হোস্টের অপেক্ষায়')}
+                  Watching · Waiting for the host
                 </div>
               ) : embedded ? (
                 <div className="activityActions">
@@ -2250,12 +2280,12 @@ function App() {
                   >
                     <UsersRound size={18} />
                     {r.locked
-                      ? l('Lobby locked', 'রুম লক করা')
+                      ? 'Lobby locked'
                       : r.players.every(Boolean)
-                        ? l('Room full', 'রুম পূর্ণ')
+                        ? 'Room full'
                         : r.activityRoom
-                          ? l('Invite Friends', 'বন্ধুদের ডাকুন')
-                          : l('Share room', 'রুম শেয়ার করুন')}
+                          ? 'Invite Friends'
+                          : 'Share room'}
                   </button>
                   <button
                     className="joinByCode"
@@ -2280,27 +2310,24 @@ function App() {
                   }}
                 >
                   <Pencil size={14} />
-                  {l('Edit name & avatar', 'নাম ও অ্যাভাটার বদলান')}
+                  {'Edit name & avatar'}
                 </button>
               )}
-              {r.locked && <small>{l('Lobby locked', 'লবি লক করা আছে')}</small>}
+              {r.locked && <small>Lobby locked</small>}
               <div className="invite">
                 <button
-                  title={l('Copy code', 'কোড কপি')}
-                  aria-label={r.code + ' · ' + l('Copy code', 'কোড কপি')}
+                  title="Copy code"
+                  aria-label={r.code + ' · ' + 'Copy code'}
                   onClick={() => copy(r.code)}
                 >
                   {r.code}
                   {notice === codeCopied ? <Check className="copyDone" /> : <Copy />}
                 </button>
-                <button
-                  aria-label={l('Copy link', 'লিংক কপি')}
-                  onClick={() => copy(watching ? viewerLink : invite)}
-                >
+                <button aria-label="Copy link" onClick={() => copy(watching ? viewerLink : invite)}>
                   {notice === linkCopied ? <Check className="copyDone" /> : <Link2 />}
-                  {notice === linkCopied ? l('Copied!', 'কপি হয়েছে') : l('Copy link', 'লিংক কপি')}
+                  {notice === linkCopied ? 'Copied!' : 'Copy link'}
                 </button>
-                {icon(l('Share', 'শেয়ার'), <Share2 />, share)}
+                {icon('Share', <Share2 />, share)}
               </div>
               <div className="tabs">
                 {[false, true].map((t) => (
@@ -2323,7 +2350,7 @@ function App() {
                     <button
                       key={i}
                       aria-pressed={swap === i}
-                      title={(p?.name || l('Open seat', 'ফাঁকা আসন')) + ' · ' + color(i)}
+                      title={(p?.name || 'Open seat') + ' · ' + color(i)}
                       data-mine={(i === me && !!p && !watching) || undefined}
                       className={'seat c' + i + (swap === i ? ' swapping' : '') + (!p ? ' emptySeat' : '')}
                       disabled={!host || busy}
@@ -2338,17 +2365,12 @@ function App() {
                       {p ? <Avatar i={p.avatar} photo={p.photo} /> : <Plus />}
                       <span>
                         <b>
-                          {p?.host && <Crown size={15} aria-label={l('Host', 'হোস্ট')} />}
-                          {p ? p.name : l('Open seat', 'ফাঁকা আসন')}
+                          {p?.host && <Crown size={15} aria-label="Host" />}
+                          {p ? p.name : 'Open seat'}
                         </b>
                         <small>
                           {marks[i]} {color(i)} {team ? ' · ' + (i % 2 ? 'B' : 'A') : ''}{' '}
-                          {p &&
-                            (p.online
-                              ? i === me
-                                ? l('· You', '· আপনি')
-                                : l('· Online', '· অনলাইন')
-                              : l('· Reconnecting', '· ফিরছেন'))}
+                          {p && (p.online ? (i === me ? '· You' : '· Online') : '· Reconnecting')}
                         </small>
                       </span>
                     </button>
@@ -2359,13 +2381,9 @@ function App() {
             </div>
             <div className="lobbyRules">{lobbyRules}</div>
             {embedded && (
-              <button
-                className="compactRules"
-                aria-label={l('Rules', 'নিয়ম')}
-                onClick={() => setModal('roomRules')}
-              >
+              <button className="compactRules" aria-label="Rules" onClick={() => setModal('roomRules')}>
                 <BookOpen size={16} />
-                {l('Rules', 'নিয়ম')}
+                Rules
               </button>
             )}
             <button
@@ -2374,14 +2392,14 @@ function App() {
               onClick={() => act('start')}
             >
               {watching
-                ? l('Watching lobby', 'লবি দেখছেন')
+                ? 'Watching lobby'
                 : need > 0
-                  ? l('Waiting for ' + need + ' more', 'আরও ' + need + ' জনের অপেক্ষায়')
+                  ? 'Waiting for ' + need + ' more'
                   : wait
-                    ? l('Waiting for reconnection', 'সংযোগের অপেক্ষায়')
+                    ? 'Waiting for reconnection'
                     : host
-                      ? l('Start game · ' + countOnline + ' players', 'খেলা শুরু · ' + countOnline + ' জন')
-                      : l('Waiting for host', 'হোস্টের অপেক্ষায়')}
+                      ? 'Start game · ' + countOnline + ' players'
+                      : 'Waiting for host'}
             </button>
           </main>
         ) : (
@@ -2391,16 +2409,41 @@ function App() {
                 homeNames={r.players.map((p) => p?.name)}
                 settling={!!animating}
                 overlay={
-                  (fx.length || peeks.length) && !modal && !done ? (
+                  (fx.length || peeks.length || cheers.length) && !modal && !done ? (
                     <div className="reactionLayer" aria-live="polite">
                       {peeks.map(({ i, at, text }) => (
                         <div
                           key={'m' + i + '-' + at}
-                          data-corner={corner(i)}
-                          className={'chatPeek c' + i + (opt.reduce ? ' still' : '')}
+                          data-corner={i < 0 ? undefined : corner(i)}
+                          className={
+                            (i < 0 ? 'chatPeek staffPeek' : 'chatPeek c' + i) + (opt.reduce ? ' still' : '')
+                          }
                         >
-                          <b>{name(i)}</b>
+                          {i < 0 ? (
+                            <b>
+                              <ShieldCheck size={14} aria-hidden="true" /> {staffName}
+                            </b>
+                          ) : (
+                            <b>{name(i)}</b>
+                          )}
                           <span dir="auto">{text}</span>
+                        </div>
+                      ))}
+                      {cheers.map(({ id, from, emoji, x }) => (
+                        <div
+                          key={'c' + id}
+                          className={'cheer ' + from + (opt.reduce ? ' still' : '')}
+                          style={from === 'staff' ? undefined : { left: x + '%' }}
+                        >
+                          <span>{reactions[emoji]}</span>
+                          <b>
+                            {from === 'staff' ? (
+                              <ShieldCheck aria-hidden="true" />
+                            ) : (
+                              <Eye aria-hidden="true" />
+                            )}
+                            {from === 'staff' ? staffName : 'Spectator'}
+                          </b>
                         </div>
                       ))}
                       {fx.map(({ i, at, emoji }) => (
@@ -2436,103 +2479,50 @@ function App() {
                 {...opt}
                 flat={flat}
                 onFallback={fallback}
-                low={opt.low}
-                heat={heat}
+                low={plan.saver}
+                effects={plan.effects}
+                scale={plan.scale}
               />
             </div>
             <div className="rail">
-              {fixed ? (
-                <>
-                  {leaderboard(false, 'north')}
-                  {leaderboard(false, 'south')}
-                  {!done && dieButton}
-                </>
-              ) : (
-                leaderboard()
-              )}
-              {team && (
-                <div className="teamLine">
-                  {[0, 1].map((i) => (
-                    <span key={i}>
-                      <b className={'c' + i}>{marks[i]}</b>
-                      <b className={'c' + (i + 2)}>{marks[i + 2]}</b>
-                      {l('Team', 'দল')} {i ? 'B' : 'A'}{' '}
-                      <strong>
-                        {count(g, i) + count(g, i + 2)}/{goal(g.rules) * 2}
-                      </strong>
-                    </span>
-                  ))}
-                </div>
-              )}
-              {done ? (
-                <div className={'turn finalTurn c' + g.winner}>
-                  <Trophy size={19} /> <span>{l('Final board', 'শেষ বোর্ড')}</span>
-                </div>
-              ) : (
-                <div
-                  className={'turn c' + displayed + (mine && !animating ? ' mine' : '')}
-                  aria-live="polite"
-                  aria-atomic={fixed || undefined}
-                >
-                  {!local && (
-                    <i
-                      style={{
-                        width: (seconds / (r.clockPaused ? 60 : r.paused ? 5 : g.rules.seconds)) * 100 + '%',
-                      }}
-                    />
-                  )}
-                  <b className="turnColor">
-                    {marks[displayed]} {color(displayed)}
-                  </b>
-                  <span>{title}</span>
-                  {local ? (
-                    <Smartphone size={18} />
-                  ) : (
-                    <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>
-                  )}
-                </div>
-              )}
-              {!fixed && !done && moveHint}
+              {leaderboard()}
+              {!done && dieButton}
               {done ? (
                 <div className="actions reviewActions">
+                  <div className={'turn finalTurn c' + g.winner}>
+                    <Trophy size={19} /> <span>Final board</span>
+                  </div>
                   <button className="gold resultsButton" ref={resultsButton} onClick={() => setReviewId('')}>
-                    <Trophy size={18} /> {l('Results', 'ফলাফল')}
+                    <Trophy size={18} /> Results
                   </button>
                 </div>
               ) : (
-                <div className="actions">
-                  {g && r && (
-                    <Fx
-                      game={g}
-                      name={name}
-                      you={you}
-                      bn={opt.bn}
-                      reduce={opt.reduce}
-                      offset={offset.current}
-                    />
-                  )}
-
+                <div className={'actions' + (away ? '' : ' own')}>
+                  <div
+                    className={'turn c' + displayed + (mine && !animating ? ' mine' : '')}
+                    aria-live="polite"
+                    aria-atomic={fixed || undefined}
+                  >
+                    {!local && <i style={{ width: (seconds / total) * 100 + '%' }} />}
+                    <b className="turnColor">
+                      {marks[displayed]} <span className="srOnly">{color(displayed)}</span>
+                    </b>
+                    <span>{title}</span>
+                    {prompt && <em>{prompt}</em>}
+                    {!local && <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>}
+                  </div>
+                  <Fx game={g} name={name} you={you} reduce={opt.reduce} offset={offset.current} />
                   <div className="choices">
                     {ready &&
                       !(forced && opt.auto && !chosen) &&
                       [...optionsByPosition].map(([position, t]) => {
-                        const label =
-                          position < 0
-                            ? l('Bring out', 'গুটি বের করুন')
-                            : forced
-                              ? l('Move', 'চাল দিন') + ' ' + g.die
-                              : ''
+                        const label = position < 0 ? 'Bring out' : forced ? 'Move' + ' ' + g.die : ''
                         const compact = optionsByPosition.size > 2
                         return (
                           <button
                             key={position}
                             disabled={disabled}
-                            aria-label={
-                              color(moving(g)) +
-                              l(' piece ', ' গুটি ') +
-                              (t + 1) +
-                              (label ? ' · ' + label : '')
-                            }
+                            aria-label={color(moving(g)) + ' piece ' + (t + 1) + (label ? ' · ' + label : '')}
                             aria-pressed={opt.preview ? sel === t : undefined}
                             className={
                               'c' +
@@ -2549,44 +2539,34 @@ function App() {
                       })}
                   </div>
                   <div className={'controls c' + displayed}>
-                    {watching
-                      ? icon(l('Share spectator link', 'দর্শক লিংক পাঠান'), <Share2 />, () =>
-                          setModal('audience'),
-                        )
-                      : local
-                        ? icon(l('Dice style', 'পাশার রং'), <Dices />, () => setModal('diceStyle'))
-                        : chat}
-                    {!fixed && dieButton}
-                    {fixed && !(chosen && ready) && moveHint}
+                    <div className="sideTool">
+                      {watching
+                        ? icon('Share spectator link', <Share2 />, () => setModal('audience'))
+                        : local
+                          ? icon('Dice style', <Dices />, () => setModal('diceStyle'))
+                          : chat}
+                    </div>
+                    {moveHint}
                     {chosen && ready && (
-                      <button
-                        className="gold"
-                        aria-label={l('Move', 'চাল দিন')}
-                        disabled={disabled}
-                        onClick={confirm}
-                      >
+                      <button className="gold" aria-label="Move" disabled={disabled} onClick={confirm}>
                         <Check />
-                        <span>{l('Move', 'চাল দিন')}</span>
+                        <span>Move</span>
                       </button>
                     )}
-                    {watching ? (
-                      icon(l('Stop watching', 'দেখা শেষ করুন'), <EyeOff />, () => setModal('leave'))
-                    ) : (
-                      <button
-                        type="button"
-                        className="icon reactToggle"
-                        aria-label={l('React', 'প্রতিক্রিয়া')}
-                        aria-expanded={tray}
-                        onClick={() => setTray(!tray)}
-                      >
-                        <SmilePlus />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="icon reactToggle"
+                      aria-label="React"
+                      aria-expanded={tray}
+                      onClick={() => (watching && r.quietAudience ? toast('quiet') : setTray(!tray))}
+                    >
+                      <SmilePlus />
+                    </button>
                   </div>
                   {tray && (
                     <>
                       <div className="trayBackdrop" onClick={() => setTray(false)} />
-                      <div className="reactions" role="group" aria-label={l('Reactions', 'প্রতিক্রিয়া')}>
+                      <div className="reactions" role="group" aria-label="Reactions">
                         {reactions.map((emoji, i) => (
                           <button key={i} disabled={cooling} onClick={() => sendReaction(i)}>
                             {emoji}
@@ -2604,7 +2584,7 @@ function App() {
           <footer>
             <a href="https://github.com/BakulBd/ludo" target="_blank" rel="noopener noreferrer">
               <CodeXml size={16} />
-              {l('Source code', 'সোর্স কোড')}
+              Source code
             </a>
             {policies}
           </footer>
@@ -2620,32 +2600,32 @@ function App() {
             </div>
             <h2 id="winner" tabIndex={-1} ref={winnerTitle}>
               {team
-                ? l('Team ', 'দল ') + (g.winner! % 2 ? 'B' : 'A') + l(' wins!', ' জিতেছে!')
+                ? 'Team ' + (g.winner! % 2 ? 'B' : 'A') + ' wins!'
                 : you >= 0 && ally(g, you, g.winner!)
-                  ? l('You win!', 'আপনি জিতেছেন!')
-                  : name(g.winner!) + l(' wins!', ' জিতেছেন!')}
+                  ? 'You win!'
+                  : name(g.winner!) + ' wins!'}
             </h2>
             <p>
               {mode(team)}
-              {g.rules.sprint && l(' · Sprint', ' · দ্রুত ম্যাচ')} · {Math.floor((g.ended - g.started) / 60000)}m{' '}
+              {g.rules.sprint && ' · Sprint'} · {Math.floor((g.ended - g.started) / 60000)}m{' '}
               {Math.floor((g.ended - g.started) / 1000) % 60}s
             </p>
             {leaderboard(true)}
             {watching ? (
               <div className="observerLine">
                 <Eye size={18} />
-                {l('Watching · Waiting for a rematch', 'দর্শক · পরের খেলার অপেক্ষায়')}
+                Watching · Waiting for a rematch
               </div>
             ) : (
               <button className="gold" disabled={disabled} onClick={() => act('rematch', { open: !vote })}>
                 <RefreshCw />
                 {local
-                  ? l('Rematch', 'আবার খেলুন')
+                  ? 'Rematch'
                   : vote
-                    ? l('Cancel vote', 'ভোট বাতিল')
+                    ? 'Cancel vote'
                     : (team ? present.length < 4 : present.length < 2)
-                      ? l('Back to lobby', 'লবিতে ফিরুন')
-                      : l('Rematch', 'আবার খেলুন') +
+                      ? 'Back to lobby'
+                      : 'Rematch' +
                         ' · ' +
                         present.filter((i) => r.players[i]!.vote).length +
                         '/' +
@@ -2658,7 +2638,7 @@ function App() {
               {!watching && (
                 <button
                   className="shareResult"
-                  aria-label={l('Share anonymous result', 'নাম ছাড়া ফল শেয়ার করুন')}
+                  aria-label="Share anonymous result"
                   onClick={() => setModal('shareResult')}
                 >
                   <Share2 size={18} />
@@ -2666,10 +2646,10 @@ function App() {
               )}
               <button className="back viewBoard" onClick={() => setReviewId(g.id)}>
                 <Grid3X3 size={17} />
-                {l('View board', 'বোর্ড দেখুন')}
+                View board
               </button>
               <button className="back" onClick={() => (local ? home() : setModal('leave'))}>
-                {local ? l('Home', 'প্রথম পাতা') : l('Leave room', 'রুম ছাড়ুন')}
+                {local ? 'Home' : 'Leave room'}
               </button>
             </div>
           </section>
@@ -2684,16 +2664,15 @@ function App() {
           }}
         >
           {modal === 'league' ? (
-            <Leaderboard l={l} initial={g?.phase === 'finished' ? divisionFor(g) : 'all'} />
+            <Leaderboard initial={g?.phase === 'finished' ? divisionFor(g) : 'all'} />
           ) : modal === 'shareResult' && g?.phase === 'finished' ? (
-            <ResultShare key={g.id} game={g} l={l} embedded={embedded} />
+            <ResultShare key={g.id} game={g} embedded={embedded} />
           ) : manual ? (
             <>
-              <h3>{l('Copy manually', 'কপি করুন')}</h3>
+              <h3>Copy manually</h3>
               <InviteLink
                 key={manual}
                 value={manual}
-                l={l}
                 external={external}
                 code={!manual.startsWith('https://') && !manual.startsWith('http://')}
                 manual
@@ -2701,33 +2680,22 @@ function App() {
             </>
           ) : (modal === 'links' || modal === 'audience') && r ? (
             <div className="inviteSheet">
-              <h2>{modal === 'links' ? l('Share room', 'রুম শেয়ার করুন') : audienceLabel}</h2>
+              <h2>{modal === 'links' ? 'Share room' : audienceLabel}</h2>
               {modal === 'links' && embedded && !r.activityRoom && (
-                <p>
-                  {l(
-                    'In Discord, friends can select Join by code and paste this code or link.',
-                    'Discord-এ বন্ধুরা “কোড দিয়ে যোগ দিন” বেছে নিয়ে এই কোড বা লিংক দিতে পারবেন।',
-                  )}
-                </p>
+                <p>In Discord, friends can select Join by code and paste this code or link.</p>
               )}
               {modal === 'audience' && (
                 <>
                   <div className="observerLine">
                     <Eye size={18} />
-                    {viewers} / 32 {l('watching', 'জন দেখছেন')}
+                    {viewers} / 32 watching
                   </div>
                   <p>
-                    {l(
-                      'Friends with the code can watch the board and reactions. Spectators cannot see room chat.',
-                      'কোড পেলে বন্ধুরা বোর্ড ও ইমোজি দেখতে পারবেন। রুমের চ্যাট দর্শকেরা দেখবেন না।',
-                    )}
+                    Friends with the code can watch the board and reactions. Spectators cannot see room chat.
                   </p>
                   {watching && g && (
                     <p className="angleHelp">
-                      {l(
-                        'Tap a player card to bring their pieces to your side. Tap it again to reset the board.',
-                        'যাঁর দিক থেকে দেখতে চান তাঁর নাম চাপুন। আগের অবস্থায় ফিরতে আবার চাপুন।',
-                      )}
+                      Tap a player card to bring their pieces to your side. Tap it again to reset the board.
                     </p>
                   )}
                   {host && !r.locked && !r.viewingLocked && (
@@ -2738,25 +2706,20 @@ function App() {
                         disabled={disabled}
                         onChange={(e) => act('audience', { open: e.target.checked })}
                       />
-                      {l('Allow spectators', 'দর্শক প্রবেশ চালু')}
+                      Allow spectators
                     </label>
                   )}
                 </>
               )}
               {modal === 'audience' && (r.noSpectators || r.locked) ? (
-                <small>{l(...errors.private)}</small>
+                <small>{errors.private}</small>
               ) : (
                 <>
-                  <button
-                    className="back codeChip"
-                    onClick={() => copy(r.code)}
-                    title={l('Copy code', 'কোড কপি')}
-                  >
+                  <button className="back codeChip" onClick={() => copy(r.code)} title="Copy code">
                     {r.code}
                     <Copy size={17} />
                   </button>
                   <InviteLink
-                    l={l}
                     value={modal === 'audience' || watching ? viewerLink : invite}
                     external={external}
                   />
@@ -2768,7 +2731,7 @@ function App() {
               {lobbyRules}
               {seatTools}
               <button className="back" onClick={() => setModal('')}>
-                {l('Back to lobby', 'লবিতে ফিরুন')}
+                Back to lobby
               </button>
             </div>
           ) : modal === 'roomCode' ? (
@@ -2780,10 +2743,10 @@ function App() {
             resumeList
           ) : modal === 'profile' && r && !g ? (
             <>
-              <h2>{l('Your seat', 'আপনার আসন')}</h2>
+              <h2>Your seat</h2>
               <input
                 className="code"
-                aria-label={l('Nickname', 'ডাকনাম')}
+                aria-label="Nickname"
                 maxLength={24}
                 value={nick}
                 onChange={(e) => setNick(e.target.value)}
@@ -2792,7 +2755,7 @@ function App() {
                 {Array.from({ length: 8 }, (_, i) => (
                   <button
                     key={i}
-                    aria-label={l('Avatar ', 'অ্যাভাটার ') + (i + 1)}
+                    aria-label={'Avatar ' + (i + 1)}
                     aria-pressed={avatar === i}
                     className={i === avatar ? 'chosen' : ''}
                     onClick={() => setAvatar(i)}
@@ -2809,14 +2772,13 @@ function App() {
                   void act('profile', { name: nick.trim(), avatar })
                 }}
               >
-                {l('Save', 'সেভ করুন')}
+                Save
               </button>
             </>
           ) : modal === 'local' || modal === 'cpu' ? (
             <LocalSetup
               key={modal}
               cpu={modal === 'cpu'}
-              bn={opt.bn}
               first={{ name: nick.trim() || guest, avatar }}
               saved={saved}
               rename={(name, face) => {
@@ -2831,14 +2793,14 @@ function App() {
             />
           ) : modal === 'pause' && local ? (
             <>
-              <h2>{l('Paused', 'বিরতি')}</h2>
+              <h2>Paused</h2>
               <p>{title}</p>
               <button className="gold" onClick={() => setModal('')}>
-                {l('Resume game', 'খেলায় ফিরুন')}
+                Resume game
               </button>
               <button className="back" onClick={home}>
                 <House />
-                {l('Save & go home', 'সেভ করে হোমে ফিরুন')}
+                {'Save & go home'}
               </button>
             </>
           ) : modal === 'chat' && r ? (
@@ -2848,7 +2810,6 @@ function App() {
               online={online}
               muted={!!r.players[me]?.muted}
               code={r.code}
-              bn={opt.bn}
               turn={
                 !done &&
                 title && (
@@ -2856,7 +2817,7 @@ function App() {
                     className={'chatTurn c' + displayed}
                     onClick={() => setModal('')}
                     aria-live="off"
-                    title={l('Back to board', 'বোর্ডে ফিরুন')}
+                    title="Back to board"
                     aria-describedby="return-tip"
                   >
                     <span>
@@ -2865,7 +2826,7 @@ function App() {
                     <strong>{seconds}s</strong>
                     <ArrowLeft size={17} />
                     <span id="return-tip" hidden>
-                      {l('Back to board', 'বোর্ডে ফিরুন')}
+                      Back to board
                     </span>
                   </button>
                 )
@@ -2873,7 +2834,7 @@ function App() {
             />
           ) : modal === 'avatar' ? (
             <>
-              <h2>{l('Choose avatar', 'অ্যাভাটার বাছুন')}</h2>
+              <h2>Choose avatar</h2>
               <div className="avatars">
                 {Array.from({ length: 8 }, (_, i) => (
                   <button
@@ -2885,7 +2846,7 @@ function App() {
                       remember('avatar', i)
                       setModal('')
                     }}
-                    aria-label={l('Avatar ', 'অ্যাভাটার ') + (i + 1)}
+                    aria-label={'Avatar ' + (i + 1)}
                   >
                     <Avatar i={i} />
                   </button>
@@ -2894,23 +2855,15 @@ function App() {
             </>
           ) : modal === 'leave' ? (
             <>
-              <h2>
-                {watching ? l('Stop watching?', 'দেখা শেষ করবেন?') : l('Back to home?', 'হোমে ফিরবেন?')}
-              </h2>
+              <h2>{watching ? 'Stop watching?' : 'Back to home?'}</h2>
               <p>
                 {watching
-                  ? l('The players will continue their match.', 'খেলোয়াড়দের খেলা চলবে।')
+                  ? 'The players will continue their match.'
                   : g && !done
                     ? embedded
-                      ? l(
-                          'A bot will play until you rejoin this room.',
-                          'রুমে ফিরে আসা পর্যন্ত বট আপনার চাল দেবে।',
-                        )
-                      : l(
-                          'A bot will play until you resume in this browser.',
-                          'এই ব্রাউজারে ফিরে না আসা পর্যন্ত বট আপনার চাল দেবে।',
-                        )
-                    : l('You will give up your seat.', 'আপনার আসন ছেড়ে দেবেন।')}
+                      ? 'A bot will play until you rejoin this room.'
+                      : 'A bot will play until you resume in this browser.'
+                    : 'You will give up your seat.'}
               </p>
               <button
                 className="gold"
@@ -2923,19 +2876,19 @@ function App() {
                 }}
               >
                 <House />
-                {l('Go home', 'হোমে ফিরুন')}
+                Go home
               </button>
               <button className="back" onClick={() => setModal('')}>
-                {l('Stay here', 'এখানেই থাকুন')}
+                Stay here
               </button>
             </>
           ) : modal === 'diceStyle' ? (
             <>
-              <h2>{l('Dice style', 'পাশার রং')}</h2>
+              <h2>Dice style</h2>
               {diceStyles}
               <button className="back" onClick={() => setModal('')}>
                 <Check size={18} />
-                {l('Back to game', 'খেলায় ফিরুন')}
+                Back to game
               </button>
             </>
           ) : modal === 'help' ? (
@@ -2943,83 +2896,69 @@ function App() {
               <h2>{how}</h2>
               <div className="guideSections">
                 {!embedded && (
-                  <a href={opt.bn ? '/guide?lang=bn' : '/guide'} target="_blank" rel="noopener">
-                    {l('Read the rules and examples', 'উদাহরণসহ নিয়ম পড়ুন')}
+                  <a href="/guide" target="_blank" rel="noopener">
+                    Read the rules and examples
                   </a>
                 )}
                 <h3>
-                  <Dices /> {l('Roll and move', 'পাশা ও চাল')}
+                  <Dices /> Roll and move
                 </h3>
                 <p>
-                  {l(
-                    'Invite 1–3 friends. By default, if your first two rolls miss six, your third is a six. Tap the die to roll. Get a six to bring a piece out. Move clockwise and get all four home with exact rolls.',
-                    '১–৩ জন বন্ধুকে ডাকুন। পাশায় চাপ দিয়ে চাল দিন। শুরুতে প্রথম দুই দানে ৬ না এলে তৃতীয় দানে ৬ দেওয়া হয়। ৬ পেলে গুটি বের করুন। ঘড়ির কাঁটার দিকে এগিয়ে ঠিক দানে চারটি গুটি ঘরে নিন।',
-                  )}
+                  Invite 1–3 friends. By default, if your first two rolls miss six, your third is a six. Tap
+                  the die to roll. Get a six to bring a piece out. Move clockwise and get all four home with
+                  exact rolls.
                 </p>
                 <p>
-                  {l(
-                    'Tap a glowing piece to move it. Turn on Preview before moving in Settings to see the path first.',
-                    'উজ্জ্বল গুটিতে চাপ দিলেই চাল হবে। আগে পথ দেখতে সেটিংসে "চালের আগে পথ দেখুন" চালু করুন।',
-                  )}
+                  Tap a glowing piece to move it. Turn on Preview before moving in Settings to see the path
+                  first.
                 </p>
                 <h3>
-                  <Star /> {l('Safe squares and captures', 'নিরাপদ ঘর ও কাটাকাটি')}
+                  <Star /> Safe squares and captures
                 </h3>
                 <p>
-                  {l(
-                    'Stars are safe. Capture a lone rival by landing on it. You can land on a pair. A second friendly piece arriving there captures both. A stack of three needs three attackers. Partners count together. A six, capture or finish earns one bonus. The third six is lost. After first place, the others play for rank.',
-                    'তারায় নিরাপদ। প্রতিপক্ষের একা গুটির ঘরে নামলে সেটি কাটা যাবে। জোড়ার ঘরে ওঠা যায়। একই ঘরে আপনার পক্ষের দ্বিতীয় গুটি এলে জোড়া কাটা যায়। তিনটি কাটতে তিনটি লাগে। দলের গুটি একসঙ্গে গুনুন। ৬ পেলে, কাটলে বা ঘরে নিলে একটি বোনাস। তৃতীয় ৬ বাতিল। একজন জিতলে বাকিরা পরের স্থানের জন্য খেলবেন।',
-                  )}
+                  Stars are safe. Capture a lone rival by landing on it. You can land on a pair. A second
+                  friendly piece arriving there captures both. A stack of three needs three attackers.
+                  Partners count together. A six, capture or finish earns one bonus. The third six is lost.
+                  After first place, the others play for rank.
                 </p>
                 <h3>
-                  <UsersRound /> {l('Teams', 'দলীয় খেলা')}
+                  <UsersRound /> Teams
                 </h3>
                 <p>
-                  {l(
-                    'Opposite colors are partners and cannot capture one another. Finish your pieces, then help your partner. Bring home eight pieces as a team, or four in Sprint.',
-                    'মুখোমুখি দুই রং এক দল। সঙ্গীর গুটি কাটা যায় না। নিজের সব গুটি ঘরে নিলে সঙ্গীর গুটি চালান। দল মিলে আটটি গুটি ঘরে নিলে জয়। দ্রুত ম্যাচে চারটি লাগবে।',
-                  )}
+                  Opposite colors are partners and cannot capture one another. Finish your pieces, then help
+                  your partner. Bring home eight pieces as a team, or four in Sprint.
                 </p>
                 <h3>
-                  <Smartphone /> {l('Pass & play', 'এক ফোনে খেলুন')}
+                  <Smartphone /> {'Pass & play'}
                 </h3>
                 <p>
-                  {l(
-                    'Sharing a phone? Tap the die beside your name. The board stays still. Tap a glowing piece and, if Preview is on, tap the marked destination to confirm.',
-                    'এক ফোনে খেললে নিজের নামের পাশের পাশায় চাপুন। বোর্ড স্থির থাকবে। উজ্জ্বল গুটিতে চাপুন। পথ দেখানো চালু থাকলে গন্তব্যে চাপ দিয়ে চাল শেষ করুন।',
-                  )}
+                  Sharing a phone? Tap the die beside your name. The board stays still. Tap a glowing piece
+                  and, if Preview is on, tap the marked destination to confirm.
                 </p>
-                <p>
-                  {l(
-                    'Use Home to save and leave. Choose Resume local on this device to continue.',
-                    'হোম চাপলে খেলা সেভ করে বের হতে পারবেন। এই ফোনে ‘আগের খেলা’ চাপলে সেখান থেকে শুরু হবে।',
-                  )}
-                </p>
+                <p>Use Home to save and leave. Choose Resume local on this device to continue.</p>
                 <h3>
-                  <Bot /> {l('vs Computer', 'কম্পিউটার')}
+                  <Bot /> vs Computer
                 </h3>
                 <p>
-                  {l(
-                    'Play vs Computer works offline. Choose Easy, Normal or Hard, and switch any seat between a person and the computer.',
-                    'কম্পিউটারের সঙ্গে খেলতে ইন্টারনেট লাগে না। সহজ, মাঝারি বা কঠিন বাছুন, আর যেকোনো আসনে মানুষ বা কম্পিউটার রাখুন।',
-                  )}
+                  Play vs Computer works offline. Choose Easy, Normal or Hard, and switch any seat between a
+                  person and the computer.
                 </p>
               </div>
               <button className="back" onClick={() => setModal('')}>
                 <Check size={18} />
-                {l('Got it', 'বুঝেছি')}
+                Got it
               </button>
             </>
           ) : (
             <>
-              <h2>{l('Settings', 'সেটিংস')}</h2>
+              <h2>Settings</h2>
               {!(local && g) && diceStyles}
               <h3 className="preferenceTitle">
                 <Gamepad2 size={20} />
-                {l('Play and display', 'খেলা ও ডিসপ্লে')}
+                Play and display
               </h3>
               <div className="preferences">
-                <div className="boardModes" role="group" aria-label={l('Board view', 'বোর্ডের দৃশ্য')}>
+                <div className="boardModes" role="group" aria-label="Board view">
                   {(['angled', 'top', 'flat'] as const).map((mode) => (
                     <button
                       type="button"
@@ -3036,23 +2975,60 @@ function App() {
                 {(!canRender3D || lost3D) && (
                   <small role="status">
                     {offlineLite
-                      ? l('Connect to load 3D.', '৩ডি চালু করতে ইন্টারনেটে যুক্ত হোন।')
+                      ? 'Connect to load 3D.'
                       : lost3D
-                        ? l(
-                            '3D stopped. Choose a 3D view to try again.',
-                            '৩ডি বন্ধ হয়েছে। আবার চেষ্টা করতে ৩ডি বেছে নিন।',
-                          )
-                        : l('This browser supports the 2D board only.', 'এই ব্রাউজারে শুধু ২ডি বোর্ড চলবে।')}
+                        ? '3D stopped and will return by itself. Choose a 3D view to try now.'
+                        : 'This browser supports the 2D board only.'}
                   </small>
                 )}
-                {heat >= 2 && boardMode !== 'flat' && (
-                  <small role="status">
-                    {l(
-                      'Cooling mode is on. Sharpness returns automatically when the device cools.',
-                      'ফোন গরম হওয়ায় গ্রাফিক্স সাময়িক কমেছে। ঠান্ডা হলে নিজে থেকেই আগের মানে ফিরবে।',
+                {boardMode !== 'flat' && (
+                  <>
+                    <h4 id="graphicsTitle">Graphics</h4>
+                    <div className="boardModes" role="group" aria-labelledby="graphicsTitle">
+                      {graphicsModes.map((mode) => (
+                        <button
+                          type="button"
+                          key={mode}
+                          aria-pressed={opt.graphics === mode}
+                          onClick={() => saveOptions({ ...opt, graphics: mode })}
+                        >
+                          {mode === 'auto' ? <Sparkles /> : mode === 'ultra' ? <Gem /> : <BatteryCharging />}
+                          {graphicsNames[mode]}
+                        </button>
+                      ))}
+                    </div>
+                    <small role="status">
+                      {plan.why
+                        ? 'Quality is reduced for now and returns by itself.'
+                        : opt.graphics === 'auto'
+                          ? 'Best quality. Eases off only if the device gets hot or slow.'
+                          : opt.graphics === 'ultra'
+                            ? 'Full quality even when warm. May use more battery and heat.'
+                            : 'Simple graphics at 30 fps for longer play.'}
+                    </small>
+                    {best > 60 && opt.graphics !== 'saver' && (
+                      <>
+                        <h4 id="smoothTitle">Smoothness</h4>
+                        <div className="boardModes" role="group" aria-labelledby="smoothTitle">
+                          {offeredRates(best).map((fps) => (
+                            <button
+                              type="button"
+                              key={fps}
+                              aria-pressed={Math.min(opt.fps, best) === fps}
+                              onClick={() => saveOptions({ ...opt, fps })}
+                            >
+                              {fps} fps
+                            </button>
+                          ))}
+                        </div>
+                      </>
                     )}
-                  </small>
+                  </>
                 )}
+                <label>
+                  Sound
+                  <input type="checkbox" checked={!opt.mute} onChange={() => toggle('mute')} />
+                </label>
                 {options.map(([key, label]) => (
                   <label key={key}>
                     {label}
@@ -3068,12 +3044,35 @@ function App() {
               </button>
             </>
           )}
-          {notice && <p role="alert">{errors[notice] ? l(...errors[notice]) : notice}</p>}
+          {notice && <p role="alert">{errors[notice] ? errors[notice] : notice}</p>}
         </Modal>
+      )}
+      {opt.showFps && !flat && g && <FrameRate />}
+      {heatNote && !notice && !modal && (
+        <div className="toast heatNote" role="status">
+          <span>
+            {heatNote === 'critical'
+              ? 'Phone is very hot. Full quality returns as it cools.'
+              : heatNote === 'hot'
+                ? 'Phone is hot, saving power'
+                : 'Easing graphics to keep play smooth'}
+          </span>
+          {heatNote !== 'critical' && opt.graphics === 'auto' && (
+            <button
+              type="button"
+              onClick={() => {
+                setHeatNote('')
+                saveOptions({ ...opt, graphics: 'ultra' })
+              }}
+            >
+              Keep Ultra
+            </button>
+          )}
+        </div>
       )}
       {(notice || (!cookieIssue && !online && !local && (r || joining))) && !modal && (
         <div className="toast" role="alert">
-          {notice ? (errors[notice] ? l(...errors[notice]) : notice) : l('Connecting…', 'সংযোগ হচ্ছে…')}
+          {notice ? (errors[notice] ? errors[notice] : notice) : 'Connecting…'}
         </div>
       )}
     </>

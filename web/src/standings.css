@@ -721,24 +721,7 @@ dialog[open] section:has(.league) .close {
   background: linear-gradient(#ffd1ab, #d48152);
   color: #30141d;
 }
-.app .rail .score.active {
-  outline: 2px solid var(--c);
-  outline-offset: -2px;
-  background: linear-gradient(110deg, color-mix(in srgb, var(--c) 40%, #151533), #201e41 90%);
-}
-.app .rail .score.active .portrait:after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  pointer-events: none;
-  border: 2px solid #fffde3;
-  border-radius: 50%;
-  box-shadow: 0 0 6px var(--c);
-}
 @media (prefers-reduced-motion: no-preference) {
-  .app:not(.reduce) .score.active .portrait:after {
-    animation: turnWave 1.5s ease-out 3;
-  }
   .app:not(.reduce) .finishPlace {
     animation: placePop 0.48s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
   }
@@ -778,12 +761,10 @@ dialog[open] section:has(.league) .close {
   flex-shrink: 0;
 }
 @media (max-width: 440px) {
-  .app.landing header .guide svg,
-  .app.landing header .language svg {
+  .app.landing header .guide svg {
     display: none;
   }
-  .app.landing header .guide,
-  .app.landing header .language {
+  .app.landing header .guide {
     padding-inline: 7px;
     font-size: 13px;
   }

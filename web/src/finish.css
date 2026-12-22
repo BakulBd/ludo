@@ -24,7 +24,6 @@ dialog {
 }
 .icon,
 .guide,
-.language,
 .back,
 .admin header button {
   background: linear-gradient(160deg, #313258ed, #171731e6);
@@ -328,45 +327,6 @@ a:focus-visible {
 .reactions button:hover,
 .chatEmoji button:hover {
   background: #fff2;
-}
-.score .homeDots {
-  display: none;
-}
-@media (min-width: 980px) and (min-height: 660px) {
-  .score .homeDots {
-    display: flex;
-    gap: 3px;
-    margin-top: 2px;
-  }
-  .homeDots i {
-    border-radius: 50%;
-    width: 6px;
-    height: 6px;
-    background: #050420;
-    box-shadow: inset 0 0 0 1px #ffffff45;
-  }
-  .homeDots .filled {
-    background: var(--c);
-  }
-  .rail .homeTotal {
-    text-align: center;
-  }
-}
-.rail .score.active {
-  background: linear-gradient(115deg, color-mix(in srgb, var(--c) 29%, #131531), #1e2046 94%);
-  box-shadow:
-    inset 0 1px #fff3,
-    inset 3px 0 var(--c),
-    0 0 0 1px color-mix(in srgb, var(--c) 25%, transparent),
-    0 4px 16px color-mix(in srgb, var(--c) 18%, transparent);
-}
-.rail .turnColor {
-  box-shadow:
-    inset 0 1px #ffffff7a,
-    0 2px 5px #03031766;
-}
-.rail .turn strong.urgent {
-  color: #ff999b;
 }
 .result {
   background: radial-gradient(ellipse at 50% -10%, #ef9d3a33, transparent 48%), var(--panel);
@@ -947,10 +907,6 @@ img.avatar {
   line-height: 1.25;
   padding: 8px;
 }
-.activityLaunch .activityFoot .language {
-  padding: 4px 12px;
-  min-height: 38px;
-}
 .activityFoot .policies {
   margin: 0;
   padding: 0;
@@ -1100,304 +1056,8 @@ img.avatar {
 
 /* A docked Discord window is often nearly square. Keep the tools above
    the board so the column beside it only needs room for one player card. */
-@media (min-width: 340px) and (min-height: 335px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 7/5) and (max-height: 740px) {
-  .app.playing.activity {
-    --side: clamp(148px, 31vw, 222px);
-    --available: calc(100dvh - 69px - var(--inset-top) - var(--inset-bottom));
-    --board: min(calc(100% - var(--side) - 10px), var(--available));
-    display: grid;
-    grid-template-columns: var(--board) var(--side);
-    grid-template-rows: 44px minmax(0, 1fr);
-    align-content: stretch;
-    justify-content: center;
-    align-items: center;
-    padding-block: max(6px, var(--inset-top)) max(6px, var(--inset-bottom));
-    padding-inline: max(6px, var(--inset-left)) max(6px, var(--inset-right));
-    height: 100dvh;
-    min-height: 0;
-    gap: 6px 10px;
-  }
-  .app.playing.activity header {
-    display: flex;
-    grid-area: 1 / 1 / 2 / 3;
-    padding: 0;
-    width: 100%;
-    max-width: none;
-    gap: 8px;
-  }
-  .app.playing.activity header .brand {
-    display: block;
-    font-size: clamp(17px, 4.2vw, 24px);
-    white-space: nowrap;
-  }
-  .app.playing.activity header .tools {
-    display: flex;
-    gap: clamp(4px, 1.2vw, 10px);
-    justify-content: end;
-    margin-left: auto;
-    flex: none;
-  }
-  .app.playing.activity header :is(.icon, .goHome, .language) {
-    width: auto;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-  }
-  .app.playing.activity header .language {
-    padding-inline: 9px;
-  }
-  .app.playing.activity header :is(.language svg, .goHome span) {
-    display: none;
-  }
-  .app.playing.activity .match {
-    display: contents;
-  }
-  .app.playing.activity .match > .boardDock {
-    display: block;
-    grid-area: 2 / 1;
-    align-self: center;
-    container-type: normal;
-    aspect-ratio: 1;
-    width: 100%;
-    max-height: none;
-  }
-  .app.playing.activity .match .boardDock .board {
-    width: 100%;
-  }
-  .app.playing.activity .match .rail {
-    display: flex;
-    flex-direction: column;
-    grid-area: 2 / 2;
-    min-width: 0;
-    width: 100%;
-    gap: 5px;
-    align-self: center;
-    align-items: stretch;
-  }
-  .activity.playing .match .rail :is(.scores, .teamLine, .turn, .hint, .actions) {
-    width: 100%;
-    margin: 0;
-    padding-block: 0;
-    order: initial;
-  }
-  .activity.playing .match .rail .scores {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 5px;
-  }
-  .activity.playing .match .rail .score {
-    grid-area: auto;
-    padding: 5px 6px;
-    gap: 6px;
-    border-radius: 12px;
-    font-size: 13px;
-    line-height: 1.19;
-  }
-  .activity.playing .rail .score .avatar {
-    width: 26px;
-  }
-  .activity.playing .rail .score :is(small, strong) {
-    font-size: 11px;
-  }
-  .activity.playing .rail .teamLine {
-    gap: 5px;
-    font-size: 11px;
-  }
-  .activity.playing .rail .teamLine span {
-    gap: 3px;
-  }
-  .activity.playing .rail .teamLine b {
-    display: none;
-  }
-  .activity.playing .rail .teamLine span {
-    background: #ffffff0a;
-    border-radius: 9px;
-    padding: 3px 4px;
-    flex: 1;
-    white-space: nowrap;
-  }
-  .activity.playing .match .rail .turn {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    min-height: 54px;
-    font-size: 17px;
-    padding: 3px 6px;
-    gap: 1px;
-    text-align: left;
-  }
-  .activity.playing .rail .turn .turnColor {
-    justify-self: start;
-    font-size: 12px;
-  }
-  .activity.playing .rail .turn > span {
-    grid-area: 2 / 1 / 3 / 3;
-    line-height: 1.3;
-  }
-  .activity.playing .rail .turn strong {
-    grid-area: 1 / 2;
-    font-size: 14px;
-  }
-  .activity.playing .rail .turn .customBadge {
-    position: absolute;
-    right: 4px;
-    bottom: 3px;
-  }
-  .activity.playing .match .rail .hint {
-    font-size: 12px;
-    text-align: center;
-    line-height: 1.45;
-  }
-  .activity.playing .match .rail .choices {
-    justify-content: center;
-    min-height: 0;
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-  .activity.playing .rail .choices:not(:empty) {
-    padding: 1px 0 6px;
-  }
-  .activity.playing .match .rail .choices button:not(:only-child) {
-    width: calc(50% - 3px);
-    font-size: 12px;
-    min-height: 40px;
-    gap: 3px;
-  }
-  .activity.playing .match .rail .controls {
-    width: 100%;
-    padding: 0;
-    gap: 2px;
-    justify-content: space-between;
-  }
-  .activity.playing .match .rail .controls .rollPad > svg {
-    display: none;
-  }
-  .activity.playing .match .rail .die {
-    width: clamp(52px, 11vw, 74px);
-    height: auto;
-    aspect-ratio: 1;
-  }
-  .activity.playing .match .rail .controls .gold {
-    min-height: 44px;
-    padding: 0;
-    font-size: 15px;
-  }
-  .activity.playing .rail .controls:has(.gold) .rollPad {
-    display: none;
-  }
-  .activity.playing .rail .controls .gold svg {
-    display: none;
-  }
-  .activity.playing .rail .reactions {
-    width: min(292px, 90vw);
-    left: auto;
-    right: 0;
-    transform: none;
-    bottom: 62px;
-  }
-}
-@media (min-width: 340px) and (min-height: 335px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 7/5) and (max-height: 490px) {
-  .app.playing.activity .match .rail,
-  .activity.playing .match .rail .scores {
-    gap: 3px;
-  }
-  .activity.playing .match .rail .score {
-    padding-block: 2px;
-  }
-  .activity.playing .match .rail .turn {
-    min-height: 46px;
-    font-size: 15px;
-  }
-  .activity.playing .match .rail .hint {
-    font-size: 11px;
-  }
-  .activity.playing .match .rail .choices button:not(:only-child) {
-    min-height: 35px;
-  }
-  .activity.playing .match .rail .die {
-    width: 50px;
-  }
-  .activity.playing .match .rail:has(.choices button:nth-child(3)) .hint {
-    display: none;
-  }
-  .activity.playing .match .rail:has(.choices button:nth-child(3)) .score {
-    line-height: 1;
-    padding-block: 1px;
-  }
-  .activity.playing .match .rail:has(.choices button:nth-child(3)) .teamLine {
-    display: none;
-  }
-}
 
 /* Narrow floating Activities need the header space for touch targets. */
-@media (min-width: 340px) and (min-height: 335px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 7/5) and (max-width: 413px) {
-  .app.playing.activity header .brand {
-    display: none;
-  }
-  .app.playing.activity header .tools {
-    flex: 1;
-    justify-content: space-between;
-  }
-  .app.playing.activity {
-    --side: 140px;
-    gap: 5px 6px;
-  }
-  .app.playing.activity .rail .controls .icon {
-    width: 40px;
-    min-width: 40px;
-  }
-  .app.playing.activity .match .rail .score {
-    padding-inline: 4px;
-    font-size: 12px;
-    gap: 4px;
-  }
-  .app.playing.activity .match .rail .score .avatar {
-    width: 22px;
-  }
-  .app.playing.activity .match .rail .score small {
-    font-size: 10px;
-  }
-}
-@media (min-width: 340px) and (min-height: 335px) and (max-height: 420px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 7/5) {
-  .app.playing.activity .match .rail .teamLine {
-    display: none;
-  }
-  .activity.playing .match .rail:has(.choices button) .hint {
-    display: none;
-  }
-  .app.playing.activity .match .rail .actions {
-    position: static;
-  }
-  .activity.playing .match .rail .choices:has(button:nth-child(3)) {
-    position: absolute;
-    right: calc(100% + 8px);
-    width: min(calc(100vw - var(--side) - 24px), calc(var(--available) - 42px));
-    bottom: calc(50% - var(--available) / 2 + 2px);
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    padding: 0;
-  }
-  .app.activity.playing .match .rail .choices:has(button:nth-child(3)) button {
-    width: 100%;
-    min-height: 40px;
-  }
-  .app.activity.playing:has(.choices button:nth-child(3)) {
-    --board: min(calc(100% - var(--side) - 10px), calc(var(--available) - 42px));
-  }
-  .app.activity.playing:has(.choices button:nth-child(3)) .boardDock {
-    transform: translateY(-22px);
-  }
-}
-@media (min-width: 340px) and (min-height: 491px) and (max-height: 560px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 7/5) {
-  .app.playing.activity .match .rail:has(.choices button:nth-child(3)) {
-    gap: 3px;
-  }
-  .app.playing.activity .match .rail:has(.choices button:nth-child(3)) .score {
-    padding-block: 3px;
-  }
-  .activity.playing .match .rail:has(.choices button:nth-child(3)) .hint {
-    display: none;
-  }
-}
 
 .roomCode input {
   height: 46px;
@@ -1548,33 +1208,6 @@ dialog[open] {
 
 /* Use the short edge of the screen for the board, including when Discord
    reserves both a call overlay and the system gesture area. */
-@media (orientation: portrait) and (max-aspect-ratio: 79/100) {
-  .activity.playing .actions {
-    padding-bottom: 2px;
-  }
-  .activity.playing .rail .hint {
-    margin-block: 2px;
-  }
-  .activity.playing .rail .turn {
-    margin-block: 2px;
-  }
-  .activity.playing .actions .choices {
-    min-height: 44px;
-  }
-  .activity.playing .actions .choices button {
-    min-height: 44px;
-  }
-}
-@media (min-aspect-ratio: 141/100) and (max-width: 640px) {
-  .app.playing.activity {
-    --sidebar: clamp(218px, 39vw, 246px);
-  }
-  .app.playing.activity header :is(.icon, .tools .language) {
-    width: 35px;
-    min-width: 35px;
-    min-height: 38px;
-  }
-}
 
 /* Keep the room field in reach when a mobile client is docked or rotated. */
 @media (max-height: 460px) {
@@ -1777,17 +1410,6 @@ dialog[open] {
   bottom: 1.3%;
   transform: rotate(180deg);
 }
-.rail .controls .rollPad .die {
-  border-color: var(--c);
-  box-shadow:
-    inset 0 0 0 1px #ffffff30,
-    0 2px 0 #050615,
-    0 0 11px color-mix(in srgb, var(--c) 35%, transparent);
-}
-.rail .controls .rollPad.rollNow .die {
-  outline: 2px solid var(--c);
-  outline-offset: 2px;
-}
 @media (prefers-reduced-motion: no-preference) {
   .board .turnMarker:not(.still)::after {
     animation: pointHome 1.25s ease-in-out infinite alternate;
@@ -1800,34 +1422,16 @@ dialog[open] {
 }
 /* Discord can dock the Activity beside the conversation in a very narrow column. */
 @media (max-width: 319px) {
-  .app.activity:is(.waiting, .playing) {
-    padding-inline: max(3px, var(--inset-left)) max(3px, var(--inset-right));
-  }
-  .app.activity header {
+  .app.activity:not(.playing) header {
     gap: 1px;
     justify-content: space-between;
     min-width: 0;
     width: 100%;
   }
-  .app.activity header .tools {
+  .app.activity:not(.playing) header .tools {
     display: contents;
   }
-  .app.activity header :is(.brand, .goHome span, .language svg) {
-    display: none;
-  }
-  .app.activity header :is(.tools .language, .icon, .goHome) {
-    width: min(17.5vw, 42px);
-    max-width: none;
-    min-width: 0;
-    min-height: 35px;
-    height: 35px;
-    padding: 0;
-    font-size: clamp(10px, 5vw, 14px);
-  }
-  .app.activity.playing header :is(.tools .language, .icon, .goHome) {
-    width: min(15.2vw, 42px);
-  }
-  .app.activity header button svg {
+  .app.activity:not(.playing) header button svg {
     width: min(10vw, 20px);
     height: auto;
   }
@@ -1910,62 +1514,6 @@ dialog[open] {
     font-size: 0;
     gap: 0;
     width: 34px;
-  }
-  .app.activity.playing .rail .score {
-    min-width: 0;
-    gap: 3px;
-    padding-inline: 3px;
-  }
-  .app.activity.playing .rail .score .avatar {
-    width: clamp(19px, 10vw, 26px);
-  }
-  .app.activity.playing .rail .score .seatName {
-    font-size: 12px;
-  }
-  .app.activity.playing .rail .teamLine {
-    gap: 5px;
-    font-size: 10px;
-    line-height: 1.1;
-  }
-  .app.activity.playing .rail .teamLine span {
-    gap: 3px;
-  }
-  .app.activity.playing .rail .turn {
-    font-size: 13px;
-    gap: 4px;
-    padding-inline: 3px;
-  }
-  .app.activity.playing .rail .turnColor {
-    font-size: 11px;
-    padding-inline: 3px;
-  }
-  .app.activity.playing .rail .controls {
-    gap: 2px;
-    padding: 0;
-  }
-  .app.activity.playing .rail .controls .icon {
-    width: min(20vw, 42px);
-    min-width: 0;
-  }
-  .app.activity.playing .rail .controls .rollPad {
-    gap: 0;
-  }
-  .app.activity.playing .rail .controls .rollPad > svg {
-    width: min(7vw, 18px);
-  }
-  .app.activity.playing .rail .hint {
-    font-size: 12px;
-  }
-  .app.activity.playing .rail .choices {
-    gap: 2px;
-    max-width: 100%;
-  }
-  .app.activity.playing .rail .choices button {
-    padding: 1px;
-    min-width: 0;
-    font-size: 13px;
-    gap: 2px;
-    line-height: 1.1;
   }
   .app.activity .reactions {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2075,54 +1623,10 @@ dialog[open] {
   .app.activity .lobby .seat span svg {
     width: 11px;
   }
-  .app.activity.playing .rail .homeTotal {
-    display: none;
-  }
-  .app.activity.playing .rail .score .seatName {
-    font-size: 11px;
-  }
-  .app.activity.playing .rail .turnColor {
-    font-size: 0;
-  }
-  .app.activity.playing .rail .turnColor::before {
-    content: '';
-    display: block;
-    border-radius: 50%;
-    width: 9px;
-    height: 9px;
-    background: var(--c);
-    border: 1px solid white;
-  }
 }
 @media (max-width: 319px) and (orientation: portrait) {
-  .app.activity.playing .rail .actions .choices {
-    min-height: 32px;
-  }
-  .app.activity.playing .actions .choices button {
-    min-height: 32px;
-  }
-  .app.activity.playing .rail .actions:not(:has(.choices button)) .choices {
-    min-height: clamp(0px, calc(100dvh - 100vw - 240px), 32px);
-  }
-  .app.activity.playing .rail .hint {
-    margin-block: 1px;
-  }
-  .app.activity.playing .rail .teamLine {
-    margin: 0;
-  }
-  .app.activity.playing .rail .score .seatName em {
-    font-size: 10px;
-  }
-  .app.activity.playing header {
-    padding-inline: 0;
-  }
   .app.activityLaunch .policies {
     flex-wrap: wrap;
-  }
-}
-@media (orientation: portrait) {
-  .playing:not(.tabletop) .rail .reactions {
-    bottom: calc(100% + 3px);
   }
 }
 @media (max-width: 319px) {
@@ -2253,19 +1757,6 @@ dialog[open] {
     gap: 3px;
   }
 }
-@media (orientation: portrait) and (max-width: 700px) {
-  /* Compact online cards keep the accessible color and the progress count.
-     The board already shows seat shapes and the current color is in the timer. */
-  .app.playing:not(.tabletop) .rail .scores.byCorner .score .scoreTeam .seatColor,
-  .app.playing:not(.tabletop) .rail .scores.byCorner .score small.scoreColor {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    clip-path: inset(50%);
-    overflow: hidden;
-  }
-}
 /* Offline dice button opens the finish picker without leaving the pending turn. */
 dialog .skins.dicePalette {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2304,5 +1795,56 @@ dialog .dicePalette button span {
   }
   dialog .dicePalette button {
     font-size: 11px;
+  }
+}
+.preferences h4 {
+  margin: 12px 0 0;
+  font-size: 15px;
+  color: #d2d1ee;
+}
+.toast.heatNote {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 6px 18px;
+  font-size: 14px;
+  pointer-events: auto;
+}
+.heatNote button {
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+  color: #2a1a02;
+  background: var(--gold);
+  border-radius: 20px;
+}
+.frameRate {
+  position: fixed;
+  z-index: 8;
+  left: max(6px, env(safe-area-inset-left));
+  bottom: max(4px, env(safe-area-inset-bottom));
+  padding: 1px 7px;
+  font: 600 12px/1.5 monospace;
+  color: #cfe9ff;
+  background: #0b0c22d9;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+@media (max-width: 319px) {
+  .app.activity:not(.playing) header :is(.brand, .goHome span) {
+    display: none;
+  }
+}
+
+@media (max-width: 319px) {
+  .app.activity:not(.playing) header :is(.icon, .goHome) {
+    width: min(17.5vw, 42px);
+    max-width: none;
+    min-width: 0;
+    min-height: 35px;
+    height: 35px;
+    padding: 0;
+    font-size: clamp(10px, 5vw, 14px);
   }
 }

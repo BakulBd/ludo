@@ -105,12 +105,7 @@ export class Activity {
             grid_lock_state: 1,
           }),
         ).catch(() => {})
-      if (this.sdk.platform === 'mobile')
-        void bounded(
-          this.sdk.subscribe(Events.THERMAL_STATE_UPDATE, ({ thermal_state }) => {
-            window.dispatchEvent(new CustomEvent('orbit-thermal', { detail: thermal_state }))
-          }),
-        ).catch(() => {})
+      if (this.sdk.platform === 'mobile') this.watchHeat()
       // Discord decides who can join. A native join only refreshes this
       // verified session. Never interpret an RPC secret as a room code.
       void bounded(
@@ -121,6 +116,38 @@ export class Activity {
       addEventListener('pagehide', () => this.publish(undefined))
     }
     return this.ticket
+  }
+  // Discord reports heat only when it changes. Subscribe again after a failure
+  // and whenever the game returns, in case a change was missed in between.
+  private watchHeat() {
+    const report = ({ thermal_state }: { thermal_state: number }) => {
+      window.dispatchEvent(new CustomEvent('orbit-thermal', { detail: thermal_state }))
+    }
+    let timer = 0
+    let tries = 0
+    let busy = false
+    const subscribe = async () => {
+      clearTimeout(timer)
+      if (busy || document.hidden) return
+      busy = true
+      try {
+        await bounded(this.sdk.unsubscribe(Events.THERMAL_STATE_UPDATE, report)).catch(() => {
+          // The SDK keeps the listener when this fails, then skips the next subscribe command.
+          this.sdk['eventBus'].off(Events.THERMAL_STATE_UPDATE, report)
+        })
+        await bounded(this.sdk.subscribe(Events.THERMAL_STATE_UPDATE, report))
+        tries = 0
+      } catch {
+        if (tries < 4) timer = window.setTimeout(subscribe, 5000 * 4 ** tries++)
+      } finally {
+        busy = false
+      }
+    }
+    void subscribe()
+    document.addEventListener('visibilitychange', () => {
+      tries = 0
+      void subscribe()
+    })
   }
   // Keep only the opaque seat hint in this tab, never an invite or OAuth credential.
   seat() {

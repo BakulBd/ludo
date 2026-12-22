@@ -27,22 +27,10 @@ assert((await (await fetch(base + '/robots.txt')).text()).includes('Sitemap: ' +
 const sitemap = await (await fetch(base + '/sitemap.xml')).text()
 assert.deepEqual(
   [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]),
-  [
-    '',
-    'bn',
-    'discord',
-    'discord?lang=bn',
-    'terms',
-    'terms?lang=bn',
-    'privacy',
-    'privacy?lang=bn',
-    'guide',
-    'guide?lang=bn',
-  ].map((p) => root + p),
+  ['', 'discord', 'terms', 'privacy', 'guide'].map((p) => root + p),
 )
 for (const [, canonical] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) {
   const url = new URL(canonical)
-  const bn = url.pathname === '/bn' || url.searchParams.get('lang') === 'bn'
   const res = await fetch(base + url.pathname + url.search, {
     headers: { 'User-Agent': 'Discordbot/2.0' },
     redirect: 'error',
@@ -50,7 +38,7 @@ for (const [, canonical] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) {
   const body = await res.text()
   assert.equal(res.status, 200)
   assert(!res.headers.has('x-robots-tag') && !res.headers.has('set-cookie'))
-  assert(body.includes('<html lang="' + (bn ? 'bn' : 'en') + '"'))
+  assert(body.includes('<html lang="en"'))
   assert(body.includes('rel="canonical" href="' + canonical + '"'))
   assert(body.includes('property="og:url" content="' + canonical + '"'))
   for (const field of [
@@ -69,22 +57,13 @@ for (const [, canonical] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) {
   ]) {
     assert.equal(body.split('="' + field + '"').length, 2, canonical + ' ' + field)
   }
-  for (const language of ['en', 'bn', 'x-default']) assert(body.includes('hreflang="' + language + '"'))
-  assert(body.includes('property="og:locale" content="' + (bn ? 'bn_BD' : 'en_US') + '"'))
-  if (bn)
-    for (const name of ['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:description']) {
-      const value = body
-        .split('="' + name + '"')[1]
-        .split('content="')[1]
-        .split('"')[0]
-      assert.match(value, /[\u0980-\u09ff]/, name)
-    }
+  assert(!body.includes('hreflang='))
+  assert(body.includes('property="og:locale" content="en_US"'))
   if (url.pathname === '/discord')
     assert(body.includes('href="https://discord.com/activities/1583509243405795360"'))
-  if (url.pathname === '/bn') {
+  if (url.pathname === '/') {
     const schema = JSON.parse(body.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
     assert.equal(schema['@graph'].find((entry) => entry['@type'] === 'VideoGame').url, canonical)
-    assert(body.includes('<title>বন্ধুদের'))
   }
 }
 for (const [file, content] of [
@@ -127,7 +106,7 @@ const shell = JSON.parse(worker.match(/^const shell=(\[.*?\]),version=/)[1])
 assert(!shell.some((path) => path.startsWith('/assets/discord-')))
 assert(shell.includes('/') && shell.some((path) => path.startsWith('/assets/scene-')))
 for (const path of shell) {
-  assert(path === '/' || path === '/bn' || path === '/orbit.svg' || path.startsWith('/assets/'))
+  assert(path === '/' || path === '/orbit.svg' || path.startsWith('/assets/'))
   const asset = await fetch(base + path, { method: 'HEAD' })
   assert.equal(asset.status, 200, path)
   assert.equal(asset.headers.get('cache-control')?.includes('immutable'), path.startsWith('/assets/'))

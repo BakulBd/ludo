@@ -66,7 +66,7 @@ try {
   await p.locator('.toast').waitFor({ state: 'hidden' })
   await snapshot(p, 'flat')
   await p.getByLabel('Settings').tap()
-  const selected = p.locator('.boardModes [aria-pressed=true]')
+  const selected = p.locator('[aria-label="Board view"] [aria-pressed=true]')
   assert.equal(await selected.innerText(), '2D board')
   await snapshot(p, 'options')
   await p.getByRole('button', { name: 'Top view', exact: true }).tap()
@@ -83,19 +83,18 @@ try {
   await change.tap()
   await rendered.waitFor()
   assert.deepEqual(await saved(), before)
-  await p.locator('.language').tap()
-  await p.getByLabel('সেটিংস').tap()
+  await p.getByLabel('Settings').tap()
   for (const [width, height] of [
     [320, 568],
     [844, 390],
     [1440, 900],
   ]) {
     await p.setViewportSize({ width, height })
-    await p.locator('.boardModes').scrollIntoViewIfNeeded()
+    await p.getByLabel('Board view').scrollIntoViewIfNeeded()
     assert(await p.locator('dialog section').evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
-    await snapshot(p, 'options-bn-' + width)
+    await snapshot(p, 'options-' + width)
   }
-  await p.getByRole('button', { name: '২ডি বোর্ড' }).tap()
+  await p.getByRole('button', { name: '2D board' }).tap()
   await p.locator('dialog .close').tap()
   await p.reload()
   await board.locator('.flat').waitFor()

@@ -47,7 +47,6 @@
   },
   "devDependencies": {
     "@fontsource-variable/baloo-2": "5.3.1",
-    "@fontsource-variable/noto-sans-bengali": "5.3.1",
     "@fontsource-variable/nunito": "5.3.1",
     "@react-three/fiber": "9.8.2",
     "@types/express": "5.0.6",

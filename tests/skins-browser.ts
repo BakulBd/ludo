@@ -73,7 +73,7 @@ try {
         if (flat) {
           await die.locator('svg').waitFor()
           assert.equal(await die.locator('circle').count(), face)
-          assert.equal(await die.locator('rect').first().getAttribute('fill'), skins[k][2])
+          assert.equal(await die.locator('rect').first().getAttribute('fill'), skins[k][1])
           continue
         }
         // Read pixels from the actual top plane, independent of labels and pip data.

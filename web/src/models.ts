@@ -635,7 +635,7 @@ export function pawns(low: boolean) {
 }
 export const faceOrder = [2, 5, 3, 4, 1, 6]
 export function die(skin = 0) {
-  const [, , base, pip] = skins[skin]
+  const [, base, pip] = skins[skin]
   const mats = faceOrder.map((face) => {
     const gold = skin === 1
     const mat = material('#ffffff', gold ? 0.31 : 0.26, gold ? 0.21 : 0.025)

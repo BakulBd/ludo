@@ -53,7 +53,7 @@ try {
       const store = await caches.open(keys.find((k) => k.endsWith('-lite'))!)
       return (await store.keys()).map((r) => r.url)
     })
-    assert(cached.some((u) => u.endsWith('/bn')))
+    assert(!cached.some((u) => u.endsWith('/bn')))
     assert(![...cached, ...requests].some((u) => /\/assets\/(models|scene|dice)-/.test(u)))
   }
   await ctx.setOffline(true)

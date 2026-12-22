@@ -52,9 +52,6 @@
 .fxBurst.still {
   animation: none;
 }
-.actions:has(.choices button) .fxBurst {
-  display: none;
-}
 @keyframes popIn {
   from {
     opacity: 0;

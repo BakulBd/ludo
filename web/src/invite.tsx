@@ -1,8 +1,6 @@
 import { Check, Copy, ExternalLink, Link2, Share2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 
-type Label = (en: string, bn: string) => string
-
 // Embedded browsers can deny Clipboard or Web Share at the iframe level.
 // Never claim success unless the browser confirms the write.
 export async function writeClipboard(text: string) {
@@ -26,13 +24,11 @@ export async function shareLink(url: string) {
 
 export function InviteLink({
   value,
-  l,
   external,
   code = false,
   manual = false,
 }: {
   value: string
-  l: Label
   external?: (url: string) => Promise<boolean>
   code?: boolean
   manual?: boolean
@@ -40,7 +36,7 @@ export function InviteLink({
   const field = useRef<HTMLInputElement>(null)
   const [status, report] = useState(manual ? 'select' : '')
   const [busy, setBusy] = useState(false)
-  const label = code ? l('Room code', 'রুম কোড') : l('Private link', 'ব্যক্তিগত লিংক')
+  const label = code ? 'Room code' : 'Private link'
   function select() {
     const input = field.current
     input?.focus({ preventScroll: true })
@@ -72,7 +68,7 @@ export function InviteLink({
       <div className="linkActions">
         <button className="back copyValue" onClick={copy}>
           {status === 'copied' ? <Check /> : <Copy />}
-          {status === 'copied' ? l('Copied!', 'কপি হয়েছে') : l('Copy', 'কপি')}
+          {status === 'copied' ? 'Copied!' : 'Copy'}
         </button>
         {!code && navigator.share !== undefined && (
           <button
@@ -85,7 +81,7 @@ export function InviteLink({
             }}
           >
             <Share2 />
-            {l('Share', 'শেয়ার')}
+            Share
           </button>
         )}
         {!code && external && (
@@ -105,23 +101,18 @@ export function InviteLink({
             }}
           >
             <ExternalLink />
-            {l('Open in browser', 'ব্রাউজারে খুলুন')}
+            Open in browser
           </button>
         )}
         {(!external || code) && status === 'select' && (
           <button className="back" onClick={select}>
             <Link2 />
-            {l('Select all', 'সব বাছুন')}
+            Select all
           </button>
         )}
       </div>
       {status === 'select' && (
-        <small role="status">
-          {l(
-            'Hold the selected text and choose Copy, or press Ctrl / ⌘ + C.',
-            'লেখাটি চেপে ধরে কপি বাছুন অথবা Ctrl / ⌘ + C চাপুন।',
-          )}
-        </small>
+        <small role="status">Hold the selected text and choose Copy, or press Ctrl / ⌘ + C.</small>
       )}
     </div>
   )

@@ -1,47 +1,45 @@
 # Orbit Ludo · Discord Activity
 
-এই গাইডটি অ্যাপ `1583509243405795360` এবং `https://ludo.cloudclone.io` ডোমেইনের জন্য। কোড ও Portal-এর সেটিং আলাদা। Portal-এ মালিকের কাজ সম্পন্ন না হওয়া পর্যন্ত Activity প্রকাশ করবেন না। ব্রাউজার গেম চালাতে Discord লাগে না।
+This guide covers app `1583509243405795360` on `https://ludo.cloudclone.io`. The code and the Developer Portal settings are separate. Do not publish the Activity until the owner has finished the Portal steps. The browser game works without Discord.
 
-## খেলতে শুরু করুন
+## Start playing
 
-[Discord-এ Orbit Ludo খুলুন](https://discord.com/activities/1583509243405795360) অথবা [Discord-এর জন্য যোগ করুন](https://discord.com/oauth2/authorize?client_id=1583509243405795360)। ব্রাউজারে Discord App Launched দেখালে Continue to Discord বেছে নিন। Activity খুললে Invite Friends থেকে বন্ধুকে ডাকুন। ব্রাউজার থেকে বন্ধুকে আনতে Copy link দিয়ে ব্যক্তিগত রুমের লিংক শেয়ার করুন।
+[Open Orbit Ludo in Discord](https://discord.com/activities/1583509243405795360) or [add it to Discord](https://discord.com/oauth2/authorize?client_id=1583509243405795360). If the browser says Discord App Launched, choose Continue to Discord. Inside the Activity, use Invite Friends. To bring in a friend from the web, share the private room link with Copy link.
 
-[বাংলা নির্দেশিকা](https://ludo.cloudclone.io/discord?lang=bn) · [বাংলায় খেলুন](https://ludo.cloudclone.io/bn) · [English](https://ludo.cloudclone.io/)
+[How to play](https://ludo.cloudclone.io/discord) · [Web game](https://ludo.cloudclone.io/)
 
-১৯ ডিসেম্বর ২০২৬ তারিখে Discord Web-এ অ্যাকাউন্ট দিয়ে সরাসরি লিংক থেকে আসল Activity চালু করা হয়েছে। দ্বিতীয় একটি ব্রাউজার থেকে অতিথি একই রুমে যোগ দিয়ে দুই খেলোয়াড়ের ম্যাচ খেলেছেন। দুই প্রান্তের পাশার ফল ও পালা মিলেছে। গেস্ট পেজ পুনরায় খুললে একই আসনে ও পালায় ফেরা গেছে। অন্য ব্যক্তিকে কোনো আমন্ত্রণ পাঠানো হয়নি।
+On 19 December 2026 the real Activity was started from the direct link in Discord Web with a signed-in account. A guest in a second browser joined the same room and played a two-player match. Dice results and turns matched on both sides, and reopening the guest page returned to the same seat and turn. No invitation was sent to anyone else.
 
-## দর্শক ও আমন্ত্রণ
+## Spectators and invitations
 
-**Join by code** থেকে কোড বা লিংক দিয়ে **Watch match** চাপলে বর্তমান লবি ছেড়ে দর্শক হিসেবে অন্য রুমে যাওয়া যায়। লক্ষ্য রুমে প্রবেশ ব্যর্থ হলে আগের আসন থাকে। খেলা শুরু হয়ে গেলে বা রুম পূর্ণ হলে নতুন দর্শক Activity থেকেই সরাসরি দেখতে পারেন। রিলোডের জন্য কেবল ওই ব্যক্তি, রুম ও Activity-এর সঙ্গে যুক্ত অস্থায়ী চিহ্ন থাকে। দর্শকের Rich Presence-এ রুম কোড বা খেলোয়াড় হিসেবে আসন দেখানো হয় না।
+In **Join by code**, enter a code or link and choose **Watch match** to leave the current lobby and watch another room. If the target room cannot be opened, the old seat stays. New visitors can watch from the Activity when a match has started or the room is full. A reload uses a temporary marker tied to that person, room and Activity. A spectator's Rich Presence never shows a room code or a player seat.
 
-দর্শক খেলোয়াড়ের নাম চাপলে বোর্ড তাঁর দিক থেকে দেখা যায়। আবার চাপলে আগের কোণে ফিরে যায়। চোখের বোতাম থেকে দর্শক লিংক নিন। **Copy link** ব্রাউজারের অনুমতি মেনে কাজ করে। অনুমতি না পেলে লেখাটি নির্বাচন করে কপি করুন বা ব্রাউজারে খুলুন। **Invite Friends** Discord-এর নিজস্ব আমন্ত্রণ উইন্ডো ব্যবহার করে। ওয়েবের অন্য রুমে যোগ দিলে সেই রুমের লিংক দেখায়।
+Spectators can send reactions. These rise from the edge of the board with an eye badge, so they never look like a player's own. Up to three per person every four seconds and eight per room every four seconds are shown. Room chat stays with the players and moderators.
 
-## প্রোডাকশন সেটিংস
+Tap a player's card to see the board from their side. Tap again to go back. The eye button has the spectator link. **Copy link** follows browser permissions. Without permission, select the text to copy it, or open it in a browser. **Invite Friends** uses Discord's own invitation window. After joining a different web room, it shows that room's link.
 
-১৮ ডিসেম্বর ২০২৬ তারিখে [প্রথম Discord রিলিজ](https://github.com/BakulBd/ludo/actions/runs/50342577787) প্রকাশিত হয়েছে। Developer Portal-এ অ্যাপের Verification সম্পন্ন হয়েছে। [Discovery](https://discord.com/developers/applications/1583509243405795360/discovery/status) চালু আছে। ১৯ ডিসেম্বর ২০২৬ তারিখে Developer Portal-এ Orbit Ludo Community Server, অ্যাপের লিংক ও সেভ করা বর্ণনা পুনরায় যাচাই করা হয়েছে। নতুন তথ্য Discovery-তে দেখা দিতে ২৪ ঘণ্টা পর্যন্ত লাগতে পারে।
+## Production settings
 
-`main` থেকে [CI/CD](DEPLOY.md) একই বিল্ড ওয়েব ও Discord Activity-তে প্রকাশ করে। চলতি খেলার মাঝখানে পেজ নিজে থেকে রিলোড হয় না। Discord Activity আবার খুললে নতুন কোড লোড হয়। Portal-এর আইকন, ট্যাগ, বিবরণ বা নীতির সেটিং বদলাতে হলে আলাদাভাবে Portal-এ সংরক্ষণ করতে হয়।
-
-| সেটিং | সংরক্ষিত মান |
+| Setting | Saved value |
 | --- | --- |
 | Activity URL Mapping | `/` → `ludo.cloudclone.io` |
 | OAuth2 Redirect | `https://ludo.cloudclone.io/discord` |
-| Install | User Install ও Guild Install, `applications.commands` |
-| Launch | Discord পরিচালিত `launch`, type 4, handler 2 |
-| Platform | Web, iOS ও Android চালু। ফোন ও ট্যাবলেটের orientation Unlocked |
-| Maximum Participants | ৩৬ জন। খেলোয়াড়ের আসন ৪টি, দর্শক সংযোগ সর্বোচ্চ ৩২টি। হোস্ট দর্শক প্রবেশ বন্ধ রাখতে পারেন। |
-| Proxy Authentication | চালু |
-| Rich Presence | `orbit_ludo` অ্যাসেট ও আমন্ত্রণের কভার |
+| Install | User Install and Guild Install, `applications.commands` |
+| Launch | Discord-managed `launch`, type 4, handler 2 |
+| Platform | Web, iOS and Android enabled. Phone and tablet orientation Unlocked |
+| Maximum Participants | 36: four player seats and up to 32 spectator connections. The host can turn spectators off. |
+| Proxy Authentication | Enabled |
+| Rich Presence | `orbit_ludo` asset and the invitation cover |
 
-সরাসরি HTTPS, দুই origin-এর WSS upgrade, Discord-এর আসল প্রক্সি দিয়ে পেজ ও Engine.IO সংযোগ যাচাই করা হয়েছে। Orbit Ludo সার্ভার থেকে আসল Activity খুলে ওয়েব অতিথির যোগদান, রিলোড, প্রস্থান ও আলাদা দর্শক সংযোগ যাচাই করা হয়েছে। অনুমোদিত অ্যাডমিন রিপোর্টে ইউজারনেম, অ্যাকাউন্ট আইডি ও সঠিক সার্ভার মিলেছে। চ্যানেলের তথ্য রিপোর্টে নেই। একটি স্থানীয় পরীক্ষার parent দিয়ে আসল প্রক্সি থেকে SDK চালু করে অনুমতি বাতিলের পথও পরীক্ষা করা হয়েছে। সত্যিকারের দুই Discord অ্যাকাউন্টে অনুমোদন, নেটিভ আমন্ত্রণ ও প্রোফাইলের অবস্থা আলাদা করে পরীক্ষা করতে হবে। অ্যাপের মালিকের ব্যক্তিগত পরিচয় যাচাই এবং ঘোষণায় সম্মতি কোনো স্বয়ংক্রিয় পরীক্ষার অংশ নয়।
+Direct HTTPS, WSS upgrades from both origins, and the page and Engine.IO connection through Discord's real proxy were checked. A real Activity was opened from the Orbit Ludo server to check a web guest joining, reloading and leaving, and a separate spectator connection. The authorized admin report showed the right username, account ID and server, and no channel information. A local test parent also started the SDK through the real proxy to check the cancelled-permission path. Authorization, native invitations and profile status still need a separate check with two real Discord accounts. The app owner's identity verification and acceptance of the declarations are not part of any automated test.
 
-## সাপোর্ট সার্ভার
+## Support server
 
-সার্ভারে ঢুকে **#rules** থেকে বাংলা ও ইংরেজি নিয়ম পড়ুন। সাধারণ সদস্যদের জন্য এই চ্যানেল শুধু পড়ার। খেলা খুলুন **#play-ludo** থেকে। সাধারণ সহায়তার জন্য **#support** ব্যবহার করুন। ব্যক্তিগত রিপোর্ট বা তথ্য মোছার অনুরোধের জন্য [যোগাযোগ ফর্ম](https://www.bakul.tech/contact) ব্যবহার করুন। চ্যাটে ব্যক্তিগত তথ্য বা রুমের লিংক প্রকাশ করবেন না।
+Read the rules in **#rules**. Regular members can only read that channel. Start a game from **#play-ludo** and use **#support** for general help. For private reports or data removal, use the [contact form](https://www.bakul.tech/contact). Do not post personal information or room links in chat.
 
-## Discovery প্রোফাইল
+## Discovery profile
 
-[Discovery Settings](https://discord.com/developers/applications/1583509243405795360/discovery/settings) পাতায় সাপোর্ট সার্ভার Orbit Ludo ও ভাষা English, US। [Play Orbit Ludo](https://ludo.cloudclone.io/), [GitHub](https://github.com/BakulBd/ludo), [Support](https://www.bakul.tech/contact), [How to play](https://ludo.cloudclone.io/discord) ও [প্রচ্ছদ](https://ludo.cloudclone.io/preview.jpg) ব্যবহার করা হয়েছে।
+The [Discovery Settings](https://discord.com/developers/applications/1583509243405795360/discovery/settings) page uses the Orbit Ludo support server and English, US. It links to [Play Orbit Ludo](https://ludo.cloudclone.io/), [GitHub](https://github.com/BakulBd/ludo), [Support](https://www.bakul.tech/contact), [How to play](https://ludo.cloudclone.io/discord) and the [cover](https://ludo.cloudclone.io/preview.jpg).
 
 **Summary**
 
@@ -60,18 +58,18 @@ Play Classic with two to four players or team up for 2v2. Check the rules in the
 Open a spectator link or choose **Watch match** with a room code. Up to 32 spectators can follow the board and reactions. Room chat stays with the players. Keep your links private.
 
 ## Come back to your seat
-If your connection drops, a bot can take your turns until you return. Switch between 3D and 2D boards and play in English or বাংলা.
+If your connection drops, a bot can take your turns until you return. Switch between 3D and 2D boards at any time.
 ```
 
-[Visualizer](https://discord.com/developers/applications/1583509243405795360/rich-presence/visualizer) প্রিভিউ দেখায়। প্রোফাইলে কী দেখা যাবে তা খেলা থেকে [Embedded App SDK](https://docs.discord.com/developers/rich-presence/using-with-the-embedded-app-sdk) দিয়ে পাঠানো হয়। খালি আসন কেবল একই Activity-র লবির জন্য দেখায়। বোর্ডের খেলোয়াড় ও দর্শকের অবস্থা আলাদা। রুম কোড, চ্যানেল, আইডি, ব্যক্তিগত লিংক বা Join secret পাঠানো হয় না। যোগ দেওয়ার যোগ্যতা অনুযায়ী Discord নিজে Join বা Ask to Join দেখায়। প্রয়োজনে লবির Invite Friends ব্যবহার করুন।
+[Visualizer](https://discord.com/developers/applications/1583509243405795360/rich-presence/visualizer) shows a preview. The game sends the profile status through the [Embedded App SDK](https://docs.discord.com/developers/rich-presence/using-with-the-embedded-app-sdk). Open seats are shown only for a lobby in the same Activity. Players and spectators have different statuses. Room codes, channels, IDs, private links and join secrets are never sent. Discord decides who sees Join or Ask to Join. Use Invite Friends in the lobby when needed.
 
-[Claim Game](https://docs.discord.com/developers/platform/claim-your-game) প্রকাশিত Steam গেমের জন্য আলাদা প্রক্রিয়া। Activity চালাতে এর প্রয়োজন নেই।
+[Claim Game](https://docs.discord.com/developers/platform/claim-your-game) is a separate process for published Steam games. An Activity does not need it.
 
-## অ্যাপের তথ্য
+## App information
 
-[General Information](https://discord.com/developers/applications/1583509243405795360/information) পাতায় প্রকাশের আগে নিচের তথ্য পর্যালোচনা করুন।
+Review these values on the [General Information](https://discord.com/developers/applications/1583509243405795360/information) page before publishing.
 
-| ক্ষেত্র | মান |
+| Field | Value |
 | --- | --- |
 | Name | Orbit Ludo |
 | Description | Play free 3D Ludo with friends on Discord and the web. Start a private Classic or 2v2 match for 2–4 players, watch live, and return to your seat after a disconnect. No extra signup or ads. |
@@ -79,91 +77,91 @@ If your connection drops, a bot can take your turns until you return. Switch bet
 | Terms of Service | https://ludo.cloudclone.io/terms |
 | Privacy Policy | https://ludo.cloudclone.io/privacy |
 | Install Link | https://discord.com/oauth2/authorize?client_id=1583509243405795360 |
-| ওয়েব থেকে Discord চালুর সহায়তা | https://ludo.cloudclone.io/discord |
-| Icon ও Rich Presence asset | [orbit_ludo.png](discord/orbit_ludo.png) · 1024 × 1024 · asset key `orbit_ludo` |
-| Activities → Art Assets | [Cover](discord/cover.png) ও [Background](discord/background.png) · 1600 × 900 |
-| Video Preview | [preview.mp4](discord/preview.mp4) · 640 × 360 · ১০ সেকেন্ডের কম |
+| Help for starting Discord from the web | https://ludo.cloudclone.io/discord |
+| Icon and Rich Presence asset | [orbit_ludo.png](discord/orbit_ludo.png) · 1024 × 1024 · asset key `orbit_ludo` |
+| Activities → Art Assets | [Cover](discord/cover.png) and [Background](discord/background.png) · 1600 × 900 |
+| Video Preview | [preview.mp4](discord/preview.mp4) · 640 × 360 · under 10 seconds |
 
-Privacy এবং Terms পাতায় ওয়েব ও Activity, প্রোফাইল, চ্যাট, প্রশাসকের ক্ষমতা, তথ্য মোছা ও অপব্যবহার রিপোর্ট করার পথ রয়েছে। বাংলা সংস্করণে `?lang=bn` যুক্ত করুন। রিপোর্ট ও তথ্য মোছার অনুরোধের জন্য [ব্যক্তিগত যোগাযোগ ফর্ম](https://www.bakul.tech/contact) ব্যবহার করা হয়েছে। প্রকাশের আগে অপারেটর, যোগাযোগ ফর্ম, তারিখ, তথ্য সংরক্ষণের সময় ও প্রযোজ্য আইন মিলিয়ে নিন। পাবলিক লিংক দুটোতে HTTPS দিয়ে লগইন ছাড়া 200 আসার পর Portal-এ দিন।
+The Privacy and Terms pages cover the web game and the Activity, profiles, chat, admin powers, data removal and reporting abuse. Reports and removal requests go to the [private contact form](https://www.bakul.tech/contact). Before publishing, check the operator, contact form, dates, retention periods and applicable law. Add the two public links to the Portal once they return 200 over HTTPS without signing in.
 
-## মালিক ও যাচাই
+## Ownership and verification
 
-1. আগে থেকেই সঠিক টিমের মালিকানায় থাকলে আর Transfer করার দরকার নেই। প্রয়োজনে [Developer Teams](https://discord.com/developers/teams) থেকে নিজের নিয়ন্ত্রণে থাকা টিম তৈরি বা নির্বাচন করুন। বর্তমান মালিকের অ্যাকাউন্টে General Information → Change Owner দিয়ে সঠিক টিমে Transfer নিশ্চিত করুন। টিমের সদস্যরা কোন অ্যাপ দেখতে পারবেন তা আগে পর্যালোচনা করুন। [Discord Teams](https://docs.discord.com/developers/topics/teams#adding-apps-to-a-team)
-2. মালিকসহ প্রত্যেক সদস্যের ইমেইল যাচাই এবং [2FA](https://support.discord.com/hc/en-us/articles/219576828-Setting-up-Two-Factor-Authentication) সম্পন্ন করুন। ব্যাকআপ কোড নিজের কাছে রাখুন।
-3. অ্যাপের নাম, বিবরণ, কমান্ড, অনুবাদ ও role connection metadata পর্যালোচনা করুন। প্রস্তাবিত নাম Orbit Ludo ও ডিফল্ট Launch যথেষ্ট। অপ্রয়োজনীয় metadata তৈরি করবেন না। Portal কোন শর্ত অসম্পূর্ণ দেখাচ্ছে তা সেখানেই মিলিয়ে নিন।
-4. নিচের Installation, Activity ও পরীক্ষার ধাপ শেষ করুন। দলীয় মালিক [App Verification](https://discord.com/developers/applications/1583509243405795360/verification-onboarding) খুলে পরিচয় যাচাই সম্পন্ন করবেন। নাম ও মালিকানা যাচাইয়ের পরে বদলাতে Discord সহায়তার প্রয়োজন হতে পারে।
-5. মালিক নিজে [Developer Terms](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service) এবং [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) পর্যালোচনা করে প্রযোজ্য হলে সম্মতি দেবেন। সব যোগ্যতা পূরণ হলে Verify App চাপুন। [Discord-এর যাচাই নির্দেশনা](https://support-dev.discord.com/hc/en-us/articles/23926564536471)
-6. যাচাই ও ব্যক্তিগত পরীক্ষার পরে Discovery পাতার শর্ত, প্রোফাইল, সহায়তার তথ্য ও প্রচ্ছদ সম্পন্ন করে Enable Discovery দিন। তালিকায় দেখা দিতে সময় লাগতে পারে। [Discovery নির্দেশনা](https://docs.discord.com/developers/discovery/enabling-discovery)
+1. No transfer is needed if the right team already owns the app. Otherwise create or choose a team you control in [Developer Teams](https://discord.com/developers/teams), then confirm the transfer from the current owner's account in General Information → Change Owner. First review which apps team members will see. [Discord Teams](https://docs.discord.com/developers/topics/teams#adding-apps-to-a-team)
+2. Every member, including the owner, must verify their email and enable [2FA](https://support.discord.com/hc/en-us/articles/219576828-Setting-up-Two-Factor-Authentication). Keep the backup codes.
+3. Review the app name, description, commands, translations and role connection metadata. The name Orbit Ludo and the default Launch are enough. Do not create metadata you do not need. The Portal shows which requirements are still open.
+4. Finish the Installation, Activity and test steps below. The team owner then opens [App Verification](https://discord.com/developers/applications/1583509243405795360/verification-onboarding) and completes identity verification. Changing the name or owner after verification may need Discord support.
+5. The owner personally reviews the [Developer Terms](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service) and [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) and accepts them if they apply. Choose Verify App when every requirement is met. [Discord's verification guide](https://support-dev.discord.com/hc/en-us/articles/23926564536471)
+6. After verification and private testing, complete the Discovery requirements, profile, support details and cover, then choose Enable Discovery. The listing may take time to appear. [Discovery guide](https://docs.discord.com/developers/discovery/enabling-discovery)
 
-## Installation ও Activity
+## Installation and Activity
 
-- [Installation](https://discord.com/developers/applications/1583509243405795360/installation) থেকে User Install ও Guild Install চালু করুন। Install Link-এ **Discord Provided Link** এবং উভয়ের Default Install Settings-এ `applications.commands` নির্বাচন করুন। Save করে লিংকটি উপরেরটির সঙ্গে মিলিয়ে নিন। কোনো Administrator permission চায় না। [Install link](https://docs.discord.com/developers/resources/application#install-links)
-- [OAuth2](https://discord.com/developers/applications/1583509243405795360/oauth2) এর Redirects-এ `https://ludo.cloudclone.io/discord` রাখুন। এটি এই অ্যাপের একমাত্র নিবন্ধিত Redirect URI। Activity-তে SDK নিজে অনুমোদনের ফল নেয় এবং নিজেই খেলায় ফেরায়। ওয়েবের অতিথিদের জন্য Discord OAuth লাগে না। খেলা `identify` ও `rpc.activities.write` চায়। সার্ভার থেকে চালু করলে ঐচ্ছিক `guilds` অনুমতি চায়। স্বাক্ষরিত `guild_id` বা যাচাই করা Activity instance-এর সার্ভার আইডির ঠিক আগের আইডি থেকে [Discord API](https://docs.discord.com/developers/resources/user#get-current-user-guilds) দিয়ে একটি ফল চাওয়া হয়। আইডি মিললেই নাম ও সার্ভার আইডি কেবল অ্যাডমিনের সক্রিয় তালিকায় দেখা যায়। অনুমতি না দিলে বা যাচাই না হলে খেলা চলে। চ্যানেলের নাম পড়া হয় না। Discord চ্যাট বা ব্যক্তিগত বার্তা সংগ্রহ করা হয় না। ডিফল্ট ইনস্টল স্কোপ আলাদা। [Discord Activity setup](https://docs.discord.com/developers/activities/building-an-activity)
-- [Activities → Settings](https://discord.com/developers/applications/1583509243405795360/embedded/settings) থেকে Activities চালু করুন। Web, Desktop, iOS ও Android-এর উপলব্ধ অপশন নির্বাচন করুন। ডিফল্ট Entry Point **Launch** এবং Discord-এর নিজস্ব Activity launch handler রাখুন। কোনো আলাদা interactions endpoint বা Gateway প্রক্রিয়া লাগে না।
-- [URL Mappings](https://discord.com/developers/applications/1583509243405795360/embedded/url-mappings) এ একটিমাত্র root mapping দিন। Prefix `/` এবং Target `ludo.cloudclone.io`। Target-এ protocol, path বা 5050 লিখবেন না। ব্যক্তিগত staging hostname থাকলে প্রথমে সেটি ব্যবহার করুন। বর্তমান অপরিচিত mapping মুছে ফেলবেন না। একই origin দিয়ে `/assets/`, `/portraits/`, `/api/discord/exchange` ও `/socket.io/` চলে। [Discord networking](https://docs.discord.com/developers/activities/development-guides/networking)
-- সার্ভারের Public Key পদ্ধতিতে **Proxy Authentication** চালু করুন। এই সুবিধা beta। স্বাক্ষর দিয়ে অ্যাপ, ব্যবহারকারী ও চ্যানেল যাচাই হয়। Discord-এর স্বাক্ষরে instance ID নেই। তাই যাচাই করা চ্যানেলের ভেতরে SDK instance ID অনুযায়ী রুম বাছাই হয়। নির্দিষ্ট instance-এর সদস্যপদও যাচাই করতে একই অ্যাপের server-only Bot token ব্যবহার করুন। Proxy Authentication অনুপলব্ধ হলে Bot token প্রয়োজন। Bot token সেট করলে সব সময় সদস্যপদ যাচাই হয়। স্বাক্ষর পাঠিয়ে থাকলে সেটিও সঠিক হতে হবে। অপরিচিত পরিচয় দিয়ে প্রবেশ বন্ধ থাকে। [Discord multiplayer verification](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)
-- [Activity Art Assets](https://discord.com/developers/applications/1583509243405795360/embedded/assets) এ উপরের প্রচ্ছদ, ব্যাকগ্রাউন্ড ও ভিডিও দিন। Rich Presence → Art Assets-এ PNG-টির নাম `orbit_ludo` রাখুন। অ্যাপের নাম থেকেই Playing Orbit Ludo আসে। রুম কোড, আমন্ত্রণ URL বা OAuth তথ্য presence-এ যায় না। কার প্রোফাইলে Join বা Ask to Join দেখা যাবে Discord নির্ধারণ করে। [Rich Presence](https://docs.discord.com/developers/rich-presence/using-with-the-embedded-app-sdk)
+- In [Installation](https://discord.com/developers/applications/1583509243405795360/installation), enable User Install and Guild Install. Choose **Discord Provided Link** for the Install Link and `applications.commands` in both Default Install Settings. Save, then compare the link with the one above. No Administrator permission is requested. [Install link](https://docs.discord.com/developers/resources/application#install-links)
+- In [OAuth2](https://discord.com/developers/applications/1583509243405795360/oauth2), keep `https://ludo.cloudclone.io/discord` under Redirects. It is this app's only registered redirect URI. Inside the Activity the SDK receives the authorization result and returns to the game by itself. Web guests do not need Discord OAuth. The game asks for `identify` and `rpc.activities.write`. When started from a server it also asks for the optional `guilds` permission. One result is requested from the [Discord API](https://docs.discord.com/developers/resources/user#get-current-user-guilds), starting just before the signed `guild_id` or the server ID of the verified Activity instance. The name and server ID appear only in the admin's active list, and only if the ID matches. The game works if permission is refused or the check fails. Channel names are not read. Discord chat and private messages are not collected. The default install scopes are separate. [Discord Activity setup](https://docs.discord.com/developers/activities/building-an-activity)
+- In [Activities → Settings](https://discord.com/developers/applications/1583509243405795360/embedded/settings), enable Activities and the available options for Web, Desktop, iOS and Android. Keep the default Entry Point **Launch** and Discord's own Activity launch handler. No interactions endpoint or Gateway process is needed.
+- In [URL Mappings](https://discord.com/developers/applications/1583509243405795360/embedded/url-mappings), add one root mapping: prefix `/`, target `ludo.cloudclone.io`. Do not put a protocol, path or 5050 in the target. Use a private staging hostname first if you have one. Do not delete a mapping you do not recognize. `/assets/`, `/portraits/`, `/api/discord/exchange` and `/socket.io/` all use the same origin. [Discord networking](https://docs.discord.com/developers/activities/development-guides/networking)
+- Enable **Proxy Authentication** with the server's Public Key method. This feature is in beta. The signature verifies the app, user and channel. It has no instance ID, so the room is chosen by the SDK instance ID inside the verified channel. To verify membership of a specific instance as well, use a server-only bot token from the same app. A bot token is required when Proxy Authentication is unavailable. With a bot token set, membership is always checked, and a signature must also be valid if one is sent. Unknown identities are refused. [Discord multiplayer verification](https://docs.discord.com/developers/activities/development-guides/multiplayer-experience)
+- In [Activity Art Assets](https://discord.com/developers/applications/1583509243405795360/embedded/assets), add the cover, background and video above. Name the PNG `orbit_ludo` under Rich Presence → Art Assets. Playing Orbit Ludo comes from the app name. Room codes, invitation URLs and OAuth data never go into presence. Discord decides whose profile shows Join or Ask to Join. [Rich Presence](https://docs.discord.com/developers/rich-presence/using-with-the-embedded-app-sdk)
 
-## সার্ভারের পরিবেশ
+## Server environment
 
-পূর্বে প্রকাশিত client secret Portal-এর OAuth2 পাতা থেকে Reset করুন। নতুনটি শুধু সার্ভারের ব্যক্তিগত `.env`-তে দিন। পুরোনো ফাইলের অন্য সেটিং অক্ষত রাখুন। নতুন secret, ID key বা Bot token চ্যাটে, ক্লায়েন্টে, CI build arguments বা আর্কাইভে দেবেন না।
+Reset any client secret that was ever published on the Portal's OAuth2 page. Put the new one only in the server's private `.env` and leave the other settings in that file alone. Never put a secret, ID key or bot token in chat, the client, CI build arguments or an archive.
 
-| চলক | ব্যবহার |
+| Variable | Use |
 | --- | --- |
-| DOMAIN, APP_PORT | `ludo.cloudclone.io`, `5050`। শুধু লোকাল পোর্টে Docker |
+| DOMAIN, APP_PORT | `ludo.cloudclone.io`, `5050`. Docker listens on a local port only |
 | DISCORD_CLIENT_ID | `1583509243405795360` |
 | DISCORD_PUBLIC_KEY | `08f4a1580e5c49cbc95b8921148de9f47212b37cf8f22a202d539fde9ae133d8` |
-| DISCORD_CLIENT_SECRET | নতুন OAuth2 secret। ফাঁকা থাকলে ওয়েব গেম চলে, Activity বন্ধ |
-| DISCORD_ID_KEY | প্রথম চালুর আগে `openssl rand -hex 32` দিয়ে তৈরি করুন। স্থায়ীভাবে ও নিরাপদে রাখুন। ফাঁকা থাকলে client secret দিয়ে একমুখী পরিচয় তৈরি হয়। পরিচয় তৈরির কী বদলালে আগের আসন ও রুমের মিল হারায় |
-| DISCORD_BOT_TOKEN | ঐচ্ছিক। নির্দিষ্ট instance-এর সদস্য যাচাইয়ের জন্য সুপারিশকৃত। প্রয়োজন না হলে ফাঁকা রাখুন |
-| ADMIN_USERNAME, ADMIN_HASH | বিদ্যমান অ্যাডমিন কনফিগ রাখুন। আগে শেয়ার করা পাসওয়ার্ড বদলান |
+| DISCORD_CLIENT_SECRET | The new OAuth2 secret. When empty, the web game works and the Activity is off |
+| DISCORD_ID_KEY | Create it with `openssl rand -hex 32` before the first start. Keep it safe and permanent. When empty, the client secret creates the one-way identity. Changing the key breaks the match with earlier seats and rooms |
+| DISCORD_BOT_TOKEN | Optional. Recommended for verifying members of a specific instance. Leave empty if not needed |
+| ADMIN_USERNAME, ADMIN_HASH | Keep the current admin settings. Change any password that was shared before |
 
-`chmod 600 .env` দিন। রুম, ব্যাকআপ ও সার্ভার লগের জন্য এনক্রিপ্ট করা ডিস্ক ও সীমিত প্রবেশাধিকার ব্যবহার করুন। Authorization, request body, proxy headers বা query-তে থাকা ticket লগ করবেন না। HTTP origin ও WebSocket upgrade পাস করতে হবে। সাইটব্যাপী X-Frame-Options জোর করে বসাবেন না। গেমের সার্ভার শুধুমাত্র Activity launch-এর জন্য Discord frame অনুমোদন করে। অন্য সাইট বা Nginx-এর অন্য ব্লক বদলানোর দরকার নেই।
+Run `chmod 600 .env`. Use an encrypted disk and limited access for rooms, backups and server logs. Do not log Authorization, request bodies, proxy headers or tickets in a query. The proxy must pass the HTTP origin and WebSocket upgrades. Do not force a site-wide X-Frame-Options header. The game server allows Discord frames only for an Activity launch. Other sites and other Nginx blocks do not need any change.
 
-স্বল্পমেয়াদি টিকিট মেমরিতে থাকে। রিস্টার্টে SDK আবার অনুমতি যাচাই করে। SQLite-তে Discord-এর অ্যাকাউন্ট বা সার্ভারের সংখ্যার আইডি, প্রদর্শিত নাম বা ছবির URL রাখা হয় না। অ্যাডমিনের ম্যাচের ইতিহাসে ইউজারনেম, অনুমতি নিয়ে যাচাই করা সার্ভারের নাম ও একমুখী পরিচয়চিহ্ন ম্যাচ শেষ বা রুম বন্ধের পর সাত দিন পর্যন্ত থাকে। চ্যানেলের নাম বা Discord-এর বার্তা সংগ্রহ করা হয় না। রিস্টার্টের পর প্লেয়ার ফেরার আগে নাম Discord player দেখা যেতে পারে। চ্যাট ৭ দিন থাকে। ব্যবহারকারীর অনুরোধ যাচাই করে নির্দিষ্ট রুমের চ্যাট/আসন অপসারণ, সক্রিয় টিকিট বাতিল ও ব্যাকআপ থেকে পুনরুদ্ধারের ক্ষেত্রে মুছতে বলা তথ্যের ব্যবস্থা নিন।
+Short-lived tickets stay in memory. After a restart the SDK verifies permission again. SQLite does not keep the numeric Discord account or server ID, display name or picture URL. The admin match history keeps the username, a server name verified with permission, and a one-way identifier for up to seven days after a match ends or its room closes. Channel names and Discord messages are not collected. After a restart a player may appear as Discord player until they return. Chat is kept for seven days. When a user's removal request is verified, remove their chat and seat from the room, cancel active tickets, and make sure removed data does not return from a backup.
 
-## একই টেবিলে খেলুন
+## Play at the same table
 
-- একই Activity-তে ২–৪ জনকে স্বয়ংক্রিয়ভাবে একত্র করা হয়। ৪ জন হলে Classic বা 2v2 বাছা যায়। হোস্ট বিচ্ছিন্ন হলে স্বাভাবিক ৬০ সেকেন্ডের সুযোগ ও বটের নিয়ম প্রযোজ্য।
-- লবিতে Invite Friends চাপলে অনুমোদিত চ্যানেলে Discord-এর ডায়ালগ খোলে। DM, অনুমতির সীমা বা ব্যক্তিগত ব্রাউজার রুমে লিংক কপি করা যায়। লিংক যাঁর কাছে যাবে, রুম খোলা থাকলে তিনি যোগ দিতে পারবেন। [Discord invites](https://docs.discord.com/developers/activities/development-guides/user-actions)
-- Activity লবিতে **Invite Friends**-এর পাশেই **Join by code** আছে। ছয় অক্ষরের রুম কোড বা আমন্ত্রণের লিংক দিন। নতুন রুমে ঢুকতে না পারলে আগের আসন থাকবে। অন্যরা আগের রুমেই খেলা চালিয়ে যেতে পারবেন। ছোট পর্দায় **Rules** চাপলে গেমের নিয়ম ও হোস্টের সেটিংস পাওয়া যাবে।
-- নাম ও ছবি Discord থেকে আসে। ব্রাউজারে আগের নাম ও অ্যাভাটার বাছাই থাকে। এক Discord ব্যবহারকারী এক রুমে এক আসন পান। আলাদা ওয়েব গেস্টের সঙ্গে Discord পরিচয় স্বয়ংক্রিয়ভাবে মেলানো হয় না।
-- সবাই Activity বন্ধ করলে পরবর্তী launch-এ Discord নতুন instance দিতে পারে। চলমান রুমের কোড রেখে দিন। রুম সচল থাকলে কোড দিয়ে একই Discord পরিচয়ে আবার যোগ দেওয়া যায়।
+- Two to four people in the same Activity are seated together automatically. With four, the host can choose Classic or 2v2. If the host disconnects, the usual 60-second window and bot rules apply.
+- Invite Friends in the lobby opens Discord's dialog in channels that allow it. In a DM, with limited permissions or in a private browser room, copy the link instead. Anyone who receives the link can join while the room is open. [Discord invites](https://docs.discord.com/developers/activities/development-guides/user-actions)
+- **Join by code** is next to **Invite Friends**. Enter the six-character room code or an invitation link. If the new room cannot be joined, the old seat stays. Everyone else can continue in the original room. On small screens, **Rules** opens the rules and host settings.
+- Names and pictures come from Discord. The browser keeps its own name and avatar. A Discord user gets one seat per room. Separate web guests are never matched to a Discord identity automatically.
+- When everyone closes the Activity, Discord may create a new instance at the next launch. Keep the code of a running room. While the room is active, the same Discord identity can rejoin with it.
 
-## স্টেজিং, প্রকাশ ও রোলব্যাক
+## Staging, release and rollback
 
-1. [VPS গাইড](VPS-BN.md) অথবা [পরিচালিত ইনস্টলেশন](DEPLOY.md) অনুযায়ী বর্তমান ইনস্টলেশন চিহ্নিত করুন। একই ডোমেইনের জন্য দ্বিতীয় প্রোডাকশন স্ট্যাক চালাবেন না। আলাদা staging project, port, data ও HTTPS hostname দিয়ে প্রথম পরীক্ষা করুন। স্থানীয় পরীক্ষায় আলাদা Compose project, TLS ও Nginx ব্যবহার করা হয়েছে। প্রোডাকশনের আগে VPS-এও আলাদা অস্থায়ী কনটেইনার ও ডেটাবেস দিয়ে পরীক্ষা করা হয়েছে।
-2. চালু সংস্করণের image tag ও Compose কপি রাখুন। এই পরিচালিত সার্ভারে `cd ~/orbit-ludo && bin/backup`, ম্যানুয়াল ইনস্টলে `bash deploy/backup.sh` ব্যবহার করুন। ম্যানুয়াল ও পরিচালিত সেটআপে ডেটার অবস্থান আলাদা।
-3. ম্যানুয়াল প্যাকেজে `sha256sum -c SHA256SUMS` মিলিয়ে খালি ডিরেক্টরিতে extract করুন। আগের project name, volume, port ও গোপন সেটিং বজায় রেখে `bash deploy/start.sh` চালান। আগে থেকেই পরিচালিত VPS হলে অনুমোদনের পর CI-এর নির্দিষ্ট build tag দিয়ে `bin/deploy sha-<commit>` ব্যবহার করুন। মূল শাখায় push করার আগে DEPLOY সেটিং দেখুন।
-4. ডিপ্লয়ের পর Node 24 থাকা যেকোনো বিশ্বাসযোগ্য মেশিন থেকে `node deploy/verify-discord.mjs` চালান। staging-এর জন্য শেষে `https://staging-hostname` দিন। প্রোডাকশনে এই পরীক্ষা Discord প্রক্সি দিয়ে WSS, ওয়েব ও Activity-র রিলিজ নম্বর এবং JS ও CSS ফাইলের SHA-256 মিলিয়ে দেখে। প্রত্যাশিত কমিট নির্দিষ্ট করতে `EXPECT_REVISION=$(git rev-parse HEAD) node deploy/verify-discord.mjs` চালান। আসল OAuth ও আমন্ত্রণ দুই অ্যাকাউন্টে আলাদাভাবে যাচাই করুন।
-5. ফেরাতে হলে আগের সফল ডিপ্লয়ের ট্যাগ দেখুন। Discord সমর্থনসহ আগের সংস্করণে ফিরতে একই অ্যাপ ডিরেক্টরিতে উদাহরণস্বরূপ `ORBIT_NO_PULL=1 bin/deploy sha-c2fbb42` (স্থানীয় ইমেজ থাকলে) অথবা `bin/deploy sha-<previous>` অথবা আগের ম্যানুয়াল Compose ডিরেক্টরি থেকে একই project/volume রেখে `TAG=previous-tag docker compose up -d --no-build --wait` চালান। আগের image tag বসান। প্রয়োজনে পুরোনো আর্কাইভ থেকে image লোড করুন। ডেটা volume সরাবেন না। নতুন সংস্করণে নতুন টেবিল প্রয়োজন হয় না। ডেটা ক্ষতিগ্রস্ত হলেই ব্যাকআপ restore নিয়ে সিদ্ধান্ত নিন। Discord সমর্থনবিহীন সার্ভারে Discord খেলোয়াড় পুনঃসংযোগ করতে পারবেন না।
+1. Identify the current installation with the [VPS guide](VPS.md) or the [managed installation](DEPLOY.md). Do not run a second production stack for the same domain. Test first with a separate staging project, port, data and HTTPS hostname. Local tests used a separate Compose project, TLS and Nginx. A temporary container and database were also tested on the VPS before production.
+2. Keep the running image tag and a copy of the Compose file. Use `cd ~/orbit-ludo && bin/backup` on this managed server, or `bash deploy/backup.sh` for a manual installation. The data location differs between the two.
+3. For a manual package, check `sha256sum -c SHA256SUMS` and extract into an empty directory. Keep the earlier project name, volume, port and private settings, then run `bash deploy/start.sh`. On a managed VPS, use `bin/deploy sha-<commit>` with the tag built by CI after approval. Check the DEPLOY setting before pushing to the main branch.
+4. After a deploy, run `node deploy/verify-discord.mjs` from any trusted machine with Node 24. Add `https://staging-hostname` at the end for staging. In production it checks WSS through the Discord proxy, compares the web and Activity release numbers, and compares the SHA-256 of the JS and CSS files. To require a specific commit, run `EXPECT_REVISION=$(git rev-parse HEAD) node deploy/verify-discord.mjs`. Check real OAuth and invitations separately with two accounts.
+5. To roll back, find the last good tag. In the same app directory run `bin/deploy sha-<previous>`, or `ORBIT_NO_PULL=1 bin/deploy sha-<previous>` if the image is already local. For a manual Compose directory, keep the same project and volume and run `TAG=previous-tag docker compose up -d --no-build --wait`. Load the image from an old archive if needed. Do not remove the data volume. Restore a backup only if data is damaged. Discord players cannot reconnect to a version without Discord support.
 
-## ব্যক্তিগত সার্ভারে মালিকের চূড়ান্ত পরীক্ষা
+## Owner's final check in a private server
 
-একটি ব্যক্তিগত test server-এ সীমিত voice ও text channel ব্যবহার করুন। প্রথমে মালিক ও অনুমোদিত development team সদস্য দিয়ে চালু করুন। প্রকাশের আগে Desktop, Web, iOS ও Android-এ যাচাই করুন।
+Use limited voice and text channels in a private test server. Start with the owner and approved development team members. Check Desktop, Web, iOS and Android before publishing.
 
-- [ ] অনুমতি বাতিল ও পুনরায় চালু, নাম ও ছবি, প্রোফাইলের artwork, সময়, mode, player count ও অনুমোদিত Ask to Join।
-- [ ] Invite Friends থেকে দ্বিতীয় অ্যাকাউন্ট, ব্রাউজার লিংক থেকে গেস্ট, চারজনের Teams, পূর্ণ ও লক করা রুম, ম্যাচ চলাকালে নতুন অতিথি প্রত্যাখ্যান।
-- [ ] ফোন ঘোরানো, Discord ছোট করা, ট্যাব বন্ধ করা, নেটওয়ার্ক বদল, হোস্ট ফেরা, টিকিট নবায়ন, নিজস্ব প্রক্সির WebSocket ও Discord-এর proxy headers।
-- [ ] ওয়েবের Privacy ও Terms, Settings-এর লিংক, রিপোর্ট গ্রহণের ফর্ম, লিমিটেড অনুমতি ও ডেটা মুছতে পারা।
+- [ ] Cancel and retry permission. Check name and picture, profile artwork, time, mode, player count and an allowed Ask to Join.
+- [ ] Join a second account through Invite Friends and a guest through a browser link. Check four-player Teams, full and locked rooms, and a new guest being refused during a match.
+- [ ] Rotate the phone, minimize Discord, close the tab, switch networks, bring the host back and renew the ticket. Check WebSocket through your own proxy and Discord's proxy headers.
+- [ ] Check Privacy and Terms on the web, the links in Settings, the report form, limited permissions and data removal.
 
-## কোড ও পরীক্ষার মানচিত্র
+## Code and test map
 
-| অংশ | পরিবর্তিত ফাইল |
+| Part | Files |
 | --- | --- |
-| পরিচয় ও গেম | `server/discord.ts`, `server/service.ts`, `shared/discord.ts`, `shared/protocol.ts` |
-| ওয়েব ও Activity | `web/src/discord.ts`, `main.tsx`, `avatar.tsx`, `chat.tsx`, `admin.tsx`, `style.css`, `mobile.css`, `finish.css`, `web/vite.config.ts` |
-| পাবলিক পাতা | `server/pages.ts`, `web/public/pages.css`, `robots.txt`, `sitemap.xml` |
-| বিল্ড ও ডিপ্লয় | `package.json`, `package-lock.json`, `.env.example`, দুই Compose ফাইল, `deploy/vps/env.example`, `deploy/package.sh`, `deploy/verify-discord.mjs`, `.github/workflows/ci.yml` |
-| পরীক্ষা | `tests/discord.test.ts`, `discord-fixture.ts`, `discord-browser.ts`, `client.ts`, `flow.ts`, `smoke.mjs` |
-| গাইড ও ছবি | `README.md`, `docs/QA.md`, `docs/DISCORD.md`, `docs/discord/`, `docs/screenshots/discord-*.png` |
+| Identity and game | `server/discord.ts`, `server/service.ts`, `shared/discord.ts`, `shared/protocol.ts` |
+| Web and Activity | `web/src/discord.ts`, `main.tsx`, `layout.ts`, `match.css`, `avatar.tsx`, `chat.tsx`, `admin.tsx`, `style.css`, `mobile.css`, `finish.css`, `web/vite.config.ts` |
+| Public pages | `server/pages.ts`, `web/public/pages.css`, `robots.txt`, `sitemap.xml` |
+| Build and deploy | `package.json`, `package-lock.json`, `.env.example`, both Compose files, `deploy/vps/env.example`, `deploy/package.sh`, `deploy/verify-discord.mjs`, `.github/workflows/ci.yml` |
+| Tests | `tests/discord.test.ts`, `discord-fixture.ts`, `discord-browser.ts`, `client.ts`, `flow.ts`, `smoke.mjs` |
+| Guides and pictures | `README.md`, `docs/QA.md`, `docs/DISCORD.md`, `docs/discord/`, `docs/screenshots/discord-*.png` |
 
-`npm test` এবং `npm run build && npm run test:discord` চালাতে Node 24, OpenSSL ও Chrome লাগবে। SDK, গেম, ডেটাবেস ও স্থানীয় TLS সংযোগ বাস্তব। Discord parent, OAuth, server API এবং avatar CDN সিমুলেট করা হয়। পরীক্ষার জন্য আসল credentials লাগে না। [লবি](screenshots/discord-lobby.png) · [বোর্ড](screenshots/discord-game.png) · [ল্যান্ডস্কেপ](screenshots/discord-landscape.png)
+`npm test` and `npm run build && npm run test:discord` need Node 24, OpenSSL and Chrome. The SDK, game, database and local TLS connection are real. The Discord parent, OAuth, server API and avatar CDN are simulated. No real credentials are needed. [Lobby](screenshots/discord-lobby.png) · [Board](screenshots/discord-game.png) · [Landscape](screenshots/discord-landscape.png)
 
-## টেবিল ছাড়ার পর নতুন খেলা
+## A new game after leaving a table
 
-**Home → Go home → Play new game** চাপলে নতুন লবি তৈরি হয়। **Return to Activity** চাপলে মূল টেবিলে ফেরা যায়। রুম পূর্ণ থাকলে বা খেলা শুরু হয়ে গেলে অন্য টেবিলও খোলা যায়।
+**Home → Go home → Play new game** creates a new lobby. **Return to Activity** goes back to the original table. You can also open another table when the room is full or the match has started.
 
-- মূল টেবিলে খেলোয়াড় থাকলে নতুন লবির **Share room** থেকে কোড বা লিংক পাঠান। বন্ধুরা **Join by code** দিয়ে ঢুকতে পারবেন। সরাসরি Discord আমন্ত্রণ মূল টেবিলেই যায়।
-- সবাই নিজে টেবিল ছেড়ে গেলে প্রথম নতুন খেলাটি Discord-এর মূল টেবিল হয়। কারও সংযোগ সাময়িক বিচ্ছিন্ন হলে আগের টেবিলের আমন্ত্রণ অক্ষুণ্ণ থাকে।
-- সক্রিয় খেলা থেকে বের হলে আপনার জায়গায় বট খেলতে পারে। ব্যক্তিগত রুমে ফেরার জন্য কোড বা লিংকটি রেখে দিন।
+- If players are still at the original table, send the code or link from the new lobby's **Share room**. Friends enter it under **Join by code**. Direct Discord invitations always go to the original table.
+- When everyone has left the table themselves, the first new game becomes Discord's main table. If someone only lost their connection, the earlier table keeps its invitation.
+- When you leave an active match, a bot can play in your place. Keep the code or link to return to a private room.

@@ -15,29 +15,28 @@ import type { DiscordSeat, AdminRoom, Report } from '../../shared/protocol.ts'
 import type { Source } from '../../shared/source.ts'
 import { Avatar } from './avatar.tsx'
 
-type Locale = (en: string, bn: string) => string
-const sourceLabel = (source: Source | undefined, l: Locale) => {
+const sourceLabel = (source: Source | undefined) => {
   switch (source) {
     case 'Direct':
-      return l('Direct or unknown', 'সরাসরি বা অজানা')
+      return 'Direct or unknown'
     case 'Referral':
-      return l('Other referral', 'অন্যান্য লিংক')
+      return 'Other referral'
     case 'Discord link':
-      return l('Discord link', 'Discord লিংক')
+      return 'Discord link'
     case 'Discord':
       return 'Discord Activity'
     default:
-      return source || l('Unavailable', 'তথ্য নেই')
+      return source || 'Unavailable'
   }
 }
-function SourceLabel({ source, l }: { source?: Source; l: Locale }) {
+function SourceLabel({ source }: { source?: Source }) {
   return (
     <span className={'sourceLabel ' + (source === 'Discord' ? 'discordSource' : '')}>
-      {source === 'Discord' ? <Gamepad2 size={15} /> : <Globe2 size={14} />} {sourceLabel(source, l)}
+      {source === 'Discord' ? <Gamepad2 size={15} /> : <Globe2 size={14} />} {sourceLabel(source)}
     </span>
   )
 }
-export function playerSearch(r: AdminRoom, i: number, l: Locale) {
+export function playerSearch(r: AdminRoom, i: number) {
   const discord = r.links[i]?.discord
   const origin = r.arrivals[i]
   return [
@@ -48,14 +47,14 @@ export function playerSearch(r: AdminRoom, i: number, l: Locale) {
     discord?.serverId,
     discord?.serverName,
     origin?.source,
-    sourceLabel(origin?.source, l),
+    sourceLabel(origin?.source),
     r.links[i]?.platform,
   ]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
 }
-function ServerName({ d, l }: { d: DiscordSeat; l: Locale }) {
+function ServerName({ d }: { d: DiscordSeat }) {
   if (d.serverName)
     return (
       <span className="guildLabel">
@@ -66,16 +65,16 @@ function ServerName({ d, l }: { d: DiscordSeat; l: Locale }) {
   return (
     <span>
       {d.serverStatus === 'outside'
-        ? l('Outside a server', 'সার্ভারের বাইরে')
+        ? 'Outside a server'
         : d.serverStatus === 'permission'
-          ? l('Server access not granted', 'সার্ভার দেখার অনুমতি নেই')
+          ? 'Server access not granted'
           : d.serverStatus === 'pending'
-            ? l('Checking server…', 'সার্ভার যাচাই চলছে…')
-            : l('Server unavailable', 'সার্ভার জানা যায়নি')}
+            ? 'Checking server…'
+            : 'Server unavailable'}
     </span>
   )
 }
-function DiscordId({ value, label, l }: { value: string; label: string; l: Locale }) {
+function DiscordId({ value, label }: { value: string; label: string }) {
   const [status, report] = useState('')
   return (
     <div className="discordId">
@@ -84,60 +83,52 @@ function DiscordId({ value, label, l }: { value: string; label: string; l: Local
       </span>
       <button
         type="button"
-        aria-label={l('Copy ', 'কপি করুন ') + label}
+        aria-label={'Copy ' + label}
         onClick={async () => {
           report((await writeClipboard(value)) ? 'copied' : 'manual')
         }}
       >
         {status === 'copied' ? <Check size={15} /> : <Copy size={15} />}
       </button>
-      {status && (
-        <span role="status">
-          {status === 'copied'
-            ? l('Copied', 'কপি হয়েছে')
-            : l('Select the ID to copy', 'আইডি সিলেক্ট করে কপি করুন')}
-        </span>
-      )}
+      {status && <span role="status">{status === 'copied' ? 'Copied' : 'Select the ID to copy'}</span>}
     </div>
   )
 }
-export function SeatSource({ r, i, l }: { r: AdminRoom; i: number; l: Locale }) {
+export function SeatSource({ r, i }: { r: AdminRoom; i: number }) {
   const visit = r.arrivals[i],
     link = r.links[i],
     identity = link?.discord
   const entry = {
-    activity: l('Joined Activity', 'Activity থেকে যোগদান'),
-    create: l('Created room', 'রুম খুলেছেন'),
-    invite: l('Invite link', 'আমন্ত্রণ লিংক'),
-    join: l('Room code', 'রুম কোড'),
+    activity: 'Joined Activity',
+    create: 'Created room',
+    invite: 'Invite link',
+    join: 'Room code',
   }
   const method =
     visit &&
     {
-      activity: l('Discord account', 'Discord অ্যাকাউন্ট'),
-      tag: l('Campaign tag', 'ক্যাম্পেইন ট্যাগ'),
-      referrer: l('Browser referrer', 'ব্রাউজার রেফারার'),
-      unknown: l('No referrer', 'উৎস জানা যায়নি'),
+      activity: 'Discord account',
+      tag: 'Campaign tag',
+      referrer: 'Browser referrer',
+      unknown: 'No referrer',
     }[visit.method]
   return (
     <div className="seatSource">
       <div>
-        <SourceLabel source={visit?.source ?? (identity ? 'Discord' : undefined)} l={l} />
+        <SourceLabel source={visit?.source ?? (identity ? 'Discord' : undefined)} />
         {visit?.method === 'tag' && <small>UTM</small>}
         {visit && visit.entry !== 'activity' && <small>{entry[visit.entry]}</small>}
       </div>
       {identity && (
         <div className="seatDiscord">
           <bdi>@{identity.username}</bdi>
-          <ServerName d={identity} l={l} />
+          <ServerName d={identity} />
         </div>
       )}
       <details>
         <summary>
           <Clock3 size={13} />
-          {visit
-            ? l('Joined ', 'যোগদান ') + new Date(visit.joinedAt).toLocaleTimeString()
-            : l('Session details', 'সেশন তথ্য')}
+          {visit ? 'Joined ' + new Date(visit.joinedAt).toLocaleTimeString() : 'Session details'}
         </summary>
         <div className="sourceDetails">
           {visit && (
@@ -145,26 +136,10 @@ export function SeatSource({ r, i, l }: { r: AdminRoom; i: number; l: Locale }) 
               {method} · {new Date(visit.joinedAt).toLocaleDateString()}
             </span>
           )}
-          {link && (
-            <span>
-              {l('Connected', 'সংযোগ')} · {new Date(link.connectedAt).toLocaleString()}
-            </span>
-          )}
-          {identity && (
-            <DiscordId
-              key={identity.userId}
-              label={l('Discord user ID', 'Discord ইউজার আইডি')}
-              value={identity.userId}
-              l={l}
-            />
-          )}
+          {link && <span>Connected · {new Date(link.connectedAt).toLocaleString()}</span>}
+          {identity && <DiscordId key={identity.userId} label="Discord user ID" value={identity.userId} />}
           {identity?.serverId && (
-            <DiscordId
-              key={'s' + identity.serverId}
-              label={l('Server ID', 'সার্ভার আইডি')}
-              value={identity.serverId}
-              l={l}
-            />
+            <DiscordId key={'s' + identity.serverId} label="Server ID" value={identity.serverId} />
           )}
         </div>
       </details>
@@ -172,7 +147,7 @@ export function SeatSource({ r, i, l }: { r: AdminRoom; i: number; l: Locale }) 
   )
 }
 type Row = { room: AdminRoom; index: number }
-export function Sources({ data, l, open }: { data: Report; l: Locale; open: (code: string) => void }) {
+export function Sources({ data, open }: { data: Report; open: (code: string) => void }) {
   const [period, setPeriod] = useState(7)
   const [name, search] = useState('')
   const [sort, order] = useState('new')
@@ -208,7 +183,7 @@ export function Sources({ data, l, open }: { data: Report; l: Locale; open: (cod
     ({ room, index }) =>
       (!guild || room.links[index]?.discord?.serverId === guild) &&
       (!source || room.arrivals[index]?.source === source) &&
-      playerSearch(room, index, l).includes(name.trim().toLowerCase()),
+      playerSearch(room, index).includes(name.trim().toLowerCase()),
   )
   const value = ({ room, index }: Row) =>
     sort === 'slow' ? (room.links[index]?.ms ?? -1) : (room.arrivals[index]?.joinedAt ?? 0)
@@ -218,16 +193,12 @@ export function Sources({ data, l, open }: { data: Report; l: Locale; open: (cod
       <div className="serverTitle">
         <h3>
           <ChartNoAxesColumn size={21} />
-          {l('Player sources', 'খেলোয়াড়ের উৎস')}
+          Player sources
         </h3>
-        <select
-          value={period}
-          onChange={(e) => setPeriod(+e.target.value)}
-          aria-label={l('Source period', 'উৎসের সময়সীমা')}
-        >
-          <option value="1">{l('Today', 'আজ')} · UTC</option>
-          <option value="7">{l('7 days', '৭ দিন')}</option>
-          <option value="30">{l('30 days', '৩০ দিন')}</option>
+        <select value={period} onChange={(e) => setPeriod(+e.target.value)} aria-label="Source period">
+          <option value="1">Today · UTC</option>
+          <option value="7">7 days</option>
+          <option value="30">30 days</option>
         </select>
       </div>
       {count ? (
@@ -235,7 +206,7 @@ export function Sources({ data, l, open }: { data: Report; l: Locale; open: (cod
           {sorted.map(([key, num]) => (
             <div key={key}>
               <div>
-                <span>{sourceLabel(key, l)}</span>
+                <span>{sourceLabel(key)}</span>
                 <b>{num.toLocaleString()}</b>
               </div>
               <div>
@@ -248,27 +219,24 @@ export function Sources({ data, l, open }: { data: Report; l: Locale; open: (cod
           ))}
         </div>
       ) : (
-        <small>{l('New room joins will appear here.', 'রুমে নতুন যোগদান এখানে দেখা যাবে।')}</small>
+        <small>New room joins will appear here.</small>
       )}
       <small>
-        {l('Room joins', 'রুমে যোগদান')} · {count} ·{' '}
-        {l(
-          'UTC days, including hosts. Reconnects are excluded. Web sources use referrers or campaign tags.',
-          'UTC হিসাবে হোস্টসহ গণনা। পুনঃসংযোগ বাদ। ওয়েবের উৎস রেফারার বা ক্যাম্পেইন ট্যাগ থেকে পাওয়া।',
-        )}
+        Room joins · {count} · UTC days, including hosts. Reconnects are excluded. Web sources use referrers
+        or campaign tags.
       </small>
       <details className="directory">
         <summary>
           <UsersRound size={18} />
-          {l('Online players', 'অনলাইন খেলোয়াড়')} · {seats.length} {l('seats', 'আসন')}
+          Online players · {seats.length} seats
         </summary>
         {(guilds.length > 0 || guild) && (
           <div className="guildPicker">
             <label>
               <Server size={16} />
-              {l('Discord servers', 'Discord সার্ভার')} · {guilds.length}
+              Discord servers · {guilds.length}
               <select
-                aria-label={l('Filter by Discord server', 'Discord সার্ভার বাছুন')}
+                aria-label="Filter by Discord server"
                 value={guild}
                 onChange={(e) => {
                   setGuild(e.target.value)
@@ -276,27 +244,25 @@ export function Sources({ data, l, open }: { data: Report; l: Locale; open: (cod
                   more(8)
                 }}
               >
-                <option value="">{l('All servers & web', 'সব সার্ভার ও ওয়েব')}</option>
+                <option value="">All servers & web</option>
                 {guilds.map(([id, g]) => (
                   <option key={id} value={id}>
                     {g.name} · {g.n} {duplicates.has(g.name) ? '· ' + id : ''}
                   </option>
                 ))}
-                {guild && !servers.has(guild) && (
-                  <option value={guild}>{l('No longer online', 'এখন অফলাইন')}</option>
-                )}
+                {guild && !servers.has(guild) && <option value={guild}>No longer online</option>}
               </select>
             </label>
             <small aria-live="polite">
-              {l('Showing', 'দেখানো হচ্ছে')} {rows.length} / {seats.length}
+              Showing {rows.length} / {seats.length}
             </small>
           </div>
         )}
         <div className="lookup">
           <input
             type="search"
-            placeholder={l('Name, ID, @username or server', 'নাম, আইডি, @ইউজারনেম বা সার্ভার')}
-            aria-label={l('Search online players', 'অনলাইন খেলোয়াড় খুঁজুন')}
+            placeholder="Name, ID, @username or server"
+            aria-label="Search online players"
             value={name}
             onChange={(e) => {
               search(e.target.value)
@@ -305,27 +271,23 @@ export function Sources({ data, l, open }: { data: Report; l: Locale; open: (cod
           />
           <select
             value={source}
-            aria-label={l('Filter by source', 'উৎস বাছুন')}
+            aria-label="Filter by source"
             onChange={(e) => {
               filter(e.target.value)
               setGuild('')
               more(8)
             }}
           >
-            <option value="">{l('All sources', 'সব উৎস')}</option>
+            <option value="">All sources</option>
             {[...new Set([...options, ...(source ? [source as Source] : [])])].map((key) => (
               <option key={key} value={key}>
-                {sourceLabel(key, l)}
+                {sourceLabel(key)}
               </option>
             ))}
           </select>
-          <select
-            value={sort}
-            aria-label={l('Order players', 'খেলোয়াড়ের ক্রম')}
-            onChange={(e) => order(e.target.value)}
-          >
-            <option value="new">{l('Newest joins', 'নতুন আগে')}</option>
-            <option value="slow">{l('Highest ping', 'বেশি পিং আগে')}</option>
+          <select value={sort} aria-label="Order players" onChange={(e) => order(e.target.value)}>
+            <option value="new">Newest joins</option>
+            <option value="slow">Highest ping</option>
           </select>
         </div>
         {rows.slice(0, limit).map(({ room: r, index: i }) => {
@@ -340,11 +302,11 @@ export function Sources({ data, l, open }: { data: Report; l: Locale; open: (cod
                 {d && (
                   <small>
                     <bdi>@{d.username}</bdi>
-                    <ServerName d={d} l={l} />
+                    <ServerName d={d} />
                   </small>
                 )}
               </span>
-              <SourceLabel source={r.arrivals[i]?.source ?? (d ? 'Discord' : undefined)} l={l} />
+              <SourceLabel source={r.arrivals[i]?.source ?? (d ? 'Discord' : undefined)} />
               <small>{link?.ms ? link.ms + ' ms' : '–'}</small>
               <strong>
                 {r.code} <ArrowUpRight size={15} />
@@ -352,10 +314,10 @@ export function Sources({ data, l, open }: { data: Report; l: Locale; open: (cod
             </button>
           )
         })}
-        {!rows.length && <p>{l('No matching players', 'কোনো খেলোয়াড় পাওয়া যায়নি')}</p>}
+        {!rows.length && <p>No matching players</p>}
         {rows.length > limit && (
           <button className="back" onClick={() => more(limit + 12)}>
-            {l('Show more', 'আরও দেখুন')} · {limit}/{rows.length}
+            Show more · {limit}/{rows.length}
           </button>
         )}
       </details>

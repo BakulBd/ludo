@@ -56,8 +56,8 @@ export function placement(
 export function placeOf(g: Game, c: number) {
   return g.order.includes(c) ? placement(g.mode, g.ranks, g.winner, g.phase === 'finished', c) : 0
 }
-export function placeLabel(n: number, l: (en: string, bn: string) => string) {
-  return l(['', '1st', '2nd', '3rd', '4th'][n], ['', '১ম', '২য়', '৩য়', '৪র্থ'][n])
+export function placeLabel(n: number) {
+  return ['', '1st', '2nd', '3rd', '4th'][n]
 }
 export function pointsFor(g: Game, c: number) {
   const place = placeOf(g, c)

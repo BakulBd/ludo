@@ -1256,7 +1256,7 @@
 }
 .reviewList article {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 42px;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
   gap: 9px;
   padding: 12px 0;
   align-items: start;
@@ -1367,10 +1367,10 @@
     padding: 4px 7px;
   }
   .watchSide .reviewList article {
-    grid-template-columns: minmax(0, 1fr) 42px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: 4px;
   }
-  .watchSide .avatar {
+  .watchSide :is(.avatar, .staffBadge) {
     display: none;
   }
   .watchSteps {
@@ -1528,4 +1528,86 @@
 }
 .insightGrid strong {
   color: #f9da88;
+}
+/* Talk to the room while watching it */
+.staffTools {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.staffTools > small {
+  color: #bdb7dc;
+}
+.staffTools form {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 48px;
+  gap: 6px;
+  margin: 0;
+}
+.staffTools form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 16px;
+  color: #fff;
+  background: #120e28;
+  border: 1px solid #9686a8;
+  border-radius: 12px;
+}
+.staffTools form button {
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+}
+.staffCheers,
+.staffPicker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+  gap: 2px;
+}
+.staffPicker {
+  padding: 5px;
+  background: #191838;
+  border-radius: 12px;
+}
+.staffCheers button,
+.staffPicker button {
+  justify-content: center;
+  min-height: 42px;
+  padding: 0;
+  font-size: 23px;
+  background: none;
+  border-radius: 10px;
+}
+.staffCheers button:is(:hover, :focus-visible),
+.staffPicker button:is(:hover, :focus-visible) {
+  background: #ffffff1c;
+}
+.staffCheers button:disabled {
+  opacity: 0.4;
+}
+.staffQuick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.staffQuick button {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 12px;
+  color: #e6e1fb;
+  background: #ffffff12;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.reviewList .fromStaff > div {
+  padding: 5px 9px;
+  border-radius: 10px;
 }

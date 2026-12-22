@@ -135,9 +135,6 @@ try {
   }
   await shot(a, 'lobby')
   await shot(a, 'lobby-mobile', phone)
-  await a.locator('.language').click()
-  await shot(a, 'lobby-bn', { width: 360, height: 800 })
-  await a.locator('.language').click()
   await a.locator('.lobby>.gold').click()
   await a.waitForSelector('.match canvas')
   await a.waitForTimeout(1700)
@@ -219,15 +216,14 @@ try {
           await p.getByLabel('Settings').click()
           await p.getByLabel('Eclipse').click()
           await p.getByText('Reduce motion').click()
-          await p.getByText('Low graphics').click()
+          await p.getByText('Battery saver').click()
           await p.keyboard.press('Escape')
-          await p.locator('.language').click()
-          await shot(p, 'top-bn', { width: 768, height: 1024 })
+          await shot(p, 'top', { width: 768, height: 1024 })
           await p.locator('.controls .gold').click()
           await p.waitForSelector('.choices .selected', { state: 'detached' })
           await p.reload()
           await p.waitForSelector('.match')
-          await p.getByLabel('সেটিংস').waitFor()
+          await p.getByLabel('Settings').waitFor()
         }
       }
     }

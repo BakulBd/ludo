@@ -1,5 +1,6 @@
 import { boardTilt, boardSpan } from './home-labels.tsx'
 import { boardDensity } from './quality.ts'
+import { nextFrame } from './frames.ts'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
@@ -232,14 +233,14 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     // the fill cost of supersampling a full-size desktop board.
     let query: MediaQueryList
     function resize() {
-      props.resolution(boardDensity(edge, window.devicePixelRatio, low, props.heat))
+      props.resolution(boardDensity(edge, window.devicePixelRatio, low, props.scale))
       invalidate()
       query = matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)')
       query.addEventListener('change', resize, { once: true })
     }
     resize()
     return () => query.removeEventListener('change', resize)
-  }, [size.width, size.height, low, props.heat, props.resolution, invalidate])
+  }, [size.width, size.height, low, props.scale, props.resolution, invalidate])
   const { pieces, path, rot, occupied, targetSize } = useMemo(
     () => layout(props),
     [g, select, props.me, props.perspective, props.fixed, props.ready, !!pick],
@@ -317,13 +318,13 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
       // The ivory die starts with one up and lands on the four (-Y face).
       cube.rotation.set(-0.27 + 1.5 * pi * spin, 0.45 + 2 * pi * spin + lean, 0.32 - 0.49 * spin)
       cube.position.set(7.5 - 1.9 * lift, -9.08, 1.98 + 6 * lift)
-      if (last && u < 1) invalidate()
+      if (last && u < 1) nextFrame(invalidate)
     }
     const pulse =
       !reduce && selectedAt.current && select !== undefined
         ? clamp((performance.now() - selectedAt.current) / 290)
         : 1
-    if ((motion && time < motion.end) || pulse < 1) invalidate()
+    if ((motion && time < motion.end) || pulse < 1) nextFrame(invalidate)
     tokens.begin()
     for (const piece of pieces) {
       const { x, y, z: hop, size, tilt, axis: roll, squash } = pose(piece, motion, time, reduce)
@@ -389,7 +390,7 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
               motion={motion}
               at={last.at}
               offset={offset}
-              low={low}
+              low={low || props.effects === false}
               prior={
                 pieces.find((p) => p.c === motion.victims[0]?.[0] && p.t === motion.victims[0]?.[1])?.prior
               }
@@ -470,9 +471,6 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
   )
 }
 export default function Scene({ placeholder, ...props }: Props & { placeholder: React.ReactNode }) {
-  // Embedded clients may report very few CPU cores on a capable GPU.
-  // Keep the antialiasing context stable when thermal throttling ends.
-  const low = props.low || props.heat === 3
   const [dpr, resolution] = useState(1)
   const [shown, show] = useState(false)
   // The JS chunk can resolve well before the GPU has compiled its shaders.
@@ -490,7 +488,6 @@ export default function Scene({ placeholder, ...props }: Props & { placeholder: 
       >
         <World
           {...props}
-          low={low}
           resolution={resolution}
           painted={() => {
             show(true)

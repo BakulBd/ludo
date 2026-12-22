@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ ! -f .env ]]; then
   cp .env.example .env
-  printf '%s\n' 'Admin disabled until you configure ADMIN_HASH. See docs/VPS-BN.md.'
+  printf '%s\n' 'Admin disabled until you configure ADMIN_HASH. See docs/VPS.md.'
 fi
 chmod 600 .env
 docker compose config -q
