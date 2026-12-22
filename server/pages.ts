@@ -6,7 +6,7 @@ import { built } from './assets.ts'
 const contact = 'https://www.bakul.tech/contact'
 type Section = [title: string, body: string]
 // Privacy and Terms carry the date of their last change.
-const revised = '22 December 2026'
+const revised = '23 December 2026'
 export function publicPages(app: Express) {
   // Static copy only. Never interpolate a Host header, invite, query value or user data.
   app.get(['/terms', '/privacy', '/discord', '/guide'], (req, res) => {
@@ -20,7 +20,7 @@ export function publicPages(app: Express) {
     const privacy: Section[] = [
       [
         'Weekly leaderboard',
-        'Completed online matches count for points, wins and captures for seven days. Everyone who opens it sees your name and picture: your Discord display name and profile photo, or your nickname and avatar on the web. All your scores show the last name you used. Your Discord ID, server, room and chat never appear there. To show a photo, the server keeps a small copy under a random address and removes it with your last score. Choose Hide me on the leaderboard, or turn off “Show my name and photo” in Settings, to appear with a made-up name and picture. This works at once, removes the stored copy and keeps your rank. A photo already loaded on another device can stay in its cache for up to an hour. We remember that choice with a one-way identifier for up to 400 days after your last match, or until you change it. Administrators can hide a player or replace a name. Scores from before 22 December 2026 first show the Discord username or nickname saved with the match. They change to your display name and photo when you next open the game. You can also request removal through the contact link below.',
+        'Completed online matches count for points, wins and captures for seven days. Everyone who opens it sees your name and picture: your Discord display name and profile photo, or your nickname and avatar on the web. All your scores show the last name you used. Your Discord ID, server, room and chat never appear there. To show a photo, the server keeps a small copy under a random address and removes it with your last score. Choose Hide me on the leaderboard, or turn off “Show my name and photo” in Settings, to appear with a made-up name and picture. This works at once, removes the stored copy and keeps your rank. A photo already loaded on another device can stay in its cache for up to an hour. We remember that choice with a one-way identifier for up to 400 days after your last match, or until you change it. Administrators can hide a player or replace a name. Scores from before 23 December 2026 first show the Discord username or nickname saved with the match. They change to your display name and photo when you next open the game. You can also request removal through the contact link below.',
       ],
       [
         'Service counts and deletion',

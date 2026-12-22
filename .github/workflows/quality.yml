@@ -46,11 +46,12 @@ jobs:
             docs/screenshots/*.png
             result.log
           retention-days: 7
-  # Opens every page, dialog and match state at thirteen sizes and inside a simulated Discord
+  # Opens every page, dialog and match state at sixteen sizes and inside a simulated Discord
   # window, and presses every button. Safari's and Firefox's engines look at the pages for players.
   audit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The checks take minutes. A slow package mirror can hold up another browser engine for longer.
+    timeout-minutes: ${{ matrix.engine && 45 || 20 }}
     strategy:
       fail-fast: false
       matrix:
@@ -77,7 +78,7 @@ jobs:
       PART: ${{ matrix.part }}
       ENGINE: ${{ matrix.engine || 'chrome' }}
       LOOK: ${{ matrix.engine && '1' || '' }}
-      SIZES: ${{ matrix.engine && '390x844,320x568,844x390,430x492,768x1024,1366x900' || '' }}
+      SIZES: ${{ matrix.engine && '390x844,320x568,844x390,430x492,768x1024,1180x820,1366x900' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

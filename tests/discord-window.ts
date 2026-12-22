@@ -285,7 +285,20 @@ window.addEventListener('message', e=>{
     console.log(label, metrics.width, metrics.height, metrics.board?.width)
     if (process.env.SCREENSHOTS) await page.screenshot({ path: 'docs/screenshots/discord-' + label + '.png' })
   }
-  return { page, frame, calls, lobby, shot, waitPresence }
+  // Chrome drops a tap that comes while the frame is still getting its new size.
+  const resize = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height })
+    await frame.locator('body').evaluate(
+      async (_, size) => {
+        for (let n = 0; n < 200 && (innerWidth !== size[0] || innerHeight !== size[1]); n++)
+          await new Promise((ok) => setTimeout(ok, 20))
+        for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame)
+      },
+      [width, height],
+    )
+    await page.waitForTimeout(100)
+  }
+  return { page, frame, calls, lobby, shot, waitPresence, resize }
 }
 // Pictures of four people for their profiles.
 const canvas = await browser.newPage({ viewport: { width: 128, height: 128 } })

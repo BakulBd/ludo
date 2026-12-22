@@ -1962,7 +1962,7 @@ function App() {
       : g.phase === 'roll'
         ? 'Tap the die'
         : chosen
-          ? 'Tap Move to confirm'
+          ? 'Confirm'
           : moving(g) !== me
             ? 'Tap a ' + color(moving(g)) + ' piece'
             : forced && opt.auto

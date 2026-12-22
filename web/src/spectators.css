@@ -556,6 +556,20 @@ dialog[open] section:has(.inviteLink) .nextSeat + h3 {
   justify-self: start;
   z-index: 2;
 }
+/* In the narrow column of a tablet the words stay and the picture goes. */
+.playing[data-layout='side'] .joinTool {
+  grid-area: left / left / mid / mid;
+  justify-self: stretch;
+  container-type: inline-size;
+}
+@container (max-width: 125px) {
+  .playing[data-layout='side'] .nextSeat.small {
+    padding: 0 9px;
+  }
+  .playing[data-layout='side'] .nextSeat.small > svg {
+    display: none;
+  }
+}
 .playing:is([data-layout='side slim'], [data-layout^='compact']) .joinTool {
   grid-area: left;
 }

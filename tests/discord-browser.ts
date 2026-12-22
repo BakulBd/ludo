@@ -28,7 +28,7 @@ try {
     Reflect.get(window, 'calls').some((c: { cmd: string }) => c.cmd === 'OPEN_INVITE_DIALOG'),
   )
   const inspect = async (width: number, height: number, mode: string) => {
-    await host.page.setViewportSize({ width, height })
+    await host.resize(width, height)
     const wide = width > height * 1.45
     await host.frame.locator('body').evaluate(
       (_, { wide, width, height }) => {
@@ -148,14 +148,14 @@ try {
   assert.equal(await visitor.lobby(), code)
   const guest = await client(url)
   const target = (await guest.cmd('create', { name: 'Browser guest' })).state!
-  await visitor.page.setViewportSize({ width: 163, height: 473 })
+  await visitor.resize(163, 473)
   await visitor.frame.locator('.joinByCode').tap()
   const input = visitor.frame.locator('#externalRoom')
   await input.fill(code)
   if (process.env.UI_OUT) await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'small-join.png') })
   const field = await input.boundingBox()
   assert(field && field.x >= 0 && field.x + field.width <= 163)
-  await visitor.page.setViewportSize({ width: 320, height: 568 })
+  await visitor.resize(320, 568)
   assert(await visitor.frame.locator('form.roomCode > div button').isDisabled())
   const joinButton = visitor.frame.locator('form.roomCode > div button')
   await visitor.page.waitForFunction(() => document.querySelector('iframe')!.clientWidth === 320)
@@ -166,7 +166,7 @@ try {
     .locator('form.roomCode')
     .getByText(/expired/)
     .waitFor()
-  await visitor.page.setViewportSize({ width: 320, height: 277 })
+  await visitor.resize(320, 277)
   await visitor.page.waitForTimeout(300)
   if (process.env.UI_OUT) await visitor.page.screenshot({ path: join(process.env.UI_OUT, 'room-code.png') })
   await input.fill(origin + '/r/' + target.code.toLowerCase() + '?share=yes')
@@ -199,7 +199,7 @@ try {
     [1488, 744],
     [390, 844],
   ]) {
-    await visitor.page.setViewportSize({ width, height })
+    await visitor.resize(width, height)
     await visitor.page.waitForTimeout(180)
     const field = await input.boundingBox()
     assert(
@@ -305,7 +305,7 @@ try {
   assert(!JSON.stringify(presence).includes(code))
   await late.frame.getByRole('button', { name: 'Try again', exact: true }).click()
   await late.frame.getByText(/already started/i).waitFor()
-  await late.page.setViewportSize({ width: 320, height: 568 })
+  await late.resize(320, 568)
   await late.frame.getByRole('button', { name: 'Watch match', exact: true }).click()
   await late.frame.locator('.boardDock').waitFor()
   await late.frame.locator('.audienceButton.observing').waitFor()
@@ -338,7 +338,7 @@ try {
     [390, 844],
     [844, 390],
   ]) {
-    await late.page.setViewportSize({ width, height })
+    await late.resize(width, height)
     await late.frame.locator('body').evaluate(async () => {
       for (let n = 0; n < 3; n++) await new Promise(requestAnimationFrame)
     })
@@ -581,7 +581,7 @@ try {
     if (process.env.UI_OUT && [528, 414, 390, 340, 570, 660, 410, 480].includes(width))
       await host.page.screenshot({ path: join(process.env.UI_OUT, 'activity-' + width + '.png') })
   }
-  await host.page.setViewportSize({ width: 844, height: 390 })
+  await host.resize(844, 390)
   await host.shot('landscape')
   await host.page.reload()
   await host.waitPresence('Match in progress', 4)

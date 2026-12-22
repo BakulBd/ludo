@@ -54,6 +54,9 @@ const sizes: (readonly [number, number])[] = process.env.SIZES
       [768, 1024],
       [820, 620],
       [1024, 600],
+      [1024, 768],
+      [1180, 820],
+      [1366, 1024],
       [1366, 900],
       [1920, 950],
       [3440, 1440],
@@ -413,8 +416,8 @@ async function solo() {
     },
   ])
   // A match on one phone: before the roll, with a choice, paused, and finished.
-  const local = async (kind: 'roll' | 'choice' | 'done') => {
-    const c = await context()
+  const local = async (kind: 'roll' | 'choice' | 'done', settings = {}) => {
+    const c = await context('', settings)
     const state = localStart(
       ['Aria', 'Kai', 'Nova', 'Zed'].map((name, avatar) => ({ name, avatar })),
       'classic',
@@ -479,6 +482,18 @@ async function solo() {
     },
   ])
   await run(await local('choice'), [{ name: 'local-choice', enter: resume }])
+  // With this setting a piece is chosen first and confirmed with a button.
+  await run(await local('choice', { preview: true }), [
+    {
+      name: 'local-preview',
+      press: false,
+      enter: async (p) => {
+        await resume(p)
+        await p.locator('.choices button').first().click()
+        await settle(p, '.controls .gold')
+      },
+    },
+  ])
   await run(await local('done'), [
     { name: 'local-results', enter: resume },
     {

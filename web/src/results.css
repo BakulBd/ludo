@@ -201,15 +201,15 @@
   .scrim .result {
     padding: 10px 12px;
   }
-  .result .champions {
+  .scrim .result .champions {
     float: left;
     margin: 0 10px 0 2px;
   }
-  .result .champions.pair {
+  .scrim .result .champions.pair {
     float: none;
     margin: 0;
   }
-  .result .champions::before {
+  .scrim .result .champions::before {
     display: none;
   }
   .championPhoto,
@@ -226,29 +226,29 @@
   .champions:not(.pair) .champion small {
     display: none;
   }
-  .result h2 {
+  .scrim .result h2 {
     margin: 2px 0;
     font-size: 21px;
   }
-  .result p {
+  .scrim .result p {
     margin: 0 0 6px;
     font-size: 13px;
   }
-  .result .ranking {
+  .scrim .result .ranking {
     clear: both;
     gap: 4px;
     margin: 6px 0;
   }
-  .result .ranking .score {
+  .scrim .result .ranking .score {
     min-height: 40px;
     padding-block: 3px;
   }
-  .result .lineNote {
+  .scrim .result .lineNote {
     margin: 0 0 6px;
     padding: 4px 10px;
     font-size: 13px;
   }
-  .result > .gold {
+  .scrim .result > .gold {
     min-height: 44px;
     padding-block: 6px;
     font-size: 18px;
@@ -265,7 +265,7 @@
 }
 /* The lowest windows, also a laptop zoomed to 200%: a long name stays on one line. */
 @media (max-width: 529px) and (max-height: 310px) {
-  .result h2 {
+  .scrim .result h2 {
     font-size: 17px;
   }
 }

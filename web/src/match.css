@@ -489,12 +489,36 @@
   min-width: 0;
   min-height: 0;
   height: min(var(--ctl), 54px);
-  padding: 0 12px;
+  padding: 0 4px;
   font-size: 18px;
+  container-type: inline-size;
+}
+/* A narrow button has the word, a square one only the check mark. */
+@container (max-width: 100px) {
+  .playing .controls .gold > svg {
+    display: none;
+  }
+}
+@container (max-width: 56px) {
+  .playing .controls .gold > svg {
+    display: block;
+  }
+  .playing .controls .gold > span {
+    display: none;
+  }
 }
 /* A chosen piece waits for a confirmation, so the button stands where the die was. */
-.playing .rail:has(.controls .gold) .ownDie {
+.playing .rail:has(.controls .gold) .ownDie,
+.playing:is([data-layout='side slim'], [data-layout^='compact']) .rail:has(.controls .gold) .seatDie {
   visibility: hidden;
+}
+/* The path is on the board. The line stays for screen readers. */
+.playing .rail:has(.controls .gold) .hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .playing .resultsButton {
   grid-area: mid;
@@ -506,6 +530,15 @@
 }
 .actions:has(.choices button) .fxBurst {
   display: none;
+}
+
+/* Beside the board a cheer has the free row below the turn, so it never lies on a name. */
+.playing[data-layout^='side'] .fxBurst {
+  grid-area: pick;
+  align-self: center;
+}
+.playing[data-layout^='side'] .actions:has(.fxBurst) .follow {
+  visibility: hidden;
 }
 
 /* The last roll or move for spectators. A long name gets shorter, never what happened. */
@@ -609,6 +642,24 @@
     width: min(calc(var(--card) - 18px), 40px);
   }
 }
+/* A narrow card keeps the badge on the picture and drops the same thing in words. */
+.playing[data-layout='side'] .score .identity {
+  container-type: inline-size;
+}
+@container (max-width: 10.6em) {
+  .playing[data-layout='side'] .score .statusDetail {
+    display: none;
+  }
+}
+@container (max-width: 60px) {
+  .playing[data-layout='side'] .score small:has(.fans) {
+    gap: 3px;
+  }
+  .playing[data-layout='side'] .score .fans {
+    gap: 1px;
+    padding: 0 2px;
+  }
+}
 /* Beside the board the die takes half a card, so the picture gets smaller for the turn. */
 .playing[data-layout='side'] .score.hasDie .avatar {
   width: calc(var(--card) * 0.56);
@@ -621,7 +672,8 @@
   display: none;
 }
 /* The badge on the picture already shows a computer or an offline player. */
-.playing[data-layout='tall'] .statusDetail,
+.playing:is([data-layout='tall'], [data-layout='side slim']) .statusDetail,
+.playing .score:has(.fans) .statusDetail,
 .playing[data-layout='tall'] .score.hasDie .teamWord,
 .playing:is([data-layout='tall'], [data-layout='side slim']) .teamTag + .tally .tallyWord {
   position: absolute;
@@ -638,12 +690,13 @@
   --high: calc(100dvh - max(var(--edge), var(--inset-top)) - max(var(--edge), var(--inset-bottom)));
   /* Names, die and buttons grow with the board on a large screen. */
   --side: min(calc((var(--wide) - var(--high)) / 2 - 7px), max(350px, 27dvh));
-  --card: clamp(36px, 11.5dvh, max(84px, 8.4dvh));
+  /* On a tablet held sideways the columns are narrow although the window is high. */
+  --card: clamp(36px, min(11.5dvh, calc(var(--side) * 0.33)), max(84px, 8.4dvh));
   --line: clamp(42px, 6.4dvh, max(60px, 5.4dvh));
   --ctl: clamp(52px, 16dvh, 164px);
   --pick: max(44px, 4.2dvh);
   --icon: clamp(34px, 10dvh, max(46px, 4.4dvh));
-  --text: clamp(13px, 1.9dvh, 40px);
+  --text: clamp(13px, min(1.9dvh, calc(var(--side) * 0.085)), 40px);
   grid-template-columns:
     var(--side) var(--high) var(--icon) minmax(0, calc(var(--side) - 2 * var(--icon) - 12px))
     var(--icon);
@@ -708,6 +761,25 @@
 .playing[data-layout='side'] .finalTurn {
   display: flex;
 }
+/* Three or four pieces share the column of a tablet. */
+.playing[data-layout='side'] .choices:has(button:nth-child(3)) button {
+  flex: 0 1 60px;
+  min-width: 0;
+  padding: 0 2px;
+}
+/* No piece is chosen on the final board, so its button has that whole row. */
+.playing[data-layout='side'] .resultsButton {
+  grid-area: pick;
+}
+/* The bar has the player's color already, so a long name gets the room of the mark. */
+.playing[data-layout='side'] .turn {
+  container-type: inline-size;
+}
+@container (max-width: 190px) {
+  .playing[data-layout='side'] .turn > .turnColor {
+    display: none;
+  }
+}
 /* The columns of a laptop can be too narrow for the arrows. */
 .playing[data-layout='side'] .ownDie {
   container-type: inline-size;
@@ -719,6 +791,8 @@
 }
 .playing[data-layout='side slim'] {
   --side: max(56px, calc((var(--wide) - var(--high)) / 2 - 4px));
+  /* The name stands below the picture, so a narrow card is a high one. */
+  --card: clamp(36px, 11.5dvh, 84px);
   --icon: 34px;
   --line: 44px;
   --ctl: clamp(44px, 14dvh, 92px);
@@ -1033,10 +1107,7 @@
   min-width: 118px;
 }
 .playing[data-layout^='compact'] .controls .gold {
-  grid-area: turn;
-  justify-self: end;
-  z-index: 3;
-  width: auto;
+  width: var(--ctl);
 }
 .playing[data-layout='compact wide'] {
   --flank: 54px;
@@ -1060,6 +1131,12 @@
   /* Sound is also in Settings. */
   .playing[data-layout^='compact'] header .tools .icon:not(:last-child) {
     display: none;
+  }
+}
+/* The medal covers the count in the smallest pills, and it says the same. */
+@media (max-width: 360px) {
+  .playing[data-layout^='compact'] .score[data-place] .tally {
+    visibility: hidden;
   }
 }
 /* The sentence keeps the width that the buttons leave, on two lines if it must. */
