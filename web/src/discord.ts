@@ -193,7 +193,7 @@ export class Activity {
   publish(room?: View) {
     clearTimeout(this.update)
     const g = room?.game
-    const active = room?.players.filter((p) => p && !p.left).length || 0
+    const active = room?.players.filter((p) => p && !p.left && p.bot === undefined).length || 0
     const details = room?.spectating
       ? !g
         ? 'Watching the lobby'

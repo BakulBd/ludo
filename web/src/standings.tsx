@@ -183,7 +183,7 @@ export function Leaderboard({ initial = 'all', face }: { initial?: Division; fac
     all: 'Finish an online match with friends. Each player needs to roll at least once.',
     classic: 'Select Classic in the lobby and leave Sprint off. Finish the match with friends online.',
     sprint:
-      'In a Classic room, the host can turn on Sprint under Advanced settings. Finish the match online to score.',
+      'In a Classic room, the host can choose Sprint as the match length. Finish the match online to score.',
     teams:
       'Select Teams in the lobby and play online with four people. Each player needs to roll at least once.',
   }[division]

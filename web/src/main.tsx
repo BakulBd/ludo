@@ -1,12 +1,13 @@
 import { Leaderboard } from './standings.tsx'
 import { shownPlace } from './home-labels.tsx'
 import { Medal } from './medal.tsx'
-import { AudienceList, inLine, LineNote, NextSeat } from './audience.tsx'
+import { AudienceList, inLine, LineNote, listNames, NextSeat } from './audience.tsx'
 import { NameSwitch, type Face } from './nameplate.tsx'
-import { Champions, OtherPlaces } from './results.tsx'
+import { askToNotify, callBack, canNotify, clearCall, keepAwake } from './attention.ts'
+import { Champions, Countdown, OtherPlaces } from './results.tsx'
 import { divisionFor, placeLabel } from '../../shared/standings.ts'
 import { ResultShare } from './result-share.tsx'
-import { LobbyRules } from './lobby-rules.tsx'
+import { Computers, LobbyRules } from './lobby-rules.tsx'
 import { InviteLink, writeClipboard, shareLink } from './invite.tsx'
 import { webLanding } from './source.ts'
 import { Playback } from './playback.ts'
@@ -64,6 +65,8 @@ import {
   ArrowRightLeft,
   Link2,
   Bot,
+  Play,
+  SlidersHorizontal,
   WifiOff,
 } from 'lucide-react'
 import {
@@ -110,7 +113,7 @@ import {
   useQuality,
   testing,
 } from './frames.ts'
-import { choose } from '../../shared/ai.ts'
+import { choose, levels } from '../../shared/ai.ts'
 import { Fx } from './fx.tsx'
 import { Board, Dice, available, boardCorner, moveOptions } from './board.tsx'
 import { useFullscreen } from './fullscreen.ts'
@@ -199,6 +202,7 @@ const errors: Record<string, string> = {
   observer: 'Spectators can only watch',
   quiet: 'Spectator reactions are off in this room',
   removed: 'You were removed from this room',
+  freed: 'The others went on without you. You can join them again or watch.',
   crowd: 'Lots of reactions right now. Try again in a moment.',
   audienceFull: 'The spectator area is full',
   private: 'Spectators are disabled in this room',
@@ -269,6 +273,7 @@ const prefs = {
   // Off means one tap moves a piece, as most mobile Ludo apps do.
   preview: false,
   vibrate: false,
+  alert: false,
   showFps: false,
   flat: false,
   graphics: 'auto' as Graphics,
@@ -310,6 +315,10 @@ function App() {
       if (next.vibrate) pulse([12, 60, 14])
       else stopPulse()
     }
+    if (key === 'alert' && next.alert && canNotify(embedded))
+      void askToNotify().then((ok) => {
+        if (!ok) toast('This browser blocks notifications. You will still hear a sound.', 6000)
+      })
     saveOptions(next)
   }
   const [skin, skinSet] = useState(() => {
@@ -1161,6 +1170,9 @@ function App() {
             inQueue.current = false
             if (embedded) setActivityStatus(reason === 'removed' ? 'removed' : 'viewEnded')
             else toast(reason === 'removed' ? 'removed' : 'Viewing ended')
+          } else if (reason === 'freed') {
+            if (embedded) setActivityStatus('freed')
+            else toast('freed', 7000)
           }
         }
       })
@@ -1380,9 +1392,26 @@ function App() {
       pref.current.mute ? undefined : () => cue('turn'),
       () => {
         if (pref.current.vibrate && !document.hidden) pulse([19, 58, 19])
+        if (pref.current.alert && document.hidden && !local)
+          void callBack(embedded, pref.current.mute, g.rules.seconds)
       },
     )
   }, [g?.id, g?.turn, mine])
+  // The call is out of date as soon as the player looks or the turn has passed.
+  useEffect(() => {
+    if (!mine || local) return
+    const seen = () => {
+      if (!document.hidden) void clearCall()
+    }
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      document.removeEventListener('visibilitychange', seen)
+      if (pref.current.alert) void clearCall()
+    }
+  }, [mine, local])
+  // Nobody should have to tap a dark screen to see their turn.
+  const inPlay = !!g && g.phase !== 'finished'
+  useEffect(() => (inPlay ? keepAwake() : undefined), [inPlay])
   // Show the turn in the tab title while this page is in the background.
   useEffect(() => {
     if (!g || g.phase === 'finished' || !mine || local) return
@@ -1472,7 +1501,6 @@ function App() {
       <span>Home</span>
     </button>
   )
-  const skill = (k: number) => ['Easy', 'Normal', 'Hard'][k]
   const ruleText = (u: Rules) =>
     [
       ...(u.sprint ? ['Sprint · 2 pieces'] : []),
@@ -1521,6 +1549,7 @@ function App() {
   const options: Switch[] = [
     ['preview', 'Preview before moving'],
     ['auto', 'Auto-move a single choice'],
+    ['alert', 'Alert me on my turn'],
     ['reduce', 'Reduce motion'],
     // Browsers without the Vibration API (Safari on iPhone) would show a switch that does nothing.
     ...(('vibrate' in navigator ? [['vibrate', 'Haptics']] : []) as Switch[]),
@@ -1539,7 +1568,9 @@ function App() {
   ]
   const countOnline = r?.players.filter((p) => p?.online).length || 0,
     need = (team ? 4 : 2) - countOnline,
-    wait = r?.players.some((p) => p && !p.online)
+    wait = r?.players.some((p) => p && !p.online),
+    // A computer gives its seat to a friend.
+    roomFull = !!r?.players.every((p) => p && p.bot === undefined)
   // The server already knows the next player. Keep the current actor lit until
   // the die or piece settles, without changing the authoritative turn or timer.
   const rolling = !!last && last.kind !== 'move' && !ready && now - last.at < tumbleMs
@@ -1627,7 +1658,7 @@ function App() {
         const status = place
           ? 'Finished'
           : player.bot !== undefined
-            ? 'CPU · ' + skill(player.bot)
+            ? 'Computer · ' + levels[player.bot]
             : !player.online
               ? active && !r.paused
                 ? 'Bot playing'
@@ -1753,6 +1784,7 @@ function App() {
   const vote = r?.players[me]?.vote
   // Players still at the table after a match. Those who left or did not come back are not waited for.
   const present = seats.filter((i) => r?.players[i] && !r.players[i]!.left && r.players[i]!.online)
+  const voters = present.filter((i) => r!.players[i]!.bot === undefined)
   const nextPlayers = Math.min(4, present.length + inLine(watchers).length)
   // Says what to do next, in words, right beside whose turn it is.
   const prompt =
@@ -1863,6 +1895,9 @@ function App() {
       ask={(open) => void act('queue', { open })}
     />
   )
+  const computers = host && r && !g && (
+    <Computers r={r} busy={busy} act={(args) => void act('computer', args)} />
+  )
   const seatTools = r && !g && (
     <div className="seatTools" aria-live="polite">
       {host ? (
@@ -1883,7 +1918,8 @@ function App() {
   )
   const lobbyRules = r && !g && (
     <LobbyRules
-      {...{ r, team, host: !!host, advanced }}
+      {...{ r, team, host: !!host, advanced, busy }}
+      players={r.players.filter(Boolean).length}
       reset={() => act('rules', { rules: { ...defaults, ...policy.rules } })}
       summary={ruleText(r.rules)}
       update={(rules) => act('rules', { rules })}
@@ -2060,7 +2096,7 @@ function App() {
                     {policy.accepting ? 'Play new game' : 'New rooms paused'}
                   </button>
                 )}
-                {online && !valid && ['full', 'started'].includes(activityStatus) && (
+                {online && !valid && ['full', 'started', 'freed'].includes(activityStatus) && (
                   <button
                     className="glass watchChoice"
                     disabled={busy}
@@ -2352,7 +2388,7 @@ function App() {
                 <div className="activityActions">
                   <button
                     className="discordInvite"
-                    disabled={!!r.locked || r.players.every(Boolean) || !online}
+                    disabled={!!r.locked || roomFull || !online}
                     onClick={async () => {
                       noteInvite()
                       if (!r.activityRoom) setModal('links')
@@ -2363,7 +2399,7 @@ function App() {
                     <UsersRound size={18} />
                     {r.locked
                       ? 'Lobby locked'
-                      : r.players.every(Boolean)
+                      : roomFull
                         ? 'Room full'
                         : r.activityRoom
                           ? 'Invite Friends'
@@ -2451,21 +2487,25 @@ function App() {
                           {p ? p.name : 'Open seat'}
                         </b>
                         <small>
-                          {marks[i]} {color(i)} {team ? ' · ' + (i % 2 ? 'B' : 'A') : ''}{' '}
-                          {p && (p.online ? (i === me ? '· You' : '· Online') : '· Reconnecting')}
+                          {marks[i]} {p?.bot === undefined ? color(i) : 'Computer'}
+                          {team ? ' · ' + (i % 2 ? 'B' : 'A') : ''}{' '}
+                          {p &&
+                            p.bot === undefined &&
+                            '· ' + (!p.online ? 'Reconnecting' : i === me ? 'You' : 'Online')}
                         </small>
                       </span>
                     </button>
                   )
                 })}
               </div>
+              {computers}
               {seatTools}
             </div>
             <div className="lobbyRules">{lobbyRules}</div>
             {embedded && (
-              <button className="compactRules" aria-label="Rules" onClick={() => setModal('roomRules')}>
-                <BookOpen size={16} />
-                Rules
+              <button className="compactRules" aria-label="Options" onClick={() => setModal('roomRules')}>
+                <SlidersHorizontal size={16} />
+                Options
               </button>
             )}
             {watching ? (
@@ -2473,16 +2513,19 @@ function App() {
             ) : (
               <button
                 className="gold"
-                disabled={!host || need > 0 || wait || disabled}
-                onClick={() => act('start')}
+                disabled={!host || wait || disabled}
+                onClick={() => act(need > 0 ? 'computer' : 'start', need > 0 ? { open: true, level: 1 } : {})}
               >
-                {need > 0
-                  ? 'Waiting for ' + need + ' more'
+                {host && !wait && (need > 0 ? <Bot /> : <Play />)}
+                {!host
+                  ? 'Waiting for the host to start'
                   : wait
                     ? 'Waiting for reconnection'
-                    : host
-                      ? 'Start game · ' + countOnline + ' players'
-                      : 'Waiting for host'}
+                    : need > 0
+                      ? team && countOnline > 1
+                        ? 'Fill with computers'
+                        : 'Play with computers'
+                      : 'Start game · ' + countOnline + ' players'}
               </button>
             )}
           </main>
@@ -2706,7 +2749,17 @@ function App() {
               {Math.floor(Math.max(0, g.ended - g.started) / 1000) % 60}s
             </p>
             <OtherPlaces game={g} players={r.players} name={name} you={you} />
-            {!watching && <LineNote people={watchers} free={4 - present.length} />}
+            {!watching && <LineNote people={watchers} free={4 - voters.length} />}
+            {r.voteBy && !watching && (
+              <p className="voteBy" role="status">
+                {vote
+                  ? 'Going on without ' +
+                    (listNames(voters.filter((i) => !r.players[i]!.vote).map(name)) || 'whoever is offline') +
+                    ' in '
+                  : 'The others are ready. Tap Rematch to keep your seat: '}
+                <Countdown to={r.voteBy - offset.current} />
+              </p>
+            )}
             {watching ? (
               <>
                 {nextSeat()}
@@ -2726,9 +2779,9 @@ function App() {
                       ? 'Back to lobby'
                       : 'Rematch' +
                         ' · ' +
-                        present.filter((i) => r.players[i]!.vote).length +
+                        voters.filter((i) => r.players[i]!.vote).length +
                         '/' +
-                        present.length}
+                        voters.length}
               </button>
             )}
             <div className="resultActions">
@@ -2862,7 +2915,9 @@ function App() {
             </div>
           ) : modal === 'roomRules' ? (
             <div className="roomRules">
+              <h2>Options</h2>
               {lobbyRules}
+              {computers}
               {seatTools}
               <button className="back" onClick={() => setModal('')}>
                 Back to lobby

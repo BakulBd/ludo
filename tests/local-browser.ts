@@ -176,7 +176,7 @@ try {
     [0, 1, 2, 3].map((i) => table.players[i].bot),
     [2, 2, 2, undefined],
   )
-  assert.equal(await p.locator('.score small:has-text("CPU · Hard")').count(), 3)
+  assert.equal(await p.locator('.score small:has-text("Computer · Hard")').count(), 3)
   await button('Settings').click()
   await p.getByText('Preview before moving').click()
   await p.keyboard.press('Escape')

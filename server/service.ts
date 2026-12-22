@@ -13,6 +13,7 @@ import { monitor } from './monitor.ts'
 import { diceDefaults, subject, uniform } from './dice-defaults.ts'
 import { publicPages } from './pages.ts'
 import { choose } from './bot.ts'
+import { choose as best, computerNames } from '../shared/ai.ts'
 import { activityOrigin } from '../shared/discord.ts'
 import { discordRoutes, type DiscordConfig } from './discord.ts'
 import express from 'express'
@@ -63,6 +64,7 @@ const schema = z.strictObject({
     'unwatch',
     'audience',
     'queue',
+    'computer',
     'dismiss',
     'activity',
     'profile',
@@ -119,6 +121,7 @@ const schema = z.strictObject({
   b: slot.optional(),
   token: slot.optional(),
   emoji: z.int().min(0).max(11).optional(),
+  level: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
   auto: z.boolean().optional(),
 })
 type Guest = Player & {
@@ -144,6 +147,8 @@ export type RecordRoom = Omit<Room, 'players' | 'game'> & {
   expires: number
   leftMs: number
   held: string
+  // When a rematch goes ahead without whoever has not answered.
+  voteBy?: number
   // Spectators waiting for a seat, in order. Never stored.
   queue?: Waiting[]
   // Room-scoped marks of removed spectators.
@@ -159,6 +164,8 @@ const grace = 60000
 const fail = (s: string): never => {
   throw Error(s)
 }
+// A computer fills a seat, but it never hosts, votes, keeps a room open or counts as company.
+const human = (p: Guest | null) => !!p && p.bot === undefined
 const active = (r: RecordRoom) => seats.filter((i) => r.players[i]?.online)
 const locate = (r: RecordRoom, uid: string) => r.players.findIndex((p) => p?.uid === uid && !p.left)
 // Discord display names and CDN paths stay in memory. A re-authenticated
@@ -241,6 +248,7 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     mode,
     rules,
     paused,
+    voteBy: r.voteBy,
     clockPaused: r.adminPause || undefined,
     noSpectators: r.noSpectators || undefined,
     viewingLocked: r.viewingLocked || undefined,
@@ -254,6 +262,7 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     players: r.players.map(
       (p) =>
         p && {
+          bot: p.bot,
           avatar: p.avatar ?? 0,
           photo: p.portrait ? photo(p.portrait) : undefined,
           muted: !!p.muted,
@@ -266,18 +275,24 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     ),
   }
 }
-// Free seats go to waiting spectators in the order they asked, never to someone already seated.
+// The seat a new person gets: across from the first player when it is free, then any free
+// seat, then the seat of a computer.
+function openSeat(r: RecordRoom, side?: number) {
+  const fits = (i: number) => side === undefined || i % 2 === side
+  const first = r.players.findIndex(human)
+  if (first < 0 && !r.players.some(Boolean)) return side === undefined ? 3 : seats.find(fits)!
+  const order = [...new Set([(first + 2) % 4, ...seats])].filter((i) => i !== first && fits(i))
+  return order.find((i) => !r.players[i]) ?? order.find((i) => !human(r.players[i])) ?? -1
+}
+// Waiting spectators come in the order they asked, never someone already seated.
 function seatWaiting(r: RecordRoom, now: number) {
   r.queue = r.queue?.filter((w) => !w.away || w.away > now)
   while (!r.locked) {
-    const free = seats.filter((i) => !r.players[i])
     const next = r.queue?.find((w) => !w.away)
-    if (!free.length || !next) return
+    const i = next ? openSeat(r) : -1
+    if (!next || i < 0) return
     r.queue = r.queue!.filter((w) => w !== next)
     if (r.players.some((p) => p?.uid === next.uid)) continue
-    const first = r.players.findIndex(Boolean)
-    const across = (first + 2) % 4
-    const i = first >= 0 && free.includes(across) ? across : free.at(-1)!
     r.players[i] = {
       uid: next.uid,
       name: next.name,
@@ -293,8 +308,42 @@ function seatWaiting(r: RecordRoom, now: number) {
     }
   }
 }
+// The host fills one seat or every free seat, changes the skill, or clears computers again.
+function seatComputers(r: RecordRoom, q: Request) {
+  const chosen = q.a === undefined ? seats : [q.a]
+  if (q.a !== undefined && human(r.players[q.a])) fail('invalid')
+  if (q.open === false) {
+    for (const i of chosen) if (!human(r.players[i])) r.players[i] = null
+    return
+  }
+  const level = q.level ?? fail('invalid')
+  for (const p of r.players) if (p?.bot !== undefined) p.bot = level
+  if (!q.open) return
+  for (const i of chosen) {
+    if (r.players[i]) continue
+    const taken = r.players.map((p) => p?.name)
+    const n = computerNames.findIndex((name) => !taken.includes(name))
+    r.players[i] = {
+      uid: 'computer/' + randomUUID(),
+      bot: level,
+      name: computerNames[n],
+      avatar: spareAvatar(r),
+      host: false,
+      vote: false,
+      online: true,
+      left: false,
+      since: r.v + 1,
+      until: 0,
+    }
+  }
+}
+function spareAvatar(r: RecordRoom) {
+  const taken = r.players.map((p) => p?.avatar)
+  return [5, 1, 6, 3, 0, 2, 4, 7].find((a) => !taken.includes(a))!
+}
 function toLobby(r: RecordRoom) {
   r.game = null
+  delete r.voteBy
   delete r.stats
   delete r.partialStats
   r.held = ''
@@ -304,6 +353,14 @@ function toLobby(r: RecordRoom) {
   r.players.forEach((p) => {
     if (p) p.vote = false
   })
+}
+// Whoever has been here longest hosts when nobody does.
+function appoint(r: RecordRoom) {
+  if (r.players.some((p) => p?.host)) return
+  const [next] = active(r)
+    .filter((i) => human(r.players[i]))
+    .sort((a, b) => r.players[a]!.since - r.players[b]!.since)
+  if (next !== undefined) r.players[next]!.host = true
 }
 function reconcile(r: RecordRoom, now: number, retention: number) {
   const g = r.game
@@ -327,9 +384,8 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
     }
     if (!r.game) seatWaiting(r, now)
   }
-  const connected = active(r)
-  if (!r.players.some((p) => p?.host) && connected.length)
-    r.players[connected.sort((a, b) => r.players[a]!.since - r.players[b]!.since)[0]]!.host = true
+  const connected = active(r).filter((i) => human(r.players[i]))
+  appoint(r)
   if (!connected.length) {
     if (!r.expires) {
       r.expires = now + retention
@@ -346,7 +402,12 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
     r.expires = 0
   }
   if (!g || !r.game) return
-  if (g.phase === 'finished') return rematch(r, now)
+  if (g.phase === 'finished') {
+    rematch(r, now)
+    // The new match may begin with a computer, which needs its timer right away.
+    if (r.game && r.game !== g) reconcile(r, now, retention)
+    return
+  }
   const current = r.players[g.turn]!
   if (r.adminPause) {
     if (now < r.paused) return
@@ -366,24 +427,39 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
     r.leftMs = Math.max(0, g.deadline - Math.max(g.ready, now))
     g.deadline = r.paused + r.leftMs
   }
-  if (!current.online && !r.paused) {
+  if ((!current.online || !human(current)) && !r.paused) {
     r.autoAt = due && due >= g.ready ? due : Math.max(g.ready, now) + (g.phase === 'roll' ? 950 : 750)
   }
 }
 // After a match, only players still at the table decide. Anyone who left, or stayed away past the
-// reconnect window, gives up the seat so the others are never stuck waiting for them. With enough
-// players for the mode a new match starts; otherwise the room returns to its lobby, where the same
-// link admits new players and the host can change the mode.
+// reconnect window, gives up the seat so the others are never stuck waiting for them. Computers
+// always play again. With enough players for the mode a new match starts; otherwise the room
+// returns to its lobby, where the same link admits new players and the host can change the mode.
 function present(r: RecordRoom, now: number) {
   return seats.filter((i) => {
     const p = r.players[i]
-    return p && !p.left && (p.online || p.until > now)
+    return p && human(p) && !p.left && (p.online || p.until > now)
   })
 }
+// Once half the table wants to go on, the rest have a limited time to answer.
+const answerMs = [20000, 40000]
 function rematch(r: RecordRoom, now: number) {
-  const staying = present(r, now)
-  if (!staying.length || staying.some((i) => !r.players[i]!.online || !r.players[i]!.vote)) return
-  for (const i of seats) if (!staying.includes(i)) r.players[i] = null
+  let staying = present(r, now)
+  if (!staying.length) return
+  const waiting = staying.filter((i) => !r.players[i]!.online || !r.players[i]!.vote)
+  if (waiting.length) {
+    const votes = staying.length - waiting.length
+    if (!votes || votes < waiting.length) {
+      delete r.voteBy
+      return
+    }
+    r.voteBy = Math.min(r.voteBy ?? Infinity, now + answerMs[waiting.length > 1 ? 1 : 0])
+    if (now < r.voteBy) return
+    staying = staying.filter((i) => !waiting.includes(i))
+  }
+  delete r.voteBy
+  for (const i of seats) if (human(r.players[i]) && !staying.includes(i)) r.players[i] = null
+  appoint(r)
   seatWaiting(r, now)
   const playing = active(r)
   if (r.mode === 'teams' ? playing.length === 4 : playing.length >= 2) {
@@ -459,7 +535,8 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
   else if (q.cmd === 'swap' && q.a !== undefined && q.b !== undefined) {
     const { a, b } = q
     ;[r.players[a], r.players[b]] = [r.players[b], r.players[a]]
-  } else if (q.cmd === 'shuffle' && r.mode === 'teams') {
+  } else if (q.cmd === 'computer') seatComputers(r, q)
+  else if (q.cmd === 'shuffle' && r.mode === 'teams') {
     if (active(r).length !== 4) fail('players')
     const j = randomInt(2) * 2 + 1
     ;[r.players[2], r.players[j]] = [r.players[j], r.players[2]]
@@ -652,7 +729,7 @@ export function service(
     if (!allow('look' + req.ip, 35)) return res.sendStatus(429)
     const r = rooms.get(req.params.code)
     if (!r) return res.sendStatus(404)
-    res.json({ mode: r.mode, size: r.players.filter(Boolean).length, started: !!r.game })
+    res.json({ mode: r.mode, size: r.players.filter(human).length, started: !!r.game })
   })
   // Vite fingerprints these files. HTML and the service worker must still revalidate.
   const assets = resolve('web/dist/assets')
@@ -729,7 +806,7 @@ export function service(
     }
     if (!old) event('created', r.mode)
     for (const p of r.players)
-      if (p && !old?.players.some((o) => o?.uid === p.uid)) {
+      if (p && human(p) && !old?.players.some((o) => o?.uid === p.uid)) {
         event('joins', archivedName(p))
         if (p.arrival) track.run(day(), p.arrival.source)
       }
@@ -814,7 +891,7 @@ export function service(
       expires: r.expires,
       autoAt: r.autoAt || 0,
       links: r.players.map((p) => (p?.online && !p.left ? metrics.seat(r.code, p.uid) : null)),
-      subjects: r.players.map((p) => (p ? subject(p.uid) : null)),
+      subjects: r.players.map((p) => (p && human(p) ? subject(p.uid) : null)),
       ...seatedView(r, ''),
       audience: audience.people(r),
       game: r.game,
@@ -917,7 +994,8 @@ export function service(
               discord: !!r.instance || r.cohort?.platform === 'Discord',
             }))
           : [],
-      online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online).map((p) => p!.uid))).size,
+      online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online && human(p)).map((p) => p!.uid)))
+        .size,
       history: !owner
         ? []
         : db
@@ -1172,7 +1250,7 @@ export function service(
       watch.push(r, { kind: 'clear' })
     } else if (cmd === 'mute') {
       const p = r.players[a]
-      if (!p) return res.sendStatus(409)
+      if (!p || !human(p)) return res.sendStatus(409)
       p.muted = !p.muted
       commit(r)
     } else {
@@ -1191,7 +1269,7 @@ export function service(
         const p = r.players[a]
         if (!p) return res.sendStatus(409)
         if (cmd === 'host') {
-          if (!p.online) return res.sendStatus(409)
+          if (!p.online || !human(p)) return res.sendStatus(409)
           r.players.forEach((o) => {
             if (o) o.host = o === p
           })
@@ -1300,6 +1378,7 @@ export function service(
       r.expires || Infinity,
       r.autoAt || Infinity,
       ...r.players.map((p) => p?.until || Infinity),
+      (!r.expires && r.voteBy) || Infinity,
       !r.expires && g?.deadline ? r.paused || g.deadline : Infinity,
     )
     clearTimeout(timers.get(r.code))
@@ -1390,6 +1469,9 @@ export function service(
   }
   function publish(r: RecordRoom) {
     if (r.instance) instances.set(r.instance, r.code)
+    const old = rooms.get(r.code)?.game
+    // Seats are only given up without a word when the table went on after a match.
+    const wentOn = old?.phase === 'finished' && old.id !== r.game?.id
     rooms.set(r.code, r)
     schedule(r)
     const seated = audience.seat(r)
@@ -1400,7 +1482,7 @@ export function service(
       if (!s) continue
       if (locate(r, s.data.uid) < 0) {
         s.leave(r.code)
-        s.emit('gone', r.code)
+        s.emit('gone', r.code, wentOn ? 'freed' : undefined)
       } else {
         const identity: ReturnType<typeof discord.lookup> = s.data.activity
         const id = r.historyId
@@ -1423,7 +1505,8 @@ export function service(
     }
     // After the new seats, so a new player still learns who watches.
     if (seated) audience.notify(r.code)
-    if (!r.players.some((p) => p && !p.left) && (!r.game || r.game.phase === 'finished')) remove(r.code)
+    if (!r.players.some((p) => human(p) && !p!.left) && (!r.game || r.game.phase === 'finished'))
+      remove(r.code)
   }
   function tick(code: string, now = clock()) {
     try {
@@ -1435,8 +1518,11 @@ export function service(
       const bot = !!r.autoAt && now >= r.autoAt
       if (g && g.deadline && !r.expires && !r.paused && (bot || now >= g.deadline)) {
         r.autoAt = 0
-        if (g.phase === 'roll') roll(g, g.turn, draw(g), now, true)
-        else move(g, g.turn, choose(g), now, true)
+        // A computer plays its own turn. For a person who is away, the move is marked as automatic.
+        const level = r.players[g.turn]?.bot
+        const auto = level === undefined
+        if (g.phase === 'roll') roll(g, g.turn, draw(g), now, auto)
+        else move(g, g.turn, auto ? choose(g) : best(g, level), now, auto)
         reconcile(r, now, retention)
       }
       commit(r)
@@ -1481,7 +1567,7 @@ export function service(
       r.game.rules.quick ??= false
     }
     r.players.forEach((p) => {
-      if (p?.online) {
+      if (p?.online && human(p)) {
         p.online = false
         p.pauseUsed = false
         p.until = now + grace
@@ -1744,7 +1830,7 @@ export function service(
             } else if (mapped) {
               // A temporary disconnect must never redirect a friend's invite.
               // Only move the native entry point when everyone explicitly left.
-              if (mapped.players.some((p) => p && !p.left)) bindInstance = false
+              if (mapped.players.some((p) => human(p) && !p!.left)) bindInstance = false
               else abandoned = { ...mapped, instance: undefined }
             }
             mapped = undefined
@@ -1866,14 +1952,9 @@ export function service(
             if (!q.name) return reply('name')
             if (r.locked) return reply('locked')
             if (r.game) return reply('started')
-            const first = r.players.findIndex(Boolean)
-            i = first < 0 ? 3 : !r.players[(first + 2) % 4] ? (first + 2) % 4 : r.players.findIndex((p) => !p)
-            if (r.mode === 'teams' && q.a !== undefined) {
-              const choice = seats.find((x) => x % 2 === q.a && !r.players[x])
-              if (choice === undefined) return reply('teamFull')
-              i = choice
-            }
-            if (i < 0) return reply('full')
+            const side = r.mode === 'teams' ? q.a : undefined
+            i = openSeat(r, side)
+            if (i < 0) return reply(side === undefined ? 'full' : 'teamFull')
             r.players[i] = {
               arrival: {
                 ...(identity ? { source: 'Discord' as const, method: 'activity' as const } : source),

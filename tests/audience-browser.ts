@@ -163,6 +163,11 @@ try {
   if (!(await seat.innerText()).includes('number 1')) await seat.tap()
   await seat.getByText('You are number 1 in line').waitFor()
   await host.cmd('rematch', { v: host.v.v })
+  // Everyone sees that Kai cannot hold up the table.
+  await table
+    .locator('.voteBy')
+    .getByText(/Going on without Kai in \d+ s/)
+    .waitFor()
   await guest.cmd('sync')
   await guest.cmd('rematch')
   // The free seat goes to Luna, who now plays.

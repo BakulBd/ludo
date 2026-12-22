@@ -67,6 +67,6 @@ The [public server implementation](https://raw.githubusercontent.com/rdravgroup/
 
 Select Sprint in game rules to play with two pieces per color. All four colors use the same goal. A completed partner helps the other finish, so a pair wins with four pieces home in total. The board, dice and capture timing match the four-piece game. Older saves use four pieces.
 
-In ranked Classic, players who finish keep their place and can follow the remaining turns. A rematch requires every remaining human’s vote. A player can withdraw a vote while others decide. Votes apply to one match ID. A local rematch starts immediately.
+In ranked Classic, players who finish keep their place and can follow the remaining turns. A rematch starts once every remaining human has voted. When at least half have voted, the rest have a limited time: 20 seconds if one player is missing, 40 if there are more. After that their seats are freed, first for waiting spectators in the order they asked, and the others go on. Computers always play again. A player can withdraw a vote while others decide. Votes apply to one match ID. A local rematch starts immediately.
 
 A shared result card is generated on the device using only the winning colors, mode and number of captures. Its link is the public homepage. Room invitations are separate.

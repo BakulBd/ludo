@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Swords } from 'lucide-react'
 import { ally, colors, goal, marks, progress, type Game } from '../../shared/game.ts'
 import type { View } from '../../shared/protocol.ts'
@@ -87,4 +88,14 @@ export function OtherPlaces({ game, players, name, you }: Props) {
       ))}
     </div>
   )
+}
+
+// Whole seconds left until a moment on this device's clock.
+export function Countdown({ to }: { to: number }) {
+  const [now, tick] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => tick(Date.now()), 250)
+    return () => clearInterval(id)
+  }, [])
+  return <b>{Math.max(0, Math.ceil((to - now) / 1000))} s</b>
 }

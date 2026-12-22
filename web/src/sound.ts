@@ -276,10 +276,19 @@ const tone = (
   wave: OscillatorType = 'sine',
 ): Tone => [hz, at * 1000, length * 1000, end, volume, wave]
 
-export function cue(kind: 'turn' | 'tick' | 'chat') {
-  const m = live()
+export function cue(kind: 'turn' | 'tick' | 'chat', away = false) {
+  // Only a call to somebody in another window may sound while this page is hidden.
+  const m = away ? (mixer && !muted && mixer.ctx.state === 'running' ? mixer : undefined) : live()
   if (!m) return
   const play = (...args: Parameters<typeof tone>) => note(m, tone(...args), m.ctx.currentTime, m.master)
+  if (away) {
+    ;[659, 988, 659, 988].forEach((n, i) => {
+      const at = i * 0.14 + (i > 1 ? 0.3 : 0)
+      play(n, at, 0.34, n, 0.12)
+      play(n * 2, at, 0.16, n * 2, 0.02)
+    })
+    return
+  }
   // A soft rising pair for a message that arrives while the chat is closed.
   if (kind === 'chat')
     [880, 1319].forEach((n, i) => {

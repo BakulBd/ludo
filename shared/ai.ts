@@ -3,6 +3,8 @@ import { legal, preview, moving, index, safe, ally, strength, canPass, type Game
 // Shared opponent brain for computer seats and disconnected players.
 // It sees only the public board and the current die. It never peeks at future rolls.
 export type Level = 0 | 1 | 2
+export const levels = ['Easy', 'Normal', 'Hard']
+export const computerNames = ['Nova', 'Blaze', 'Pixel', 'Atlas']
 
 const ring = (p: number) => p >= 0 && p <= 50
 // Chance that an enemy exactly `d` cells behind lands on us next turn.

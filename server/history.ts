@@ -120,7 +120,8 @@ export function matchHistory(
         if (p && !r.players.some((o) => o?.uid === p.uid)) leave.run(now, id, person(p.uid))
       }
     for (const [i, p] of r.players.entries()) {
-      if (!p) continue
+      // Computers are part of a match, but not of a lobby that never started.
+      if (!p || (p.bot !== undefined && !game)) continue
       const before = prev?.players.find((o) => o?.uid === p.uid)
       const reconnect = Number(!!before && !before.online && p.online)
       const discord = !!p.portrait || p.arrival?.source === 'Discord'
@@ -133,6 +134,7 @@ export function matchHistory(
         p.arrival?.joinedAt ?? now,
         JSON.stringify({
           host: p.host,
+          bot: p.bot,
           avatar: p.avatar,
           arrival: p.arrival,
           left: p.left,

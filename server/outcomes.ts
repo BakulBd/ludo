@@ -52,7 +52,7 @@ export function outcomes(db: DatabaseSync, day: () => number) {
       inc(c, c.qa ? 'qa' : 'rooms')
       if (c.guide) inc(c, 'guide')
     }
-    if (!c.pair && r.players.filter(Boolean).length >= 2) {
+    if (!c.pair && r.players.filter((p) => p && p.bot === undefined).length >= 2) {
       inc(c, 'pair')
       c.pair = true
     }
@@ -67,7 +67,8 @@ export function outcomes(db: DatabaseSync, day: () => number) {
       inc(c, 'starts', r)
       if (prior?.phase === 'finished' && !prior.controls && !old?.cohort?.bot) inc(c, 'again', old)
       c.rolled = false
-      c.bot = false
+      // A match with computers is never reported as a normal one.
+      c.bot = r.players.some((p) => p?.bot !== undefined)
     }
     if (g.last && g.last.at !== prior?.last?.at) {
       if (g.last.auto && (g.last.kind !== 'move' || !r.players[g.last.by]?.online)) c.bot = true

@@ -74,7 +74,7 @@ export function reader(db: DatabaseSync) {
     cutoff = () => now - week
   const { read, fields } = rowReader(db, clock)
   const stats = db.prepare(
-    `SELECT count(DISTINCT p.person) AS players FROM match_players p JOIN match_history h ON h.id=p.parent WHERE h.updated>? AND (p.departed IS NULL OR p.departed>?)`,
+    `SELECT count(DISTINCT p.person) AS players FROM match_players p JOIN match_history h ON h.id=p.parent WHERE h.updated>? AND (p.departed IS NULL OR p.departed>?) AND json_extract(p.profile,'$.bot') IS NULL`,
   )
   const results = db.prepare(
     "SELECT COUNT(*) AS matches,COUNT(CASE WHEN status='finished' THEN 1 END) AS finished FROM match_history WHERE updated>? AND started>0",

@@ -45,9 +45,7 @@ try {
     await p.reload()
     const label = 'Pass & play'
     await p.getByRole('button', { name: label, exact: true }).click()
-    await p.locator('.localSetup summary').click()
-    await p.locator('.localSetup label').filter({ hasText: 'Sprint' }).locator('input').check()
-    await p.locator('.localSetup summary').click()
+    await p.locator('.localSetup .lengths button').filter({ hasText: 'Sprint' }).click()
     await p.locator('.localSetup .gold').click()
     await p.waitForSelector('.rollNow')
     const saved = await p.evaluate((key) => JSON.parse(localStorage[key]), localKey)

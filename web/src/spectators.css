@@ -539,3 +539,196 @@ dialog button > svg:not(.avatar) {
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* Lobby: match length, rules at a glance and computer players. */
+.lengths button {
+  gap: 8px;
+  line-height: 1.15;
+}
+.lengths button > span {
+  display: grid;
+  justify-items: start;
+  text-align: left;
+}
+.lengths small {
+  color: #cfcdf0;
+  font-size: 0.78em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ruleChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 8px 0 2px;
+  font-size: 14px;
+}
+.ruleChips span {
+  padding: 3px 9px;
+  color: #ffe2a3;
+  background: #ffbf4a1c;
+  box-shadow: inset 0 0 0 1px #ffc96b4a;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.allRules .summary {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0 6px 0 22px;
+  text-align: left;
+}
+.computers {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 2px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 15px;
+  background: #0f1130b3;
+  box-shadow: inset 0 0 0 1px #aeb0ff24;
+}
+.computerCount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.computerCount > span {
+  margin-right: auto;
+}
+.computerCount > b {
+  min-width: 1.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.computerCount button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  color: var(--gold);
+  background: #26264e;
+  border: 1px solid #b7b4ff30;
+  border-radius: 12px;
+}
+.computerCount button:disabled {
+  opacity: 0.4;
+}
+.computerCount button svg {
+  width: 18px;
+  height: 18px;
+}
+.computers .levels {
+  grid-template-columns: repeat(3, 1fr);
+}
+.lobby .computers .levels,
+.roomRules .computers .levels {
+  margin: 0;
+}
+.lobby .computers .levels button {
+  min-height: 38px;
+}
+.ruleLinks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
+  gap: 0 6px;
+}
+.ruleLinks details[open],
+.ruleLinks details:only-child {
+  grid-column: 1 / -1;
+}
+.ruleLinks details {
+  min-width: 0;
+  margin: 0;
+}
+.ruleLinks label {
+  flex-wrap: wrap;
+}
+.ruleLinks summary {
+  gap: 4px;
+  justify-content: center;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.computers small {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.voteBy {
+  margin: 0 0 8px;
+  color: #ffe2a3;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+.voteBy b {
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Small Discord windows: length, computers and rules share one dialog. */
+@media (orientation: portrait) and (max-height: 720px), (max-width: 499px) and (max-height: 650px) {
+  .app.activity .lobbySeats > .computers {
+    display: none;
+  }
+}
+.computerCount > span {
+  white-space: nowrap;
+}
+.lengths button {
+  min-width: 0;
+}
+@media (max-width: 360px) {
+  .app.activity.waiting .lobby > .gold svg {
+    display: none;
+  }
+}
+@media (max-width: 330px) {
+  .computerCount {
+    gap: 5px;
+    font-size: 14px;
+  }
+  .computerCount button {
+    width: 38px;
+  }
+  .computerCount > svg,
+  .lengths button > svg {
+    display: none;
+  }
+}
+@media (max-width: 215px) {
+  .computers {
+    padding: 6px;
+  }
+  .computerCount {
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .computerCount > span {
+    width: 100%;
+    text-align: center;
+  }
+  .computers .levels button {
+    padding: 0 2px;
+    font-size: 11.5px;
+  }
+  .lengths small {
+    white-space: normal;
+  }
+}
+@media (orientation: landscape) and (max-width: 640px) {
+  .lengths button > svg {
+    display: none;
+  }
+}
+.localSetup .tabs.lengths {
+  grid-template-columns: 1fr 1fr;
+  margin: 6px 0;
+}

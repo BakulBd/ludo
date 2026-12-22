@@ -94,7 +94,7 @@ export function publicPages(app: Express) {
       ],
       [
         'Watch a live match',
-        'Open a spectator link or enter the room code and choose Watch match. Tap a player’s card to see the board from their side. Tap again to reset. Up to 32 spectators can watch the board and send emoji reactions. Chat stays with the players.',
+        'Open a spectator link or enter the room code and choose Watch match. Tap a player’s card to see the board from their side. Tap again to reset. Up to 32 spectators can watch the board and send emoji reactions. Everyone in the room sees who is watching. Choose Join next to line up for a free seat in the next match. The host can remove a spectator. Chat stays with the players.',
       ],
     ]
     const path = req.path.replace(/\/$/, '').toLowerCase()
@@ -103,7 +103,7 @@ export function publicPages(app: Express) {
     const play: Section[] = [
       [
         'How do I invite friends?',
-        'Choose Create Room, pick a nickname and copy the private link next to the room code. A friend can open it or paste the six-character code into Join Room. Wait for their color to appear, then start. A watch link opens a spectator seat without chat.',
+        'Choose Create Room, pick a nickname and copy the private link next to the room code. A friend can open it or paste the six-character code into Join Room. Wait for their color to appear, then start. If nobody is around, choose Play with computers. A friend who joins before the start takes a computer’s seat. Matches with computers do not count for the leaderboard. A watch link opens a spectator seat without chat.',
       ],
       [
         'Can I land on two pieces?',
@@ -132,7 +132,7 @@ export function publicPages(app: Express) {
     if (rules || how)
       (rules ? play : guide).push([
         'How does the leaderboard work?',
-        'Tap the trophy for the last seven days of friendly online results. Classic uses 4 pieces per player. For a shorter game, the host can enable Sprint in Advanced settings. Sprint uses 2 pieces each. All 2v2 results appear under Teams, including Sprint. Each player must roll at least once. A missed turn or reconnect is fine. A win earns three points for each winner. In ranked Classic or Sprint, other players earn one point per opponent below them. Players with equal points and wins share a rank. A shared first place in 2v2 gives both partners the gold badge.',
+        'Tap the trophy for the last seven days of friendly online results. Classic uses 4 pieces per player. For a shorter game, the host can choose Sprint in the lobby. Sprint uses 2 pieces each. All 2v2 results appear under Teams, including Sprint. Each player must roll at least once. A missed turn or reconnect is fine. A win earns three points for each winner. In ranked Classic or Sprint, other players earn one point per opponent below them. Players with equal points and wins share a rank. A shared first place in 2v2 gives both partners the gold badge.',
       ])
     const sections = rules ? play : how ? guide : path === '/privacy' ? privacy : terms
     const desc = rules

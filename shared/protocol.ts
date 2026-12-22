@@ -1,6 +1,6 @@
 import type { Game, Mode, Rules } from './game.ts'
 export type Player = {
-  // Computer skill on this device: 0 easy, 1 normal, 2 hard. Only pass-and-play seats use it.
+  // A computer plays this seat: 0 easy, 1 normal, 2 hard.
   bot?: 0 | 1 | 2
   muted?: boolean
   avatar: number
@@ -20,6 +20,8 @@ export type Room = {
   players: (Player | null)[]
   game: Game | null
   paused: number
+  // A rematch goes ahead at this time without whoever has not answered.
+  voteBy?: number
   clockPaused?: boolean
   noSpectators?: boolean
   // A moderator can quiet spectator reactions without closing the audience.
@@ -74,6 +76,7 @@ export type Cmd =
   | 'unwatch'
   | 'audience'
   | 'queue'
+  | 'computer'
   | 'dismiss'
   | 'activity'
   | 'profile'
@@ -113,6 +116,7 @@ export type Request = {
   b?: number
   token?: number
   emoji?: number
+  level?: 0 | 1 | 2
   auto?: boolean
   body?: string
   before?: number

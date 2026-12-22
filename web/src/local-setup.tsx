@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Shuffle, Play, ChevronDown, Plus, Bot, User } from 'lucide-react'
 import { defaults, marks, colors, type Rules } from '../../shared/game.ts'
+import { computerNames, levels } from '../../shared/ai.ts'
 import { Avatar } from './avatar.tsx'
+import { GameLength } from './lobby-rules.tsx'
 import { localStart, randomBelow, loadRoster, saveRoster, type Profile } from './local.ts'
 import type { View } from '../../shared/protocol.ts'
-const cpuNames = ['Nova', 'Blaze', 'Pixel', 'Atlas']
 export function LocalSetup({
   first,
   saved,
@@ -23,7 +24,7 @@ export function LocalSetup({
   // Seat 1 is this device's own player. A new name there becomes the device nickname.
   rename?: (name: string, avatar: number) => void
 }) {
-  const robot = (i: number) => 'CPU ' + cpuNames[i]
+  const robot = (i: number) => computerNames[i]
   const human = (i: number) => 'Player ' + (i + 1)
   // People who played here before, so names need typing only once per device.
   const [roster] = useState(loadRoster)
@@ -120,7 +121,7 @@ export function LocalSetup({
                   onClick={() => flip(i)}
                 >
                   {p.bot === undefined ? <User size={17} /> : <Bot size={17} />}
-                  <span>{p.bot === undefined ? 'Person' : 'CPU'}</span>
+                  <span>{p.bot === undefined ? 'Person' : 'Computer'}</span>
                 </button>
               </div>
               {i === edit && (
@@ -146,7 +147,7 @@ export function LocalSetup({
       </div>
       {active.some((p) => p.bot !== undefined) && (
         <div className="tabs levels" role="group" aria-label="Computer skill">
-          {(['Easy', 'Normal', 'Hard'] as const).map((label, k) => (
+          {levels.map((label, k) => (
             <button
               type="button"
               key={k}
@@ -178,12 +179,18 @@ export function LocalSetup({
           Shuffle teams
         </button>
       )}
+      <GameLength
+        sprint={!!rules.sprint}
+        players={active.length}
+        team={team}
+        choose={(sprint) => setRules({ ...rules, sprint })}
+      />
       <details>
         <summary>
           Game rules <ChevronDown />
         </summary>
         {advanced
-          .filter(([k]) => k !== 'ranked' || !team)
+          .filter(([k]) => k !== 'sprint' && (k !== 'ranked' || !team))
           .map(([k, label]) => (
             <label key={k}>
               {label}
@@ -196,7 +203,6 @@ export function LocalSetup({
           ))}
       </details>
       <small>
-        {rules.sprint && 'Sprint · 2 pieces each. '}
         {rules.quick ? 'A six within your first three rolls.' : 'Every face has an equal chance.'}
       </small>
       {!valid && (
