@@ -9,6 +9,10 @@ import { join } from 'node:path'
 import { activityOrigin, type ActivityAccess } from '../shared/discord.ts'
 import { service } from '../server/service.ts'
 import { client, origin, wait } from './client.ts'
+import { DatabaseSync } from 'node:sqlite'
+import { choose } from '../server/bot.ts'
+import { defaults } from '../shared/game.ts'
+import type { Standings } from '../shared/standings.ts'
 import { playerCsv } from '../web/src/admin-export.ts'
 import { fixture } from './discord-fixture.ts'
 
@@ -82,6 +86,7 @@ async function boot(t: TestContext, file = ':memory:', mode = 'signed') {
     user,
     lock,
     close: server.close,
+    now: () => now,
     advance: (ms: number) => {
       now += ms
     },
@@ -664,4 +669,70 @@ test('an audience restriction survives a host toggle and clears on release', asy
   assert.equal((await w.cmd('spectate', { code })).error, 'private')
   await f.lock(code, h.v.v, 'enableSpectators')
   assert.equal((await w.cmd('spectate', { code })).state?.viewers, 1)
+})
+
+test('the leaderboard shows a Discord username and photo, never the account, and removes both on request', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'plates-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'game.sqlite')
+  const app = await boot(t, file)
+  const ids = ['881230000000000101', '881230000000000102']
+  const [a, b] = [await app.user(ids[0]), await app.user(ids[1])]
+  await a.cmd('activity')
+  await b.cmd('activity')
+  await a.cmd('sync')
+  const read = async (p = a) => (await p.s.timeout(3000).emitWithAck('standings', 'all')) as Standings
+  const finish = async () => {
+    let v = (await a.cmd('start')).state!
+    while (v.game!.phase !== 'finished') {
+      app.advance(Math.max(0, v.game!.ready + 10 - app.now()))
+      const g = v.game!
+      v = (
+        await (a.v.me === g.turn ? a : b).cmd(g.phase === 'roll' ? 'roll' : 'move', {
+          id: g.id,
+          v: v.v,
+          token: g.phase === 'move' ? choose(g) : undefined,
+        })
+      ).state!
+    }
+  }
+  await a.cmd('rules', { rules: { ...defaults, sprint: true } })
+  await finish()
+  let board = await read()
+  for (let i = 0; i < 40 && board.rows.some((x) => !x.photo); i++) {
+    await wait(25)
+    board = await read()
+  }
+  assert.deepEqual(board.rows.map((x) => x.name).sort(), ids.map((id) => 'Player ' + id).sort())
+  const mine = board.me!
+  assert.match(mine.photo!, /^[a-f0-9]{64}$/)
+  const photo = await fetch(app.url + '/portraits/' + mine.photo)
+  assert.equal(photo.status, 200)
+  assert.equal(photo.headers.get('content-type'), 'image/png')
+  assert.deepEqual(
+    [...photo.headers].filter(([, v]) => /8812300/.test(v)),
+    [],
+  )
+  const db = new DatabaseSync(file, { readOnly: true })
+  t.after(() => db.close())
+  // The fixture's username repeats the ID, so look for it outside the name fields.
+  const stored = () => db.prepare('SELECT person,id,source,hex(body) AS body FROM podium_photo').all()
+  assert.equal(stored().length, 2)
+  assert.doesNotMatch(JSON.stringify(stored()), /8812300|avatars/)
+  const hide = await a.s.timeout(3000).emitWithAck('nameplate', { show: false })
+  assert.deepEqual(hide, { shown: false })
+  assert.equal(stored().length, 1)
+  assert.equal((await fetch(app.url + '/portraits/' + mine.photo)).status, 404)
+  const seen = await read(b)
+  assert(!JSON.stringify(seen).includes('Player ' + ids[0]))
+  assert.equal(seen.rows.filter((x) => x.tag).length, 1)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM podium WHERE name IS NULL').get()!.n, 1)
+  await a.s.timeout(3000).emitWithAck('nameplate', { show: true, name: 'Someone else' })
+  await wait(120)
+  board = await read()
+  assert.equal(board.me!.name, 'Player ' + ids[0])
+  assert.match(board.me!.photo!, /^[a-f0-9]{64}$/)
+  assert.notEqual(board.me!.photo, mine.photo)
+  await app.close()
+  assert.equal(stored().length, 2)
 })

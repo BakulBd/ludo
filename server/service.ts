@@ -1,5 +1,5 @@
 import { friendlyScores } from './friendly.ts'
-import { standings } from './standings.ts'
+import { nickname, standings } from './standings.ts'
 import { outcomes, cohort, type Cohort } from './outcomes.ts'
 import { erasure } from './erasure.ts'
 import { adminAuth } from './admin-auth.ts'
@@ -92,13 +92,7 @@ const schema = z.strictObject({
   v: z.int().optional(),
   id: z.uuid().optional(),
   avatar: z.int().min(0).max(7).optional(),
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(24)
-    .regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u)
-    .optional(),
+  name: nickname.optional(),
   rules: z
     .strictObject({
       sprint: z.boolean().optional(),
@@ -145,6 +139,11 @@ export type RecordRoom = Omit<Room, 'players' | 'game'> & {
   held: string
 }
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+const plateSchema = z.strictObject({
+  show: z.boolean().optional(),
+  name: nickname.optional(),
+  avatar: z.int().min(0).max(7).optional(),
+})
 const grace = 60000
 const fail = (s: string): never => {
   throw Error(s)
@@ -757,7 +756,15 @@ export function service(
     }
   }
   const archive = matchHistory(app, db, clock, hash)
-  const ladder = standings(app, db, clock, hash, adminEvent)
+  let stale: NodeJS.Timeout | undefined
+  // Open leaderboards reload once for a burst of changes.
+  const refreshLadder = () => {
+    stale ??= setTimeout(() => {
+      stale = undefined
+      io.emit('standings')
+    }, 150)
+  }
+  const ladder = standings(app, db, clock, hash, adminEvent, discord.picture, allow, refreshLadder)
   const erased = erasure(app, db, clock, hash, rooms)
   // Legacy snapshots did not store the collection state. Limit the upgrade to
   // installations without any earlier owner changes to collection or resets.
@@ -1250,8 +1257,15 @@ export function service(
       !r.cohort?.qa &&
       ladder.config().enabled &&
       g.order.every((c) => r.players[c] && r.players[c]!.bot === undefined)
-    )
+    ) {
       score(r.historyId, g)
+      ladder.sign(r.historyId, (seat, username) => {
+        const p = r.players[seat]!
+        const fromDiscord = !!p.portrait || p.arrival?.source === 'Discord'
+        return { name: fromDiscord ? username : p.name, avatar: p.avatar, portrait: p.portrait }
+      })
+      refreshLadder()
+    }
     upsert.run(r.code, snapshot(r))
   }
   function commit(
@@ -1448,6 +1462,28 @@ export function service(
         return ack(null)
       try {
         ack(ladder.list(uid, division))
+        ladder.capture(uid, identity?.portrait)
+      } catch {
+        ack(null)
+      }
+    })
+    // The player's own switch. Without a choice this only reads it.
+    s.on('nameplate', (data: unknown, ack: (v: unknown) => void) => {
+      if (typeof ack !== 'function') return
+      const q = plateSchema.safeParse(data)
+      if (
+        !q.success ||
+        !allow('plate' + uid, 12) ||
+        (identity ? identity.expires <= clock() : !getGuest.get(uid, clock()))
+      )
+        return ack(null)
+      try {
+        const { show, name, avatar } = q.data
+        if (show !== undefined) {
+          ladder.choose(uid, show, identity ? { name: identity.seat.username } : { name, avatar })
+          if (show) ladder.capture(uid, identity?.portrait)
+        }
+        ack({ shown: ladder.shown(uid) })
       } catch {
         ack(null)
       }
@@ -1921,6 +1957,7 @@ export function service(
       for (const socket of connections) socket.destroy()
     }, 1800).unref()
     clearInterval(sweep)
+    clearTimeout(stale)
     watch.stop()
     metrics.close()
     try {

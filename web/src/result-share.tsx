@@ -2,13 +2,16 @@ import { useState, useEffect } from 'react'
 import { writeClipboard } from './invite.tsx'
 import { Copy, Download, Share2 } from 'lucide-react'
 import { ally, colors, marks, type Game } from '../../shared/game.ts'
+import { topCapturer } from './results.tsx'
 import { website } from '../../shared/discord.ts'
 
 // An allowlist, independent of the DOM and seat/profile data.
 export function resultData(g: Game) {
   const seats = g.order.filter((i) => g.winner !== null && ally(g, i, g.winner))
+  const lead = topCapturer(g)
   return {
     seats,
+    lead: seats.includes(lead),
     team: g.mode === 'teams',
     sprint: !!g.rules.sprint,
     captures: seats.reduce((sum, i) => sum + g.captures[i], 0),
@@ -21,7 +24,7 @@ async function render(data: ReturnType<typeof resultData>) {
   canvas.height = 630
   const ctx = canvas.getContext('2d')
   if (!ctx) throw Error()
-  const { seats, captures, team, sprint } = data
+  const { seats, captures, team, sprint, lead } = data
   const edge = theme[seats[0]]
   const wash = ctx.createRadialGradient(962, 296, 20, 962, 296, 890)
   wash.addColorStop(0, edge + 'a1')
@@ -40,14 +43,32 @@ async function render(data: ReturnType<typeof resultData>) {
   }
   const draw = (line: string, x: number, y: number, size: number, fill = '#fff') => {
     ctx.fillStyle = fill
-    ctx.font = '800 ' + size + 'px "Nunito Variable", "Noto Sans Bengali Variable", sans-serif'
+    ctx.font = '800 ' + size + 'px "Nunito Variable", sans-serif'
     ctx.fillText(line, x, y, 670)
   }
   draw('ORBIT  LUDO', 72, 98, 42, '#ffc962')
   draw(team ? (sprint ? '2 × 2 · Sprint' : '2 × 2') : sprint ? 'Sprint' : 'Classic', 72, 235, 39, '#dad3ff')
   const names = seats.map((i) => colors[i]).join(' + ')
   draw(names, 70, 335, 77)
-  draw('Victory' + '   ·   ' + captures + ' captures', 72, 418, 42)
+  const line = captures + (captures === 1 ? ' capture' : ' captures')
+  // The same gold plate as on the board and the results.
+  const word = team ? 'Winners' : '1st'
+  ctx.font = '900 44px "Nunito Variable", sans-serif'
+  const plate = ctx.measureText(word).width + 56
+  const metal = ctx.createLinearGradient(0, 376, 0, 444)
+  metal.addColorStop(0, '#fffbdc')
+  metal.addColorStop(0.4, '#ffd55f')
+  metal.addColorStop(0.55, '#e09a28')
+  metal.addColorStop(0.9, '#ffd55f')
+  ctx.beginPath()
+  ctx.roundRect(72, 376, plate, 68, 22)
+  ctx.fillStyle = metal
+  ctx.fill()
+  ctx.strokeStyle = '#8a5410'
+  ctx.lineWidth = 3
+  ctx.stroke()
+  draw(word, 100, 426, 44, '#3d2204')
+  draw((lead ? 'Most captures · ' : '') + line, 72 + plate + 26, 424, 38)
   draw('ludo.cloudclone.io', 72, 556, 34, '#e9e6ff')
   ctx.textAlign = 'center'
   seats.forEach((seat, i) => {
@@ -78,7 +99,12 @@ export function ResultShare({ game, embedded }: { game: Game; embedded: boolean 
   const [status, report] = useState(''),
     [manual, show] = useState(false)
   const { seats, captures } = resultData(game)
-  const title = seats.map((i) => colors[i]).join(' + ') + ' won' + ' · ' + captures + ' captures'
+  const title =
+    seats.map((i) => colors[i]).join(' + ') +
+    ' won' +
+    ' · ' +
+    captures +
+    (captures === 1 ? ' capture' : ' captures')
   const text = 'Orbit Ludo · ' + title + ' ' + website + '/'
   useEffect(() => {
     let live = true,

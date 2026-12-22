@@ -68,7 +68,7 @@ for (const [n, mode] of [
       assert.equal(board.me?.captures, final.captures[rival.v.me])
       assert.equal(board.rows.filter((x) => x.self).length, 1)
       assert.equal(board.rows.filter((x) => x.place === 1).length, mode === 'teams' ? 2 : 1)
-      assert.doesNotMatch(JSON.stringify(board), /player[0-3]|username|subject|discord|arrival|cookie|uid/)
+      assert.doesNotMatch(JSON.stringify(board), /username|subject|discord|arrival|cookie|uid|person/)
     }
     for (const c of all) assert.deepEqual((await c.cmd('sync')).state?.game, view.game)
     for (const c of all) view = (await c.cmd('rematch', { v: view.v, id: match })).state!

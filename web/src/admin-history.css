@@ -537,13 +537,19 @@
   font-size: 15px;
   padding: 7px 15px;
 }
+.rankActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 @media (max-width: 470px) {
   .rankRecord {
     grid-template-columns: 1fr auto;
     font-size: 14px;
   }
-  .rankRecord button {
+  .rankRecord .rankActions {
     grid-area: 1/2/3/3;
+    flex-direction: column;
   }
   .rankRecord small {
     font-size: 12px;
@@ -665,4 +671,21 @@
   .rankSettings .divisions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+.rankRename {
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding-top: 6px;
+}
+.rankRename label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.rankRename .rankPhoto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }

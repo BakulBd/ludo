@@ -319,18 +319,23 @@ export function discordRoutes(
     portraits.set(id, { path, until: clock() + 3600000 })
     return id
   }
-  app.get('/portraits/:id', async (req, res) => {
+  async function picture(path: string) {
+    const result = await request('https://cdn.discordapp.com/' + path + '?size=128', {
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!result.ok || !result.headers.get('content-type')?.startsWith('image/png')) return
+    const bytes = Buffer.from(await result.arrayBuffer())
+    if (bytes.length <= 256000) return bytes
+  }
+  app.get('/portraits/:id', async (req, res, next) => {
     const entry = portraits.get(req.params.id)
-    if (!entry || entry.until <= clock() || !allow('portrait:' + req.ip, 300)) return res.sendStatus(404)
+    // The leaderboard keeps its own pictures under the same address.
+    if (!entry || entry.until <= clock()) return next()
+    if (!allow('portrait:' + req.ip, 300)) return res.sendStatus(404)
     try {
-      const result = await request('https://cdn.discordapp.com/' + entry.path + '?size=128', {
-        redirect: 'error',
-        signal: AbortSignal.timeout(5000),
-      })
-      if (!result.ok || !result.headers.get('content-type')?.startsWith('image/png'))
-        return res.sendStatus(404)
-      const bytes = Buffer.from(await result.arrayBuffer())
-      if (bytes.length > 256000) return res.sendStatus(404)
+      const bytes = await picture(entry.path)
+      if (!bytes) return res.sendStatus(404)
       res.set({ 'Cache-Control': 'private, max-age=3600', 'Content-Type': 'image/png' }).send(bytes)
     } catch {
       res.sendStatus(502)
@@ -339,6 +344,7 @@ export function discordRoutes(
   return {
     enabled,
     photo,
+    picture,
     revoke(uid: string) {
       for (const [id, s] of sessions) if (s.uid === uid) sessions.delete(id)
     },

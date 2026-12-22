@@ -13,8 +13,13 @@ export type RankingRules = {
   revision: number
 }
 export type Standing = {
-  alias: string
+  // Stable for one shown identity, so a row can move when ranks change.
+  key: string
+  name: string
+  // Only made-up names carry a tag. It tells two of them apart.
+  tag?: string
   avatar: number
+  photo?: string
   place: number
   points: number
   wins: number
@@ -30,6 +35,8 @@ export type Standings = {
   since: number
   rows: Standing[]
   total: number
+  // The caller's own choice to appear with a name and photo.
+  shown: boolean
   me?: Standing
   qualifyingGames?: number
 }
@@ -41,7 +48,14 @@ export type RankingAdmin = {
   players: number
   hidden: number
   total: number
-  rows: (Omit<Standing, 'self' | 'place'> & { id: number; label: string; hidden: boolean; place?: number })[]
+  rows: (Omit<Standing, 'self' | 'place'> & {
+    id: number
+    label: string
+    hidden: boolean
+    private: boolean
+    renamed?: string
+    place?: number
+  })[]
 }
 export function placement(
   mode: Game['mode'],

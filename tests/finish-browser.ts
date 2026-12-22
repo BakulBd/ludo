@@ -95,13 +95,14 @@ try {
       continue
     }
     await p.locator('.viewBoard').waitFor()
-    const places = await p.locator('.ranking .finishPlace').allTextContents()
-    assert.deepEqual(
-      places,
-      partner ? ['1st', '1st', '2nd', '2nd'] : ['1st', '2nd', '3rd', '4th'].slice(0, n),
-    )
+    const places = await p.locator('.result .finishPlace').allTextContents()
+    assert.deepEqual(places, partner ? ['Winners'] : ['1st', '2nd', '3rd', '4th'].slice(0, n))
+    assert.equal(await p.locator('.champion').count(), partner ? 2 : 1)
+    assert.equal(await p.locator('.champion, .ranking .score').count(), n)
     await p.locator('.viewBoard').tap()
-    assert.equal(await p.locator('.board .finishPlace').count(), n)
+    // The same medals on the board and on the player cards. A losing team gets none.
+    assert.equal(await p.locator('.board .finishPlace').count(), partner ? 2 : n)
+    assert.equal(await p.locator('.scores .finishPlace').count(), partner ? 2 : n)
     assert.equal(await p.locator('.board .yardLabel').count(), n)
     assert.equal(await p.locator('.board .yardLabel[data-active]').count(), 0)
     const saved = await p.evaluate((key) => JSON.parse(localStorage[key]), localKey)

@@ -36,6 +36,9 @@ export function erasure(
   const removePlayer = db.prepare('DELETE FROM match_players WHERE parent=? AND person=?')
   const removeGuest = db.prepare('DELETE FROM guests WHERE uid=?')
   const forget = db.prepare('DELETE FROM dice_defaults WHERE subject=? AND updated<=?')
+  const removeFace = ['podium_photo', 'podium_private', 'podium_rename'].map((table) =>
+    db.prepare(`DELETE FROM ${table} WHERE person=? AND stamp<=?`),
+  )
   const identity = (uid: string) => hash('history/' + uid)
 
   function apply(person: string, at: number) {
@@ -47,6 +50,7 @@ export function erasure(
       removeEvents.run(row.code, row.created, row.updated)
       removePlayer.run(row.parent, person)
     }
+    for (const remove of removeFace) remove.run(person, at)
     for (const { uid } of db.prepare('SELECT uid FROM guests').all()) {
       if (identity(String(uid)) === person) {
         forget.run(subject(String(uid)), at)
@@ -107,6 +111,7 @@ export function erasure(
     db.exec('BEGIN IMMEDIATE')
     try {
       apply(person, now)
+      db.prepare('DELETE FROM podium_hidden WHERE person=?').run(person)
       db.exec('COMMIT')
     } catch (e) {
       db.exec('ROLLBACK')

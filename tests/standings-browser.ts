@@ -105,7 +105,17 @@ try {
   assert.match(await p.locator('.rankHelp').innerText(), /share a rank/)
   await inspect(p, 'rank-help')
   await p.locator('.rankHelp summary').tap()
+  // The first visit explains what others see. Hiding works at once and keeps the rank.
+  assert.equal(await p.locator('.leagueRows .myself .rankName').innerText(), 'player0')
+  const place = await p.locator('.myPlace > strong').innerText()
+  await p.locator('.rankNotice button', { hasText: 'Hide me' }).tap()
+  await p.getByLabel('Show my name and photo').waitFor()
   assert(!(await p.locator('.league').innerText()).includes('player0'))
+  assert.equal(await p.locator('.myPlace > strong').innerText(), place)
+  assert.equal(await p.locator('.rankNotice').count(), 0)
+  await inspect(p, 'rank-hidden')
+  await p.getByLabel('Show my name and photo').tap()
+  await p.getByLabel('Hide my name and photo').waitFor()
   for (const [width, height] of [
     [390, 844],
     [320, 568],
@@ -156,7 +166,7 @@ try {
   await p.locator('.leagueRows').waitFor()
   assert.match(await modes.nth(2).innerText(), /Sprint/)
   await inspect(p, 'rank-again')
-  assert.match(await p.locator('.myPlace span').innerText(), /pts?/)
+  assert.match(await p.locator('.myScore').innerText(), /pts?/)
   reconnect = new Promise((resolve) => (resume = resolve))
   await dropLink!()
   await p.locator('.retryRank').waitFor()
@@ -176,6 +186,11 @@ try {
   await admin.locator('.rankRecord').first().waitFor()
   assert.deepEqual(await admin.locator('.rankRecord .rankStatus').allTextContents(), ['#1', '#2', '#3', '#4'])
   await inspect(admin, 'rank-admin-sprint')
+  // A rude name can be replaced and brought back.
+  const record = admin.locator('.rankRecord', { hasText: 'player1' })
+  await record.getByRole('button', { name: 'Replace name' }).tap()
+  await inspect(admin, 'rank-admin-rename')
+  await record.getByRole('button', { name: 'Replace name' }).tap()
   await admin.locator('.rankFields select').selectOption('wins')
   await admin.locator('.rankSettings .gold').click()
   await admin.locator('[name=reason]').selectOption('testing')
@@ -187,8 +202,8 @@ try {
   resume!()
   reconnect = undefined
   await p.locator('.leagueRows .myself').waitFor()
-  assert.match(await p.locator('.myPlace span').innerText(), /win/)
-  assert.match(await p.locator('.myself div small').innerText(), /pts?/)
+  assert.match(await p.locator('.myScore').innerText(), /win/)
+  assert.match(await p.locator('.leagueRows .myself div small').innerText(), /pts?/)
   assert.equal(await p.locator('.retryRank').count(), 0)
   await inspect(p, 'rank-wins')
   await p.goto(url + '/r/' + code)
@@ -233,7 +248,7 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    'Leaderboard persistence, public aliases, layouts, filters, offline recovery, owner sorting and defaults passed',
+    'Leaderboard persistence, names and hiding, layouts, filters, offline recovery, owner sorting and defaults passed',
   )
 } finally {
   await browser.close()

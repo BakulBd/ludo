@@ -132,7 +132,30 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
   const outside = await client(app.url)
   const publicResult = await outside.s.timeout(3000).emitWithAck('standings', 'all')
   assert(!publicResult.me)
-  assert.doesNotMatch(JSON.stringify(publicResult), /player[0-9]|username|subject|discord|uid|cookie|room/)
+  assert.doesNotMatch(JSON.stringify(publicResult), /username|subject|discord|uid|cookie|room|person/)
+  // Guests appear with the nickname and avatar they played with.
+  assert.deepEqual(top.rows.map((x) => x.name).sort(), ['player0', 'player1', 'player2', 'player3'])
+  assert(top.rows.every((x) => !x.tag && !x.photo))
+  const plate = (p: typeof h, data: object) =>
+    p.s.timeout(3000).emitWithAck('nameplate', data) as Promise<{ shown: boolean } | null>
+  assert.equal(await plate(h, { show: 'no' }), null)
+  assert.deepEqual(await plate(h, {}), { shown: true })
+  const reload = () => new Promise<void>((resolve) => outside.s.once('standings', resolve))
+  let told = reload()
+  assert.deepEqual(await plate(h, { show: false }), { shown: false })
+  await told
+  const masked0 = await read()
+  assert.equal(masked0.shown, false)
+  assert.equal(masked0.me!.place, top.me!.place)
+  assert.equal(masked0.me!.points, top.me!.points)
+  assert.match(masked0.me!.name + masked0.me!.tag, /^[A-Z][a-z]+ [A-Z][a-z]+[0-9A-F]{5}$/)
+  assert.notEqual(masked0.me!.key, top.me!.key)
+  assert(!JSON.stringify(masked0).includes('player0'))
+  told = reload()
+  await plate(h, { show: true, name: 'Returned', avatar: 5 })
+  await told
+  assert.equal((await read()).me!.name, 'Returned')
+  assert.equal((await read()).me!.avatar, 5)
   const board = await report()
   assert.equal(board.games, 1)
   assert.equal(board.division, 'all')
@@ -143,8 +166,8 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
     assert.equal(group.games, Number(d === 'sprint'))
     assert.equal(group.ranked, d === 'sprint' ? 4 : 0)
     assert.deepEqual(
-      group.rows.map((x) => [x.place, x.tied, x.alias]),
-      d === 'sprint' ? top.rows.map((x) => [x.place, false, x.alias]) : [],
+      group.rows.map((x) => [x.place, x.tied, x.key]),
+      d === 'sprint' ? top.rows.map((x) => [x.place, false, x.key]) : [],
     )
   }
   assert.equal(board.players, 4)
@@ -159,27 +182,39 @@ test('private leaderboard, owner controls, room presets, seven day boundary and 
   assert.equal(masked.ranked, 3)
   assert.equal(masked.rows.find((x) => x.hidden)?.place, undefined)
   assert.deepEqual(
-    masked.rows.filter((x) => !x.hidden).map((x) => x.alias),
-    (await read()).rows.map((x) => x.alias),
+    masked.rows.filter((x) => !x.hidden).map((x) => x.key),
+    (await read()).rows.map((x) => x.key),
   )
   await mutate(0, 'reset', {}, 409)
   await mutate(1, 'visibility', { hidden: false, id })
   assert((await read()).me)
-  await mutate(2, 'save', { enabled: false, minimum: 1, order: 'wins' })
+  await mutate(2, 'rename', { id, name: '\u202eevil', photo: false }, 400)
+  await mutate(2, 'rename', { id, name: 'Player One', photo: false })
+  assert.equal((await read()).me!.name, 'Player One')
+  assert.equal((await report()).rows.find((x) => x.id === id)!.renamed, 'Player One')
+  // A made-up name still wins over the replacement.
+  await plate(h, { show: false })
+  assert.equal((await read()).me!.name, masked0.me!.name)
+  assert.equal((await report()).rows.find((x) => x.id === id)!.private, true)
+  await plate(h, { show: true, name: 'player0' })
+  await mutate(3, 'rename', { id, name: null, photo: true })
+  assert.equal((await read()).me!.name, 'player0')
+  now += 10001
+  await mutate(4, 'save', { enabled: false, minimum: 1, order: 'wins' })
   assert.equal((await read()).enabled, false)
   assert.equal((await report()).ranked, 0)
   assert((await report()).rows.every((x) => x.place === undefined && !x.tied))
-  await mutate(3, 'save', { enabled: true, minimum: 2, order: 'wins' })
+  await mutate(5, 'save', { enabled: true, minimum: 2, order: 'wins' })
   assert.equal((await read()).total, 0)
   assert.equal((await read()).qualifyingGames, 1)
   assert.equal((await read('sprint')).qualifyingGames, 1)
   assert.equal((await read('teams')).qualifyingGames, undefined)
   assert.equal((await report()).ranked, 0)
   assert((await report()).rows.every((x) => x.place === undefined))
-  await mutate(4, 'save', { enabled: true, minimum: 1, order: 'points' })
-  await mutate(5, 'reset')
+  await mutate(6, 'save', { enabled: true, minimum: 1, order: 'points' })
+  await mutate(7, 'reset')
   assert.equal((await read()).total, 0)
-  await mutate(6, 'undo')
+  await mutate(8, 'undo')
   assert.equal((await read()).total, 4)
   now = end + week - 1
   assert.equal((await read()).total, 4)
@@ -191,7 +226,7 @@ test('top 50, caller below the cut, privacy erasure, hidden expiry, shared ranks
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   db.exec(`PRAGMA foreign_keys=ON;
- CREATE TABLE match_players(id INTEGER PRIMARY KEY,parent INTEGER,person TEXT,name TEXT,username TEXT);
+ CREATE TABLE match_players(id INTEGER PRIMARY KEY,parent INTEGER,person TEXT,seat INTEGER,name TEXT,username TEXT);
  CREATE TABLE configuration(key TEXT PRIMARY KEY,value TEXT)`)
   const hash = (x: string) => createHash('sha256').update(x).digest('hex')
   let time = Date.now()
@@ -205,8 +240,10 @@ test('top 50, caller below the cut, privacy erasure, hidden expiry, shared ranks
   const query = (id: number) => podium.list('guest' + id, 'all')!
   const add = (i: number, n: number) => {
     const key = hash('history/guest' + i)
-    db.prepare('INSERT INTO match_players VALUES(?,?,?,?,?)').run(i, i, key, 'private', 'name')
-    db.prepare("INSERT INTO podium VALUES(?,?,'classic',?,0,0)").run(i, time, n)
+    db.prepare('INSERT INTO match_players VALUES(?,?,?,0,?,?)').run(i, i, key, 'private', 'name')
+    db.prepare(
+      "INSERT INTO podium(player,stamp,division,points,wins,captures) VALUES(?,?,'classic',?,0,0)",
+    ).run(i, time, n)
   }
   for (let i = 1; i <= 60; i++) add(i, i === 1 ? 0 : 1)
   db.prepare('INSERT INTO podium_hidden VALUES(?,?)').run(hash('history/guest60'), time + 1000)
@@ -227,4 +264,32 @@ test('top 50, caller below the cut, privacy erasure, hidden expiry, shared ranks
   assert.equal(query(61).me, undefined)
   assert.equal(query(1).me?.place, 60)
   assert.equal(podium.list('guest60', 'teams')?.rows.length, 0)
+  // Scores from before names were shown keep their made-up name.
+  assert(query(1).rows.every((x) => x.tag))
+})
+
+test('an administrator hide has no end, also when it was saved by an earlier version', (t) => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec(`CREATE TABLE match_players(id INTEGER PRIMARY KEY,parent INTEGER,person TEXT,seat INTEGER,name TEXT,username TEXT);
+ CREATE TABLE configuration(key TEXT PRIMARY KEY,value TEXT);
+ CREATE TABLE podium_hidden(person TEXT PRIMARY KEY, until INTEGER NOT NULL);`)
+  let time = Date.now()
+  db.prepare("INSERT INTO podium_hidden VALUES('old',?),('ended',?)").run(time + 5000, time - 1)
+  const podium = standings(
+    express(),
+    db,
+    () => time,
+    (x) => x,
+    () => {},
+  )
+  time += 5 * week
+  podium.clean()
+  assert.deepEqual(
+    db
+      .prepare('SELECT person FROM podium_hidden')
+      .all()
+      .map((x) => x.person),
+    ['old'],
+  )
 })

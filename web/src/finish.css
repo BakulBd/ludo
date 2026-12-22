@@ -337,32 +337,6 @@ a:focus-visible {
     0 2px #6c381e,
     0 4px 18px #f3a92d40;
 }
-.cup {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  color: #ffdd83;
-}
-.cup svg:nth-child(2) {
-  fill: #ffb63852;
-  filter: drop-shadow(0 3px #7a461f);
-}
-.cup svg:first-child {
-  align-self: flex-end;
-  transform: scale(0.72);
-}
-.ranking .victor {
-  background: linear-gradient(105deg, #553d2b, #211c37);
-  border-color: #eeb5519c;
-}
-.victor b svg {
-  color: var(--gold);
-  fill: #ffbb38;
-  vertical-align: -2px;
-  margin-right: 5px;
-}
 .ranking .score .identity {
   flex: 1;
 }
@@ -381,12 +355,6 @@ a:focus-visible {
   .result > * {
     grid-column: 1;
   }
-  .result .cup {
-    margin-bottom: 2px;
-  }
-  .result .cup svg:nth-child(2) {
-    height: 34px;
-  }
   .result h2 {
     font-size: 26px;
   }
@@ -398,7 +366,7 @@ a:focus-visible {
     padding: 4px 8px;
     gap: 6px;
   }
-  .result .avatar {
+  .result .ranking .avatar {
     width: 32px;
   }
   .result p {
@@ -423,13 +391,10 @@ a:focus-visible {
   .result h2 {
     font-size: 27px;
   }
-  .result .cup svg:nth-child(2) {
-    height: 38px;
-  }
   .result .ranking .score {
     padding: 5px 8px;
   }
-  .result .avatar {
+  .result .ranking .avatar {
     width: 34px;
   }
   .result .gold {
@@ -537,20 +502,8 @@ a:focus-visible {
   body:not(:has(.reduce)) input[type='checkbox']:before {
     transition: transform 0.14s ease;
   }
-  body:not(:has(.reduce)) .cup {
-    animation: cupIn 0.38s ease-out;
-  }
   body:not(:has(.reduce)) dialog[open] section {
     animation: reveal 0.16s ease-out;
-  }
-}
-@keyframes cupIn {
-  from {
-    transform: translateY(6px) scale(0.83);
-    opacity: 0.6;
-  }
-  75% {
-    transform: scale(1.05);
   }
 }
 @keyframes reveal {

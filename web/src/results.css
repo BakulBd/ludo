@@ -1,0 +1,155 @@
+.champions {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-bottom: 10px;
+}
+.champion {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+}
+/* Soft light behind the winner, in place of a drawn cup. */
+.champions::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -34%;
+  width: min(330px, 100%);
+  aspect-ratio: 1.6;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, #ffc65452, #ff9d3a1f 55%, transparent);
+  pointer-events: none;
+}
+.championPhoto {
+  --photo: clamp(72px, 23vmin, 112px);
+  position: relative;
+  width: var(--photo);
+  height: var(--photo);
+  padding: 5px;
+}
+.pair .championPhoto {
+  --photo: clamp(60px, 18vmin, 88px);
+}
+.champion .finishPlace {
+  position: relative;
+  margin-top: -0.85em;
+  font-size: 19px;
+}
+.champion > b {
+  max-width: 100%;
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.champion em {
+  color: var(--gold);
+  font-size: 0.8em;
+  font-style: normal;
+}
+.champion small {
+  margin-top: 5px;
+  color: var(--c);
+  font-weight: 800;
+}
+.champions.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 10px;
+}
+.pair .champion {
+  grid-row: 1;
+}
+.pair > .finishPlace {
+  grid-area: 1 / 1 / 2 / 3;
+  justify-self: center;
+  /* Between both photos, like one ribbon across them. */
+  align-self: start;
+  margin-top: calc(clamp(60px, 18vmin, 88px) / 2 - 0.65em);
+  z-index: 1;
+  font-size: 17px;
+}
+.award {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  color: #ffd9a0;
+  background: #ff8b4524;
+  box-shadow: inset 0 0 0 1px #ffa86155;
+  font-weight: 800;
+  vertical-align: middle;
+}
+.award svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+.ranking .score {
+  gap: 9px;
+}
+.ranking .score .finishPlace {
+  font-size: 14px;
+}
+.ranking .score.mine {
+  border-color: var(--c);
+}
+.ranking .homeTotal {
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
+}
+.ranking .score .homeTotal small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.result h2 {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(:has(.reduce)) .championPhoto {
+    animation: championIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  }
+}
+@keyframes championIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.7);
+  }
+}
+@media (max-height: 620px) and (orientation: landscape) and (min-width: 530px) {
+  .championPhoto {
+    --photo: 66px;
+  }
+  .pair .championPhoto {
+    --photo: 52px;
+  }
+  .pair > .finishPlace {
+    margin-top: 15px;
+    font-size: 14px;
+  }
+  .champions {
+    margin-bottom: 4px;
+  }
+  .champion .finishPlace {
+    font-size: 15px;
+  }
+}
+@media (max-width: 529px) and (max-height: 700px) {
+  .championPhoto {
+    --photo: 72px;
+  }
+  .champions {
+    margin-bottom: 4px;
+  }
+}
+@media (max-width: 300px) {
+  .ranking .homeTotal small,
+  .champions::before {
+    display: none;
+  }
+}

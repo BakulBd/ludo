@@ -1,5 +1,8 @@
 import { Leaderboard } from './standings.tsx'
 import { shownPlace } from './home-labels.tsx'
+import { Medal } from './medal.tsx'
+import { NameSwitch } from './nameplate.tsx'
+import { Champions, OtherPlaces } from './results.tsx'
 import { divisionFor, placeLabel } from '../../shared/standings.ts'
 import { ResultShare } from './result-share.tsx'
 import { LobbyRules } from './lobby-rules.tsx'
@@ -70,7 +73,6 @@ import {
   seats,
   legal,
   count,
-  progress,
   moving,
   ally,
   type Rules,
@@ -1366,6 +1368,7 @@ function App() {
       </button>
     )
   }
+  const face = { name: nick.trim() || guest, avatar }
   const leagueTitle = 'Leaderboard'
   const leagueButton = (
     <button
@@ -1530,19 +1533,6 @@ function App() {
   const positions = g?.order.length === 2 ? [3, 1, 0, 2] : [0, 1, 3, 2]
   const boardOrder =
     g?.order.slice().sort((a, b) => positions.indexOf(corner(a)) - positions.indexOf(corner(b))) ?? []
-  const resultOrder =
-    done && g && g.winner !== null
-      ? g.ranks.length === g.order.length
-        ? g.ranks
-        : // Ranked players keep their places. The rest follow the winning side, then by progress.
-          [...g.order].sort(
-            (a, b) =>
-              Number(g.ranks.includes(b)) - Number(g.ranks.includes(a)) ||
-              g.ranks.indexOf(a) - g.ranks.indexOf(b) ||
-              Number(ally(g, b, g.winner!)) - Number(ally(g, a, g.winner!)) ||
-              progress(g, b) - progress(g, a),
-          )
-      : []
   const winnerTitle = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (!done) return
@@ -1570,104 +1560,82 @@ function App() {
   // The die sits beside whoever plays now, in every mode. On your own turn it moves to the thumb.
   const away = fixed || displayed !== you
   const total = r?.clockPaused ? 60 : r?.paused ? 5 : (g?.rules.seconds ?? 30)
-  const leaderboard = (result = false) =>
-    r &&
-    g && (
-      <div className={result ? 'ranking' : 'scores'}>
-        {(result ? resultOrder : boardOrder).map((i) => {
-          const player = r.players[i]!
-          const active = i === displayed && !result && g.phase !== 'finished'
-          const place = shownPlace(g, i, !!animating)
-          const medal = placeLabel(place)
-          const status = result
-            ? g.captures[i] + (g.captures[i] === 1 ? ' capture' : ' captures')
-            : place
-              ? 'Finished'
-              : player.bot !== undefined
-                ? 'CPU · ' + skill(player.bot)
-                : !player.online
-                  ? active && !r.paused
-                    ? 'Bot playing'
-                    : 'Offline'
-                  : ''
-          const teamName = team ? (i % 2 ? 'B' : 'A') : ''
-          return (
-            <div
-              className={
-                'score c' +
-                i +
-                (active ? ' active' : '') +
-                (active && away ? ' hasDie' : '') +
-                ((result || reviewing) && g.winner !== null && ally(g, i, g.winner) ? ' victor' : '')
-              }
-              key={i}
-              data-corner={corner(i)}
-              aria-current={active ? 'true' : undefined}
-              data-place={place || undefined}
-              title={[name(i), color(i), teamName && 'Team ' + teamName, medal, status]
-                .filter(Boolean)
-                .join(' · ')}
-            >
-              {watching && !result && (
-                <button
-                  type="button"
-                  className="watchAngle"
-                  aria-pressed={perspective === i}
-                  aria-label={'View from ' + name(i) + ' · ' + color(i)}
-                  onClick={() => setAngle(perspective === i ? undefined : { game: g.id, seat: i })}
-                >
-                  {perspective === i && <Eye size={14} aria-hidden="true" />}
-                </button>
-              )}
-              <span
-                className={'portrait' + (active && !local ? ' timed' : '')}
-                style={active && !local ? ({ '--left': seconds / total } as CSSProperties) : undefined}
+  const playerCards = r && g && (
+    <div className="scores">
+      {boardOrder.map((i) => {
+        const player = r.players[i]!
+        const active = i === displayed && g.phase !== 'finished'
+        const place = shownPlace(g, i, !!animating)
+        const status = place
+          ? 'Finished'
+          : player.bot !== undefined
+            ? 'CPU · ' + skill(player.bot)
+            : !player.online
+              ? active && !r.paused
+                ? 'Bot playing'
+                : 'Offline'
+              : ''
+        const teamName = team ? (i % 2 ? 'B' : 'A') : ''
+        return (
+          <div
+            className={
+              'score c' +
+              i +
+              (active ? ' active' : '') +
+              (active && away ? ' hasDie' : '') +
+              (reviewing && g.winner !== null && ally(g, i, g.winner) ? ' victor' : '')
+            }
+            key={i}
+            data-corner={corner(i)}
+            aria-current={active ? 'true' : undefined}
+            data-place={place || undefined}
+            title={[name(i), color(i), teamName && 'Team ' + teamName, !team && placeLabel(place), status]
+              .filter(Boolean)
+              .join(' · ')}
+          >
+            {watching && (
+              <button
+                type="button"
+                className="watchAngle"
+                aria-pressed={perspective === i}
+                aria-label={'View from ' + name(i) + ' · ' + color(i)}
+                onClick={() => setAngle(perspective === i ? undefined : { game: g.id, seat: i })}
               >
-                <Avatar i={player.avatar} photo={player.photo} />
-                {status && !result && !place && (
-                  <span className="seatStatus" role="img" aria-label={status}>
-                    {player.bot !== undefined || (active && !r.paused) ? <Bot /> : <WifiOff />}
-                  </span>
-                )}
-              </span>
-              <div className="identity">
-                <div className="seatName">
-                  {result && place > 0 && (
-                    <span className={'finishPlace p' + place} aria-label={'Place ' + medal}>
-                      {place === 1 && <Crown size={14} aria-hidden="true" />}
-                      {medal}
-                    </span>
-                  )}
-                  <b dir="auto">{name(i)}</b>
-                  {i === you && <em>You</em>}
-                </div>
-                {result ? (
-                  <small>
-                    {marks[i]} <span className="seatColor">{color(i)}</span>
-                    {team && ' · ' + teamName} · {status}
-                  </small>
-                ) : (
-                  <small>
-                    <span className="srOnly">{marks[i] + ' ' + color(i)} · </span>
-                    {team && <span className="teamTag">Team {teamName}</span>}
-                    <span className="tally">
-                      <span className="tallyWord">Home </span>
-                      {count(g, i)}/{goal(g.rules)}
-                    </span>
-                    {status && !place && <span className="statusDetail">{status}</span>}
-                  </small>
-                )}
-              </div>
-              {result && (
-                <strong className="homeTotal">
-                  {count(g, i)}/{goal(g.rules)}
-                </strong>
+                {perspective === i && <Eye size={14} aria-hidden="true" />}
+              </button>
+            )}
+            <span
+              className={'portrait' + (active && !local ? ' timed' : '')}
+              style={active && !local ? ({ '--left': seconds / total } as CSSProperties) : undefined}
+            >
+              <Avatar i={player.avatar} photo={player.photo} />
+              {status && !place && (
+                <span className="seatStatus" role="img" aria-label={status}>
+                  {player.bot !== undefined || (active && !r.paused) ? <Bot /> : <WifiOff />}
+                </span>
               )}
+              <Medal place={place} team={team} />
+            </span>
+            <div className="identity">
+              <div className="seatName">
+                <b dir="auto">{name(i)}</b>
+                {i === you && <em>You</em>}
+              </div>
+              <small>
+                <span className="srOnly">{marks[i] + ' ' + color(i)} · </span>
+                {team && <span className="teamTag">Team {teamName}</span>}
+                <span className="tally">
+                  <span className="tallyWord">Home </span>
+                  {count(g, i)}/{goal(g.rules)}
+                </span>
+                {status && !place && <span className="statusDetail">{status}</span>}
+              </small>
             </div>
-          )
-        })}
-      </div>
-    )
+          </div>
+        )
+      })}
+    </div>
+  )
   // Waiting one frame for the next action locks input. It must not make the
   // previous action look unfinished and flash the old player's turn again.
   const disabled = busy || (!local && (!online || playback.pending || !!r?.clockPaused))
@@ -2055,7 +2023,7 @@ function App() {
         {modal === 'resume' && <Modal close={() => setModal('')}>{resumeList}</Modal>}
         {modal === 'league' && (
           <Modal label={leagueTitle} close={() => setModal('')}>
-            <Leaderboard />
+            <Leaderboard face={face} />
           </Modal>
         )}
       </>
@@ -2525,7 +2493,7 @@ function App() {
               />
             </div>
             <div className="rail">
-              {leaderboard()}
+              {playerCards}
               {!done && dieButton}
               {done ? (
                 <div className="actions reviewActions">
@@ -2644,11 +2612,7 @@ function App() {
             />
           )}
           <section className="panel result" role="dialog" aria-labelledby="winner" aria-modal="true">
-            <div className="cup" aria-hidden="true">
-              <Sparkles />
-              <Trophy size={53} />
-              <Sparkles />
-            </div>
+            <Champions game={g} players={r.players} name={name} you={you} />
             <h2 id="winner" tabIndex={-1} ref={winnerTitle}>
               {team
                 ? 'Team ' + (g.winner! % 2 ? 'B' : 'A') + ' wins!'
@@ -2661,7 +2625,7 @@ function App() {
               {g.rules.sprint && ' · Sprint'} · {Math.floor(Math.max(0, g.ended - g.started) / 60000)}m{' '}
               {Math.floor(Math.max(0, g.ended - g.started) / 1000) % 60}s
             </p>
-            {leaderboard(true)}
+            <OtherPlaces game={g} players={r.players} name={name} you={you} />
             {watching ? (
               <div className="observerLine">
                 <Eye size={18} />
@@ -2715,7 +2679,7 @@ function App() {
           }}
         >
           {modal === 'league' ? (
-            <Leaderboard initial={g?.phase === 'finished' ? divisionFor(g) : 'all'} />
+            <Leaderboard face={face} initial={g?.phase === 'finished' ? divisionFor(g) : 'all'} />
           ) : modal === 'shareResult' && g?.phase === 'finished' ? (
             <ResultShare key={g.id} game={g} embedded={embedded} />
           ) : manual ? (
@@ -3086,6 +3050,7 @@ function App() {
                     <input type="checkbox" checked={opt[key]} onChange={() => toggle(key)} />
                   </label>
                 ))}
+                {online && <NameSwitch face={face} />}
               </div>
               {r && <p>{ruleText(r.rules)}</p>}
               {policies}

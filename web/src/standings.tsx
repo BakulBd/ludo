@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
-import { ChevronDown, CircleHelp, Crown, RefreshCw, Trophy } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, CircleHelp, Crown, Eye, EyeOff, RefreshCw, Trophy } from 'lucide-react'
 import { RankModes } from './rank-modes.tsx'
-import type { Division, Standings } from '../../shared/standings.ts'
+import { placeLabel } from '../../shared/standings.ts'
+import type { Division, Standing, Standings } from '../../shared/standings.ts'
 import { socket } from './net.ts'
 import { Avatar } from './avatar.tsx'
+import { useNameplate, type Face } from './nameplate.tsx'
+import './medal.css'
 import './standings.css'
 
 const number = new Intl.NumberFormat('en').format
@@ -46,20 +49,59 @@ function RankingHelp({ result }: { result: Standings }) {
           Equal points and wins share a rank (=). If two players tie for first, the next is third. Captures do
           not affect rank.
         </p>
-        <p>Only aliases appear here. Each score expires after 7 days. Local games stay on your device.</p>
+        <p>
+          <b>Your name</b> Players see the name and photo you play with. Choose Hide me to appear with a
+          made-up name and picture. Your rank and points stay the same.
+        </p>
+        <p>Each score expires after 7 days. Local games stay on your device.</p>
       </div>
     </details>
   )
 }
 
-export function Leaderboard({ initial = 'all' }: { initial?: Division }) {
+// Rows slide to their new place when a score changes the order.
+function useRankMotion(rows?: Standing[]) {
+  const list = useRef<HTMLOListElement>(null)
+  const before = useRef(new Map<string, { x: number; y: number }>())
+  useLayoutEffect(() => {
+    const still =
+      !!document.querySelector('.reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches
+    const next = new Map<string, { x: number; y: number }>()
+    for (const el of list.current?.children ?? []) {
+      if (!(el instanceof HTMLElement)) continue
+      const key = el.dataset.key!
+      const spot = { x: el.offsetLeft, y: el.offsetTop }
+      const old = before.current.get(key)
+      next.set(key, spot)
+      if (old && !still && (old.x !== spot.x || old.y !== spot.y))
+        el.animate(
+          [{ transform: `translate(${old.x - spot.x}px, ${old.y - spot.y}px)` }, { transform: 'none' }],
+          { duration: 460, easing: 'cubic-bezier(0.22, 0.8, 0.3, 1)' },
+        )
+    }
+    before.current = next
+  }, [rows])
+  return list
+}
+const noticeKey = 'rankNotice'
+export function Leaderboard({ initial = 'all', face }: { initial?: Division; face: Face }) {
   const [division, select] = useState<Division>(initial)
   const [result, show] = useState<Standings>()
   const [error, fail] = useState(false)
   const [loading, wait] = useState(false)
   const [rev, retry] = useState(0)
+  const plate = useNameplate(face)
+  const [noticed, notice] = useState(() => {
+    try {
+      return !!localStorage[noticeKey]
+    } catch {
+      return true
+    }
+  })
+  const list = useRankMotion(result?.rows)
   useEffect(() => {
     let active: symbol | undefined
+    let again = false
     function offline() {
       // A previous socket's late reply must not put its private rank back.
       active = undefined
@@ -68,7 +110,13 @@ export function Leaderboard({ initial = 'all' }: { initial?: Division }) {
       fail(true)
     }
     async function load() {
-      if (active || document.hidden) return
+      if (active) {
+        // Scores changed while an older answer was on its way.
+        again = true
+        return
+      }
+      if (document.hidden) return
+      again = false
       if (!socket.connected) return offline()
       const request = Symbol()
       active = request
@@ -85,22 +133,31 @@ export function Leaderboard({ initial = 'all' }: { initial?: Division }) {
         if (active === request) {
           active = undefined
           wait(false)
+          if (again) void load()
         }
       }
     }
     // Collapse quick tab switches without retaining the last socket's private score.
     const first = window.setTimeout(load, 100)
-    socket.on('connect', load).on('disconnect', offline)
+    socket.on('connect', load).on('disconnect', offline).on('standings', load)
     const timer = setInterval(load, 20000)
     document.addEventListener('visibilitychange', load)
     return () => {
       active = undefined
       window.clearTimeout(first)
       clearInterval(timer)
-      socket.off('connect', load).off('disconnect', offline)
+      socket.off('connect', load).off('disconnect', offline).off('standings', load)
       document.removeEventListener('visibilitychange', load)
     }
   }, [division, rev])
+  function seen() {
+    notice(true)
+    try {
+      localStorage[noticeKey] = '1'
+    } catch {
+      // Private windows may refuse. The line then returns next time.
+    }
+  }
   const unit = (n: number, one: string) => number(n) + ' ' + one + (n === 1 ? '' : 's')
   const me = result?.me
   const points = result?.order !== 'wins'
@@ -165,24 +222,18 @@ export function Leaderboard({ initial = 'all' }: { initial?: Division }) {
             Could not update · Retry
           </button>
         ) : !result ? (
-          <p role="status">Loading scores…</p>
+          <div className="rankSkeleton">
+            <span className="srOnly" role="status">
+              Loading scores…
+            </span>
+            {Array.from({ length: 6 }, (_, i) => (
+              <i key={i} aria-hidden="true" />
+            ))}
+          </div>
         ) : !result.enabled ? (
           <p role="status">The leaderboard is paused.</p>
         ) : (
           <>
-            {me && (
-              <div className="myPlace">
-                <strong>#{number(me.place)}</strong>
-                <div>
-                  <b>{me.tied ? 'Your rank · Tied' : 'Your rank'}</b>
-                  <small>{me.alias}</small>
-                </div>
-                <span>
-                  {points ? unit(me.points, 'pt') : unit(me.wins, 'win')}
-                  <small>{number(Math.round((100 * me.wins) / me.games))}% wins</small>
-                </span>
-              </div>
-            )}
             {!me &&
               result.minimum > 1 &&
               (result.qualifyingGames === undefined ? (
@@ -202,44 +253,58 @@ export function Leaderboard({ initial = 'all' }: { initial?: Division }) {
                   />
                 </div>
               ))}
-            <RankingHelp result={result} />
             {result.rows.length ? (
-              <ol className="leagueRows" aria-label="Top players">
+              <ol className="leagueRows" aria-label="Top players" ref={list}>
                 {result.rows.map((x, i) => {
-                  const [name, tag] = x.alias.split(' · ')
-                  return (
+                  const step = i < 3
+                  const label = (x.tied ? 'Tied rank ' : 'Rank ') + number(x.place)
+                  const own = x.self ? ' myself' : ''
+                  const title = (
+                    <b className="rankName" title={x.name}>
+                      <bdi>{x.name}</bdi> {x.tag && !step && <span className="rankTag">· {x.tag}</span>}
+                    </b>
+                  )
+                  const score = (
+                    <strong>
+                      {number(points ? x.points : x.wins)}
+                      <small>
+                        {points ? (x.points === 1 ? 'pt' : 'pts') : x.wins === 1 ? 'win' : 'wins'}
+                      </small>
+                    </strong>
+                  )
+                  const second = points ? unit(x.wins, 'win') : unit(x.points, 'pt')
+                  return step ? (
                     <li
-                      key={x.alias + '-' + i}
+                      key={x.key}
+                      data-key={x.key}
                       value={x.place}
-                      className={'medal' + x.place + (x.self ? ' myself' : '')}
+                      className={'step metal' + Math.min(x.place, 4) + own}
                     >
-                      <b
-                        className="placeNo"
-                        role="img"
-                        aria-label={(x.tied ? 'Tied rank ' : 'Rank ') + number(x.place)}
-                      >
-                        {x.place === 1 && !x.tied ? (
-                          <Crown aria-hidden size={22} />
-                        ) : (
-                          (x.tied ? '=' : '') + number(x.place)
-                        )}
+                      <span className="metalRing">
+                        <Avatar i={x.avatar} photo={x.photo} />
+                      </span>
+                      <b className={'finishPlace metal' + Math.min(x.place, 4)} role="img" aria-label={label}>
+                        {x.tied ? '=' + number(x.place) : placeLabel(x.place)}
                       </b>
-                      <Avatar i={x.avatar} />
                       <div>
-                        <b>
-                          {name} <span className="rankTag">· {tag}</span>
-                        </b>
+                        {title}
+                        <small>{second}</small>
+                      </div>
+                      {score}
+                    </li>
+                  ) : (
+                    <li key={x.key} data-key={x.key} value={x.place} className={own.trim() || undefined}>
+                      <b className="placeNo" role="img" aria-label={label}>
+                        {(x.tied ? '=' : '') + number(x.place)}
+                      </b>
+                      <Avatar i={x.avatar} photo={x.photo} />
+                      <div>
+                        {title}
                         <small>
-                          {points ? unit(x.wins, 'win') : unit(x.points, 'pt')} · {unit(x.games, 'game')} ·{' '}
-                          {unit(x.captures, 'capture')}
+                          {second} · {unit(x.games, 'game')} · {unit(x.captures, 'capture')}
                         </small>
                       </div>
-                      <strong>
-                        {number(points ? x.points : x.wins)}
-                        <small>
-                          {points ? (x.points === 1 ? 'pt' : 'pts') : x.wins === 1 ? 'win' : 'wins'}
-                        </small>
-                      </strong>
+                      {score}
                     </li>
                   )
                 })}
@@ -258,9 +323,71 @@ export function Leaderboard({ initial = 'all' }: { initial?: Division }) {
                 <p>{start}</p>
               </div>
             )}
+            <RankingHelp result={result} />
           </>
         )}
       </div>
+      {!error && result?.enabled && me && (
+        <div className="myRank">
+          {result.shown && !me.tag && !noticed && (
+            <div className="rankNotice" role="status">
+              <span>Other players can see your name and photo here.</span>
+              <button
+                type="button"
+                className="plateButton"
+                disabled={plate.busy}
+                onClick={() => {
+                  seen()
+                  plate.choose(false)
+                }}
+              >
+                <EyeOff aria-hidden="true" />
+                <span>Hide me</span>
+              </button>
+              <button type="button" className="plateButton" onClick={seen}>
+                Got it
+              </button>
+            </div>
+          )}
+          <div className="myPlace">
+            <strong role="img" aria-label={(me.tied ? 'Tied rank ' : 'Rank ') + number(me.place)}>
+              {(me.tied ? '=' : '#') + number(me.place)}
+            </strong>
+            <Avatar i={me.avatar} photo={me.photo} />
+            <div>
+              <b>Your rank</b>
+              <small className="rankName">
+                <bdi>{me.name}</bdi>
+                {me.tag && ' · ' + me.tag}
+              </small>
+            </div>
+            {(noticed || !result.shown || !!me.tag) && (
+              <button
+                type="button"
+                className="plateButton"
+                disabled={plate.busy}
+                aria-label={result.shown ? 'Hide my name and photo' : 'Show my name and photo'}
+                onClick={() => {
+                  seen()
+                  plate.choose(!result.shown)
+                }}
+              >
+                {result.shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                <span>{result.shown ? 'Hide me' : 'Show me'}</span>
+              </button>
+            )}
+            <span className="myScore">
+              {points ? unit(me.points, 'pt') : unit(me.wins, 'win')}
+              <small>{number(Math.round((100 * me.wins) / me.games))}% wins</small>
+            </span>
+          </div>
+          {plate.failed && (
+            <small className="plateFailed" role="alert">
+              Could not save. Try again.
+            </small>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -924,3 +924,13 @@
   border: 1px solid #ffc95c8c;
   background: #3a2d4c;
 }
+
+/* A finished player's place hangs from their picture, in every layout. */
+.playing .portrait .finishPlace {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  z-index: 1;
+  translate: -50% 0;
+  font-size: clamp(9px, 0.72em, 13px);
+}

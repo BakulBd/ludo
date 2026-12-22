@@ -68,6 +68,7 @@ dialog[open] section:has(.league) .close {
   font-variant-numeric: tabular-nums;
 }
 .leagueBody {
+  container-type: inline-size;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -191,7 +192,6 @@ dialog[open] section:has(.league) .close {
 .divisions button[aria-pressed='false']:hover {
   background: #e6e6ff10;
 }
-.myPlace,
 .rankProgress {
   padding: 10px 12px;
   background: linear-gradient(110deg, #234756, #25244c);
@@ -290,30 +290,16 @@ dialog[open] section:has(.league) .close {
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
 }
 .leagueRows li {
-  --medal: #d5d6f4;
+  grid-column: 1 / -1;
   min-width: 0;
   border-radius: 14px;
   border: 1px solid #bcbfff21;
-  padding: 9px 10px;
+  padding: 8px 12px 8px 8px;
   background: #151731;
-}
-.leagueRows .medal1 {
-  --medal: #ffe497;
-  background: linear-gradient(108deg, #63412e, #30213c 85%);
-  border-color: #eeb95485;
-}
-.leagueRows .medal2 {
-  --medal: #dfe8ff;
-  background: linear-gradient(108deg, #3b446b, #201f41);
-  border-color: #d8deff45;
-}
-.leagueRows .medal3 {
-  --medal: #ffba86;
-  background: linear-gradient(108deg, #58363d, #251c3b);
-  border-color: #ffb28540;
 }
 .leagueRows .myself {
   border-color: #72edd380;
@@ -322,54 +308,194 @@ dialog[open] section:has(.league) .close {
 .leagueRows li > div {
   min-width: 0;
 }
-.leagueRows .rankTag {
+.leagueRows b {
+  overflow-wrap: anywhere;
+}
+.rankName {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rankTag {
   color: #d2d3ef;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
-.leagueRows b {
-  overflow-wrap: anywhere;
-}
 .leagueRows .avatar {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #d5d6f470,
+    0 4px 5px #08081b90;
+}
+.leagueRows strong {
+  flex: none;
+  margin-left: auto;
+  color: #f1f0ff;
+  font-size: 18px;
+  line-height: 1.15;
+  text-align: center;
+}
+.placeNo {
+  flex: none;
+  width: 32px;
+  color: #d5d6f4;
+  font: 850 16px/1 var(--round);
+  text-align: center;
+}
+/* The first three stand on steps: second, first, third from the left. */
+.leagueRows .step {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: center;
+}
+.leagueRows .step:first-child {
+  grid-column: 2;
+}
+.leagueRows .step:nth-child(3) {
+  grid-column: 3;
+}
+.step .metalRing {
+  --photo: clamp(54px, 17cqw, 74px);
+  width: var(--photo);
+  height: var(--photo);
+  flex: none;
+}
+.step:first-child .metalRing {
+  --photo: clamp(68px, 23cqw, 102px);
+  padding: 4px;
+}
+.leagueRows .step .avatar {
+  width: 100%;
+  height: 100%;
+}
+.step .finishPlace {
+  position: relative;
+  width: auto;
+  margin-top: -0.8em;
+  font-size: 15px;
+}
+.step:first-child .finishPlace {
+  font-size: 18px;
+}
+.leagueRows .step > div {
+  width: 100%;
+  padding: 5px 3px 7px;
+}
+.leagueRows .step strong {
+  width: 100%;
+  margin: 0;
+  padding: 7px 2px 6px;
+  color: var(--shine);
+  background: linear-gradient(color-mix(in srgb, var(--shade) 62%, #1c1838), #1b1938 88%);
+  border-radius: 12px 12px 4px 4px;
+  box-shadow:
+    inset 0 2px var(--metal),
+    inset 0 0 0 1px #ffffff12;
+}
+.leagueRows .step:nth-child(2) strong {
+  padding-bottom: 14px;
+}
+.leagueRows .step:first-child strong {
+  padding: 10px 2px 28px;
+  font-size: 24px;
+}
+.leagueRows .step strong small {
+  display: inline;
+  margin-left: 3px;
+  color: inherit;
+}
+.leagueRows .step.myself .rankName {
+  color: #8ff7e2;
+}
+/* The player's own place stays in view under the list. */
+.myRank {
+  flex: none;
+  margin: -2px calc(-1 * var(--rank-pad)) 0;
+  padding: 9px var(--rank-pad) calc(var(--rank-pad) * 0.7);
+  border-top: 1px solid #74f4da4d;
+  background: linear-gradient(100deg, #1d4149, #22214a);
+}
+.rankNotice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #ffffff1c;
+}
+.league .rankNotice span {
+  flex: 1 1 270px;
+  color: #eefbff;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.myPlace > div {
+  min-width: 0;
+  flex: 1;
+}
+.myPlace .avatar {
   width: 36px;
   height: 36px;
   flex: none;
   border-radius: 50%;
-  box-shadow:
-    0 0 0 1px var(--medal),
-    0 4px 5px #08081b90;
+  object-fit: cover;
 }
-.leagueRows strong,
-.placeNo {
-  color: var(--medal);
-  font-size: 18px;
-  text-align: center;
-}
-.leagueRows strong {
-  margin-left: auto;
-}
-.placeNo {
-  width: 32px;
+.plateButton {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 11px;
+  border: 1px solid #ffffff3b;
+  border-radius: 99px;
+  color: #e9fffb;
+  background: #ffffff14;
+  font-size: 13px;
+  font-weight: 800;
 }
-.leagueRows .placeNo {
-  font: 850 16px/1 var(--round);
+.plateButton:hover {
+  background: #ffffff26;
 }
-.leagueRows .placeNo svg {
-  vertical-align: middle;
+.plateButton svg {
+  width: 16px;
+  height: 16px;
 }
-.leagueRows :is(.medal1, .medal2, .medal3) .placeNo {
-  font-size: 18px;
+/* Shapes of the coming rows, so nothing jumps when scores arrive. */
+.rankSkeleton {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: end;
+  gap: 9px;
 }
-.leagueRows strong {
-  flex: none;
-  line-height: 1.15;
+.rankSkeleton i {
+  height: 118px;
+  border-radius: 14px;
+  background: linear-gradient(100deg, #ffffff0d 30%, #ffffff1f 50%, #ffffff0d 70%) 0 0 / 260% 100%;
 }
-.placeNo svg,
-.leagueEmpty svg {
-  fill: currentColor;
+.rankSkeleton i:nth-child(2) {
+  height: 158px;
+}
+.rankSkeleton i:nth-child(n + 4) {
+  grid-column: 1 / -1;
+  height: 56px;
 }
 .leagueEmpty {
   text-align: center;
@@ -448,15 +574,21 @@ dialog[open] section:has(.league) .close {
   }
 }
 @media (max-width: 360px) {
-  .leagueRows li,
+  .leagueRows li:not(.step),
   .myPlace {
     gap: 6px;
-    padding: 8px;
     font-size: 13px;
   }
-  .leagueRows .avatar {
-    width: 27px;
-    height: 27px;
+  .leagueRows .step {
+    font-size: 13px;
+  }
+  .leagueRows .avatar,
+  .myPlace .avatar {
+    width: 30px;
+    height: 30px;
+  }
+  .myPlace .plateButton span {
+    display: none;
   }
   .league small,
   .divisions button {
@@ -466,11 +598,11 @@ dialog[open] section:has(.league) .close {
   .league .leagueTitle h2 {
     font-size: 17px;
   }
-  .leagueRows .placeNo {
-    width: 27px;
+  .placeNo {
+    width: 25px;
   }
   .divisions button small,
-  .leagueRows .rankTag {
+  .rankTag {
     font-size: 11px;
   }
   .rankHelp summary,
@@ -498,9 +630,9 @@ dialog[open] section:has(.league) .close {
   .leagueRows strong {
     font-size: 16px;
   }
-  .leagueRows li {
+  .leagueRows li:not(.step) {
     gap: 6px;
-    padding: 9px 6px;
+    padding: 8px 6px;
   }
   .rankExample {
     font-size: 12px;
@@ -510,17 +642,29 @@ dialog[open] section:has(.league) .close {
   .divisions {
     grid-template-columns: 1fr 1fr;
   }
-  .leagueRows .avatar,
+  .leagueRows li:not(.step) .avatar,
+  .myPlace .avatar,
   .leagueEmpty div {
     display: none;
   }
-  .leagueRows li,
+  .leagueRows li:not(.step),
   .myPlace {
     flex-wrap: wrap;
   }
-  .leagueRows li div {
+  .leagueRows li:not(.step) div {
     flex: 1;
     min-width: 55px;
+  }
+  .step .metalRing,
+  .step:first-child .metalRing {
+    --photo: 42px;
+  }
+  .leagueRows .step strong small {
+    display: none;
+  }
+  .myPlace .plateButton {
+    min-height: 32px;
+    padding: 0 8px;
   }
   .leagueRows small {
     font-size: 10px;
@@ -612,10 +756,6 @@ dialog[open] section:has(.league) .close {
   .league {
     gap: 9px;
   }
-  .myPlace div {
-    overflow-wrap: anywhere;
-    min-width: 0;
-  }
 }
 @media (max-height: 440px) {
   .league {
@@ -642,8 +782,11 @@ dialog[open] section:has(.league) .close {
   .divisions button small {
     font-size: 11px;
   }
-  .myPlace {
-    padding-block: 6px;
+  .myRank {
+    padding-block: 4px;
+  }
+  .plateButton {
+    min-height: 34px;
   }
   .leagueEmpty > div {
     display: none;
@@ -671,6 +814,9 @@ dialog[open] section:has(.league) .close {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  body:not(:has(.reduce)) .rankSkeleton i {
+    animation: rankWait 1.3s linear infinite;
+  }
   body:not(:has(.reduce)) :is(.leagueRows li, .leagueEmpty i) {
     animation: riseRank 0.28s ease-out both;
   }
@@ -683,66 +829,18 @@ dialog[open] section:has(.league) .close {
     animation-delay: 0.1s;
   }
 }
+@keyframes rankWait {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -130% 0;
+  }
+}
 @keyframes riseRank {
   from {
     opacity: 0;
     transform: translateY(7px);
-  }
-}
-/* The result keeps the same badge next to the name without covering the avatar. */
-.score .finishPlace {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-  min-width: 28px;
-  text-align: center;
-  background: linear-gradient(#d5d4ef, #9b9cc8);
-  color: #161332;
-  font-size: clamp(10px, 1.5vw, 12px);
-  font-weight: 950;
-  line-height: 1.2;
-  padding: 3px 5px;
-  border-radius: 6px;
-  box-shadow:
-    inset 0 1px #fff9,
-    0 1px 0 1px #10112f;
-  pointer-events: none;
-}
-.score .finishPlace.p1 {
-  background: linear-gradient(#fff2a2, #ffb12e);
-  color: #422107;
-}
-.score .finishPlace.p2 {
-  background: linear-gradient(#fff, #b8cef6);
-}
-.score .finishPlace.p3 {
-  background: linear-gradient(#ffd1ab, #d48152);
-  color: #30141d;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .app:not(.reduce) .finishPlace {
-    animation: placePop 0.48s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
-  }
-}
-@keyframes turnWave {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(1.11);
-  }
-}
-@keyframes placePop {
-  0% {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.56);
-  }
-  100% {
-    transform: translateY(0) scale(1);
   }
 }
 .app.waiting .leagueLink {

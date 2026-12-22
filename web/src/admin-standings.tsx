@@ -12,6 +12,7 @@ export function RankingPanel({
   const [busy, wait] = useState(false)
   const [notice, say] = useState('')
   const [page, select] = useState(0)
+  const [rename, startRename] = useState<{ id: number; name: string; photo: boolean; old: boolean }>()
   const division = report?.division ?? 'all'
   const number = (n: number) => n.toLocaleString('en')
   async function load(n: number, cmd?: object, filter: Division = division) {
@@ -32,6 +33,7 @@ export function RankingPanel({
       set(fresh)
       select(n)
       edit(undefined)
+      startRename(undefined)
       say(message)
     } catch {
       say('Refresh to check the latest scores.')
@@ -174,7 +176,12 @@ export function RankingPanel({
                     </span>{' '}
                     <bdi>{x.label}</bdi>
                   </b>
-                  <small>{x.alias}</small>
+                  <small>
+                    {'Shown as '}
+                    <bdi>{x.name}</bdi>
+                    {x.tag && ' · ' + x.tag}
+                    {x.private ? ' · Hidden by the player' : x.renamed ? ' · Name replaced' : ''}
+                  </small>
                 </div>
                 <div>
                   {number(x.points)} {x.points === 1 ? 'pt' : 'pts'}
@@ -184,24 +191,87 @@ export function RankingPanel({
                     {x.captures === 1 ? 'capture' : 'captures'}
                   </small>
                 </div>
-                <button
-                  disabled={busy}
-                  className="back"
-                  onClick={() => {
-                    if (
-                      confirm(
-                        x.alias +
-                          ' · ' +
-                          (x.hidden
-                            ? 'Show scores in all modes again?'
-                            : 'Hide across all modes for seven days?'),
+                <div className="rankActions">
+                  <button
+                    disabled={busy}
+                    className="back"
+                    aria-expanded={rename?.id === x.id}
+                    onClick={() =>
+                      startRename(
+                        rename?.id === x.id
+                          ? undefined
+                          : { id: x.id, name: x.renamed ?? '', photo: !!x.photo, old: !!x.renamed },
                       )
-                    )
-                      run(page, { cmd: 'visibility', id: x.id, hidden: !x.hidden })
-                  }}
-                >
-                  {x.hidden ? 'Restore' : 'Hide'}
-                </button>
+                    }
+                  >
+                    Replace name
+                  </button>
+                  <button
+                    disabled={busy}
+                    className="back"
+                    onClick={() => {
+                      if (
+                        confirm(
+                          x.name +
+                            ' · ' +
+                            (x.hidden
+                              ? 'Show scores in all modes again?'
+                              : 'Hide in all modes until you restore this player?'),
+                        )
+                      )
+                        run(page, { cmd: 'visibility', id: x.id, hidden: !x.hidden })
+                    }}
+                  >
+                    {x.hidden ? 'Restore' : 'Hide'}
+                  </button>
+                </div>
+                {rename?.id === x.id && (
+                  <form
+                    className="rankRename"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      run(page, {
+                        cmd: 'rename',
+                        id: x.id,
+                        name: rename.name.trim(),
+                        photo: rename.photo,
+                      })
+                    }}
+                  >
+                    <label>
+                      New name on the leaderboard
+                      <input
+                        autoFocus
+                        maxLength={24}
+                        value={rename.name}
+                        onChange={(e) => startRename({ ...rename, name: e.target.value })}
+                      />
+                    </label>
+                    <label className="rankPhoto">
+                      <input
+                        type="checkbox"
+                        checked={rename.photo}
+                        onChange={(e) => startRename({ ...rename, photo: e.target.checked })}
+                      />
+                      Keep the photo
+                    </label>
+                    <div className="ops">
+                      <button className="gold" disabled={busy || !rename.name.trim()}>
+                        Save name
+                      </button>
+                      {rename.old && (
+                        <button
+                          type="button"
+                          className="back"
+                          disabled={busy}
+                          onClick={() => run(page, { cmd: 'rename', id: x.id, name: null, photo: true })}
+                        >
+                          Use own name
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                )}
               </div>
             ))}
             {!report.total && <small>No eligible matches in this period.</small>}

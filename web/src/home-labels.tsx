@@ -1,5 +1,6 @@
 import { marks, type Game } from '../../shared/game.ts'
-import { placeLabel, placeOf } from '../../shared/standings.ts'
+import { placeOf } from '../../shared/standings.ts'
+import { Medal } from './medal.tsx'
 import './home-labels.css'
 
 // Keep positions in board units. The camera uses an orthographic projection.
@@ -52,7 +53,9 @@ export function HomeLabels({
         const name = homeNames?.[seat]
         if (!name) return null
         const corner = (seat + rot) % 4
+        const team = game.mode === 'teams'
         const place = shownPlace(game, seat, !!settling)
+        const medal = place > 0 && (!team || place === 1)
         const current = game.phase !== 'finished' && active === seat
         return (
           <span
@@ -60,11 +63,11 @@ export function HomeLabels({
             className={'yardLabel c' + seat}
             data-corner={corner}
             data-active={current || undefined}
-            data-place={place || undefined}
+            data-place={medal ? place : undefined}
             style={homeCenter(corner, !!game.rules.sprint, flat, top)}
           >
-            {place ? (
-              <span className={'finishPlace p' + place}>{placeLabel(place)}</span>
+            {medal ? (
+              <Medal place={place} team={team} />
             ) : current ? (
               <span className="yardPointer" />
             ) : (

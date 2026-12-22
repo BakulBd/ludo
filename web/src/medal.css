@@ -1,0 +1,92 @@
+/* Polished metals. A dark band under a bright one reads as a reflection. */
+.metal1 {
+  --shine: #fffbdc;
+  --metal: #ffd55f;
+  --shade: #e09a28;
+  --rim: #8a5410;
+  --ink: #3d2204;
+}
+.metal2 {
+  --shine: #ffffff;
+  --metal: #d8e3f3;
+  --shade: #9fb1cc;
+  --rim: #566a88;
+  --ink: #1b2438;
+}
+.metal3 {
+  --shine: #ffeadb;
+  --metal: #f0ab7c;
+  --shade: #cf8150;
+  --rim: #74381a;
+  --ink: #331306;
+}
+.metal4 {
+  --shine: #ecebfb;
+  --metal: #b9b9d6;
+  --shade: #9292b6;
+  --rim: #474668;
+  --ink: #17162e;
+}
+.finishPlace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  flex: none;
+  min-width: 2.1em;
+  padding: 0.1em 0.45em;
+  border-radius: 0.55em;
+  color: var(--ink);
+  background: linear-gradient(174deg, var(--shine), var(--metal) 40%, var(--shade) 54%, var(--metal) 88%);
+  box-shadow:
+    inset 0 0 0 max(0.6px, 0.06em) var(--rim),
+    inset 0 max(1px, 0.13em) 0 -0.02em #ffffffb0,
+    0 0.1em 0.2em #0208208c;
+  font-family: var(--round);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.finishPlace svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app:not(.reduce) .finishPlace {
+    animation: medalIn 0.46s cubic-bezier(0.2, 0.9, 0.3, 1.45) both;
+  }
+}
+@keyframes medalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+}
+/* A ring of the same metal around a photo. */
+.metalRing {
+  display: grid;
+  padding: max(3px, 0.055em);
+  border-radius: 50%;
+  background: conic-gradient(
+    from 210deg,
+    var(--shade),
+    var(--shine) 14%,
+    var(--metal) 27%,
+    var(--shade) 43%,
+    var(--metal) 58%,
+    var(--shine) 70%,
+    var(--shade)
+  );
+  box-shadow:
+    0 0 0 1px var(--rim),
+    0 5px 14px #02041f99;
+}
+.metalRing .avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #1b1026a0;
+}
