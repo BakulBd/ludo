@@ -184,7 +184,7 @@ export function adminAuth(
       return res.sendStatus(403)
     const risky =
       write &&
-      (['/policy', '/match', '/defaults', '/erase', '/standings'].includes(path) ||
+      (['/policy', '/match', '/defaults', '/erase', '/standings', '/ban', '/unban'].includes(path) ||
         (path === '/manage' && ['revoke', 'clear', 'close'].includes(cmd)))
     if (risky && user.verified <= clock()) return res.sendStatus(428)
     if (write && (risky || moderate)) {
@@ -234,5 +234,5 @@ export function adminAuth(
   const failed = db.prepare(
     "SELECT count(*) AS n FROM admin_signins WHERE stamp>? AND result<>'ok' AND result<>'confirmed'",
   )
-  return { active, clean, failures: () => Number(failed.get(clock() - 86400000)!.n) }
+  return { active, clean, failures: (ms = 86400000) => Number(failed.get(clock() - ms)!.n) }
 }

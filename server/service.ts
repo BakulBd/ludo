@@ -2,6 +2,8 @@ import { friendlyScores } from './friendly.ts'
 import { nickname, standings } from './standings.ts'
 import { outcomes, cohort, type Cohort } from './outcomes.ts'
 import { erasure } from './erasure.ts'
+import { banRequest, safety, settleRequest } from './safety.ts'
+import { reasonKeys } from '../shared/safety.ts'
 import { adminAuth } from './admin-auth.ts'
 import crypto from 'node:crypto'
 import { spectators, type Waiting } from './spectators.ts'
@@ -44,6 +46,7 @@ import {
   type PlayerStats,
   type Activity,
   reportParts,
+  roomsOpen,
   type ReportPart,
 } from '../shared/protocol.ts'
 const diceSummary = (row: number[]) => row.map((n) => chance(n, row)).join(' / ')
@@ -69,6 +72,7 @@ const schema = z.strictObject({
     'queue',
     'computer',
     'dismiss',
+    'report',
     'activity',
     'profile',
     'chat',
@@ -103,6 +107,11 @@ const schema = z.strictObject({
     .string()
     .regex(/^[a-f0-9]{16}$/)
     .optional(),
+  who: z
+    .string()
+    .regex(/^[a-f0-9]{12}$/)
+    .optional(),
+  reason: z.enum(reasonKeys).optional(),
   avatar: z.int().min(0).max(7).optional(),
   name: nickname.optional(),
   rules: z
@@ -156,6 +165,8 @@ export type RecordRoom = Omit<Room, 'players' | 'game'> & {
   queue?: Waiting[]
   // Room-scoped marks of removed spectators.
   removed?: string[]
+  // Room-scoped marks of players staff muted, so leaving and joining again does not end it.
+  hushed?: string[]
 }
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 const plateSchema = z.strictObject({
@@ -185,6 +196,9 @@ function snapshot(r: RecordRoom) {
 // An opaque hint scoped to the table, verified player and Discord instance.
 // Possession alone can neither claim a seat nor reveal a room code.
 const activitySeat = (r: RecordRoom, uid: string, instance: string) => hash(r.channel + uid + instance)
+// Names the same person in seats and chat, in this room only.
+const whoSent = (sender: string) => hash('who/' + sender).slice(0, 12)
+const who = (r: RecordRoom, uid: string) => whoSent(hash(r.channel + uid))
 function newStats(): PlayerStats[] {
   return seats.map(() => ({
     faces: [0, 0, 0, 0, 0, 0],
@@ -266,6 +280,7 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
       (p) =>
         p && {
           bot: p.bot,
+          who: human(p) ? who(r, p.uid) : undefined,
           avatar: p.avatar ?? 0,
           photo: p.portrait ? photo(p.portrait) : undefined,
           muted: !!p.muted,
@@ -301,6 +316,7 @@ function seatWaiting(r: RecordRoom, now: number) {
       name: next.name,
       avatar: next.avatar,
       portrait: next.portrait,
+      muted: r.hushed?.includes(who(r, next.uid)) || undefined,
       arrival: next.arrival && { ...next.arrival, joinedAt: now },
       host: false,
       vote: false,
@@ -624,6 +640,7 @@ export function service(
     }
     return ++l.n <= n
   }
+  const personOf = (uid: string) => hash('history/' + uid)
   const day = () => Math.floor(clock() / 86400000)
   const counts = outcomes(db, day)
   db.exec('CREATE TABLE IF NOT EXISTS traffic(day INTEGER,source TEXT,n INTEGER,PRIMARY KEY(day,source))')
@@ -641,6 +658,7 @@ export function service(
     erased.clean()
     counts.clean()
     staff.clean()
+    guard.sweep(staff.failures(900000), revision !== 'local')
     for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
     db.prepare('DELETE FROM guests WHERE expires<=?').run(clock())
   }, 60000)
@@ -674,6 +692,8 @@ export function service(
   const discord = discordRoutes(app, origin, clock, allow, discordConfig)
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store')
+    // Has its own checks, because Discord's address may send to it.
+    if (req.path === '/oops') return next()
     if (
       (req.headers.origin && req.headers.origin !== origin) ||
       req.headers['sec-fetch-site'] === 'cross-site'
@@ -794,6 +814,8 @@ export function service(
       if (!getGuest.get(uid, clock())) return next(Error('session'))
       s.data.uid = uid
     }
+    const ban = guard.ban(personOf(s.data.uid))
+    if (ban) return next(Object.assign(Error('banned'), { data: ban }))
     s.data.ip = proxy ? String(s.handshake.headers['x-forwarded-for']).split(',').at(-1) : s.handshake.address
     next()
   })
@@ -907,6 +929,7 @@ export function service(
     }, 150)
   }
   const ladder = standings(app, db, clock, hash, adminEvent, discord.picture, allow, refreshLadder)
+  const guard = safety(app, db, file, origin, clock, hash, allow)
   const erased = erasure(app, db, clock, hash, rooms)
   // Legacy snapshots did not store the collection state. Limit the upgrade to
   // installations without any earlier owner changes to collection or resets.
@@ -929,18 +952,34 @@ export function service(
   })
   app.post('/api/admin/policy', (req, res) => {
     const result = z
-      .strictObject({ accepting: z.boolean(), notice: z.string().trim().max(140), rules: schema.shape.rules })
+      .strictObject({
+        accepting: z.boolean(),
+        notice: z.string().trim().max(140),
+        until: z.int().positive().optional(),
+        maintenance: z
+          .strictObject({ at: z.int().positive(), end: z.int().positive() })
+          .refine(({ at, end }) => end > at && end - at <= 86400000 && at < clock() + week)
+          .optional(),
+        rules: schema.shape.rules,
+      })
       .safeParse(req.body)
     if (!result.success) return res.sendStatus(400)
     db.prepare("INSERT OR REPLACE INTO configuration VALUES('policy',?)").run(JSON.stringify(result.data))
+    const before = policy.maintenance?.at
     policy = result.data
     adminEvent('Orbit', policy.accepting ? 'Open for new rooms' : 'New rooms on hold')
-    io.emit('policy', policy)
+    if (policy.maintenance?.at !== before)
+      adminEvent(
+        'Orbit',
+        policy.maintenance
+          ? 'Maintenance planned · ' + new Date(policy.maintenance.at).toISOString().slice(0, 16) + ' UTC'
+          : 'Maintenance cancelled',
+      )
+    io.emit('policy', policy, clock())
     res.json({ ok: true })
   })
   app.get('/api/admin/outcomes', (_req, res) => res.json(counts.report()))
   app.get('/api/admin/ping', (_req, res) => res.status(204).end())
-  const personOf = (uid: string) => hash('history/' + uid)
   function seatedNow() {
     const seated = new Map<string, { r: RecordRoom; i: number }>()
     for (const r of rooms.values())
@@ -1007,7 +1046,53 @@ export function service(
       subject: key,
       dice: !!key && profiles.list().some((d) => d.subject === key),
       ranking: ladder.about(person),
+      ...guard.about(person),
     } satisfies PersonDetail)
+  })
+  app.get('/api/admin/inbox', (req, res) => res.json(guard.inbox(req.query.done === '1')))
+  app.post('/api/admin/inbox', (req, res) => {
+    const parsed = settleRequest.safeParse(req.body)
+    if (!parsed.success) return res.sendStatus(400)
+    const { kind, id, last } = parsed.data
+    if (!guard.settle(kind, id, last)) return res.sendStatus(409)
+    res.json({ ok: true })
+  })
+  app.get('/api/admin/bans', (_req, res) => res.json({ items: guard.bans() }))
+  // A ban ends every connection of the person and gives up their seats.
+  app.post('/api/admin/ban', (req, res) => {
+    const parsed = banRequest.safeParse(req.body)
+    if (!parsed.success) return res.sendStatus(400)
+    const { player, days, reason } = parsed.data
+    const row = db.prepare('SELECT person,username,name FROM match_players WHERE id=?').get(player)
+    if (!row) return res.sendStatus(404)
+    const person = String(row.person)
+    const name = String(row.username ?? row.name)
+    const notice = guard.block(person, name, days, reason)
+    for (const s of io.sockets.sockets.values()) {
+      if (personOf(s.data.uid) !== person) continue
+      s.emit('banned', notice)
+      s.disconnect(true)
+    }
+    for (const live of [...rooms.values()]) {
+      const line = live.queue?.filter((w) => personOf(w.uid) !== person)
+      if (line?.length !== live.queue?.length) live.queue = line
+      const i = live.players.findIndex((p) => p && !p.left && human(p) && personOf(p.uid) === person)
+      if (i < 0) continue
+      const r = structuredClone(live)
+      apply(r, i, { cmd: 'leave', action: randomUUID() }, clock())
+      reconcile(r, clock(), retention)
+      commit(r)
+    }
+    adminEvent('Orbit', 'Banned · ' + name + ' · ' + (days ? days + ' days' : 'permanent'))
+    res.json({ ok: true })
+  })
+  app.post('/api/admin/unban', (req, res) => {
+    const parsed = z.strictObject({ id: z.int().positive() }).safeParse(req.body)
+    if (!parsed.success) return res.sendStatus(400)
+    const name = guard.unblock(parsed.data.id)
+    if (name === undefined) return res.sendStatus(404)
+    adminEvent('Orbit', 'Ban lifted' + (name && ' · ' + name))
+    res.json({ ok: true })
   })
   app.get('/api/admin/activity', (req, res) => {
     const parsed = z
@@ -1077,6 +1162,7 @@ export function service(
       guests: wants('totals') ? db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n : 0,
       diceDefaults: owner && wants('dice') ? profiles.list() : [],
       failedSignIns: owner ? staff.failures() : 0,
+      inbox: owner ? guard.count() : 0,
       tables: {
         open: all.length,
         playing: all.filter((r) => r.game && r.game.phase !== 'finished').length,
@@ -1232,6 +1318,11 @@ export function service(
     } else commit(r)
     return res.json({ ok: true })
   })
+  function hush(r: RecordRoom, p: Guest, muted: boolean) {
+    const mark = who(r, p.uid)
+    p.muted = muted
+    r.hushed = [...(r.hushed ?? []).filter((x) => x !== mark), ...(muted ? [mark] : [])].slice(-64)
+  }
   app.post('/api/admin/manage', (req, res) => {
     const result = z
       .strictObject({
@@ -1344,10 +1435,11 @@ export function service(
       reconcile(r, now, retention)
       commit(r)
     } else if (cmd === 'muteAll' || cmd === 'unmuteAll') {
-      for (const p of r.players) if (p) p.muted = cmd === 'muteAll'
+      for (const p of r.players) if (p && human(p)) hush(r, p, cmd === 'muteAll')
+      if (cmd === 'unmuteAll') delete r.hushed
       commit(r)
     } else if (cmd === 'close') {
-      io.to(code).emit('gone', code)
+      io.to(code).emit('gone', code, 'closed')
       io.in(code).socketsLeave(code)
       remove(code)
     } else if (cmd === 'clear') {
@@ -1357,7 +1449,7 @@ export function service(
     } else if (cmd === 'mute') {
       const p = r.players[a]
       if (!p || !human(p)) return res.sendStatus(409)
-      p.muted = !p.muted
+      hush(r, p, !p.muted)
       commit(r)
     } else {
       if (r.game) return res.sendStatus(409)
@@ -1381,6 +1473,10 @@ export function service(
           })
         } else {
           r.players[a] = null
+          for (const id of io.sockets.adapter.rooms.get(code) ?? []) {
+            const s = io.sockets.sockets.get(id)
+            if (s?.data.uid === p.uid) s.emit('gone', code, 'removed')
+          }
           if (cmd === 'revoke') {
             db.prepare('DELETE FROM guests WHERE uid=?').run(p.uid)
             profiles.forget(p.uid)
@@ -1632,7 +1728,8 @@ export function service(
         reconcile(r, now, retention)
       }
       commit(r)
-    } catch {
+    } catch (e) {
+      guard.fault('Room timer', e)
       // Timers run outside any request. A failure must never stop the process or freeze the room:
       // keep the last committed state and try again shortly.
       console.error('Room timer failed')
@@ -1684,9 +1781,10 @@ export function service(
     reconcile(r, now, retention)
     commit(r, undefined, undefined, true)
   }
+  guard.sweep(0, false)
   io.on('connection', (s) => {
     metrics.connect(s)
-    s.emit('policy', policy)
+    s.emit('policy', policy, clock())
     const { uid, ip } = s.data
     const anotherTab = (code: string) =>
       Array.from(io.sockets.adapter.rooms.get(code) || []).some(
@@ -1895,6 +1993,29 @@ export function service(
           code = seatNow(live, now) ?? code
           return reply()
         }
+        // Players and spectators may report anybody seated here, also somebody who just left.
+        if (q.cmd === 'report') {
+          const r = q.code && (s.rooms.has(q.code) || s.data.spectating === q.code) && rooms.get(q.code)
+          const target = r && r.players.find((p) => p && human(p) && who(r, p.uid) === q.who)
+          if (!r || !target || !q.reason || target.uid === uid) return reply('invalid')
+          if (!allow('report' + uid, 5, 600000) || !allow('reports' + ip, 30, 600000)) return reply('slow')
+          const person = personOf(target.uid)
+          const row = db
+            .prepare('SELECT username,name FROM match_players WHERE parent=? AND person=?')
+            .get(r.historyId ?? 0, person)
+          guard.report(
+            personOf(uid),
+            {
+              person,
+              name: String(row?.username ?? row?.name ?? archivedName(target)),
+              avatar: target.avatar,
+              room: r.code,
+              round: r.historyId ?? 0,
+            },
+            q.reason,
+          )
+          return ack({ time: now })
+        }
         if (s.data.spectating) return reply('observer')
         let previous: RecordRoom | undefined
         let abandoned: RecordRoom | undefined
@@ -2003,7 +2124,7 @@ export function service(
           return reply()
         }
         if (q.cmd === 'create') {
-          if (!policy.accepting) return reply('maintenance')
+          if (!roomsOpen(policy, now)) return reply('maintenance')
           if (
             !allow('new' + ip, 40) ||
             Array.from(rooms.values()).filter((r) => locate(r, uid) >= 0).length >= 8
@@ -2085,6 +2206,7 @@ export function service(
               since: now,
               until: 0,
             }
+            if (r.hushed?.includes(who(r, uid))) r.players[i]!.muted = true
           }
           const p = r.players[i]!
           const updated = identity && (p.name !== identity.name || p.portrait !== identity.portrait)
@@ -2124,6 +2246,7 @@ export function service(
                     ...m,
                     mine: !!m.mine,
                     staff: sender === staffSender || undefined,
+                    who: sender && sender !== staffSender ? whoSent(String(sender)) : undefined,
                     name: member?.name ?? m.name,
                     photo: member?.portrait ? discord.photo(member.portrait) : undefined,
                   }
@@ -2184,6 +2307,7 @@ export function service(
                     avatar,
                     body,
                     seat: i,
+                    who: who(r, uid),
                     mine: peer.data.uid === uid,
                   },
                 })
@@ -2259,6 +2383,7 @@ export function service(
           reply(reason)
         else {
           console.error('Room transaction failed')
+          guard.fault('Command ' + q.cmd, e)
           reply('server')
         }
       }
@@ -2276,13 +2401,26 @@ export function service(
           try {
             reconcile(r, clock(), retention)
             commit(r)
-          } catch {
+          } catch (e) {
             console.error('Room transaction failed')
+            guard.fault('Disconnect', e)
           }
         }
       }
     })
   })
+  app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const status = err instanceof Error && 'status' in err ? Number(err.status) : 500
+    if (!(status >= 400 && status < 500)) {
+      console.error('Request failed')
+      guard.fault('Request ' + (req.route?.path ?? 'unknown'), err)
+    }
+    if (res.headersSent) return next(err)
+    res.sendStatus(status >= 400 && status < 600 ? status : 500)
+  })
+  // Written before the process ends. It is sent after the restart.
+  const crashed = (error: Error) => guard.fault('Server stopped', error)
+  process.on('uncaughtExceptionMonitor', crashed)
   let closing: Promise<void> | undefined
   async function shutdown() {
     // Socket.IO persists the disconnects before starting the closing handshake.
@@ -2292,6 +2430,8 @@ export function service(
     }, 1800).unref()
     clearInterval(sweep)
     clearTimeout(stale)
+    guard.close()
+    process.off('uncaughtExceptionMonitor', crashed)
     watch.stop()
     metrics.close()
     try {

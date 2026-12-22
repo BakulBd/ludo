@@ -130,6 +130,9 @@ dialog section:has(.inviteLink) :is(h2, h3) {
 .inviteSheet .observerToggle input {
   flex: none;
 }
+dialog .inviteLink label {
+  border-bottom: 0;
+}
 .inviteLink label {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -434,8 +437,22 @@ dialog button > svg:not(.avatar) {
   flex: 1;
   margin: 0;
 }
+.takenNote {
+  display: block;
+  margin-top: 4px;
+  color: #a9f3dc;
+  font-size: 14px;
+  line-height: 1.35;
+}
 .nextSeat {
   gap: 7px;
+}
+.nextSeat + .observerLine {
+  margin-top: 12px;
+}
+dialog[open] section:has(.inviteLink) .nextSeat + h3 {
+  margin-top: 16px;
+  min-height: 0;
 }
 .nextSeat.gold.waiting,
 .nextSeat.small {
@@ -552,7 +569,7 @@ dialog button > svg:not(.avatar) {
 }
 .lengths small {
   color: #cfcdf0;
-  font-size: 0.78em;
+  font-size: max(11px, 0.78em);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -574,12 +591,22 @@ dialog button > svg:not(.avatar) {
   font-size: 13px;
   font-weight: 700;
 }
-.allRules .summary {
+:is(.allRules, .matchRules) .summary {
   display: grid;
   gap: 4px;
   margin: 0 0 8px;
   padding: 0 6px 0 22px;
   text-align: left;
+}
+.matchRules {
+  margin-top: 14px;
+  text-align: left;
+}
+.matchRules h4 {
+  margin: 0 0 6px;
+}
+.matchRules li {
+  overflow-wrap: anywhere;
 }
 .computers {
   display: grid;

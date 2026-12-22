@@ -752,7 +752,7 @@
 .seatSource summary {
   justify-content: start;
   gap: 5px;
-  min-height: 30px;
+  min-height: 34px;
   width: fit-content;
 }
 .seatSource .sourceDetails {
@@ -1189,6 +1189,11 @@
   font-size: 14px;
   color: #cdc9ff;
 }
+/* A comfortable area for a finger around a short name. */
+.admin .reviewList header a {
+  margin: -8px -6px;
+  padding: 8px 6px;
+}
 .reviewList time {
   font-size: 12px;
   color: #b1b3d9;
@@ -1375,6 +1380,24 @@
   margin: 0;
   padding: 0;
   text-align: start;
+}
+.admin .elevate form {
+  width: 100%;
+  max-width: none;
+}
+.admin .elevate label {
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  border: 0;
+}
+.admin .elevate h2 {
+  margin: 0;
+  padding: 0;
+  font-size: 24px;
+}
+.admin .elevate p,
+.admin .elevate .back {
+  margin: 0;
 }
 .admin .elevate :is(select, input, button) {
   width: 100%;

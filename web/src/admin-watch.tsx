@@ -4,7 +4,6 @@ import {
   Clock,
   Eye,
   MessageSquare,
-  RefreshCw,
   Search,
   Send,
   ShieldCheck,
@@ -29,7 +28,7 @@ import { Board, Dice, available, boardCorner } from './board.tsx'
 import { Playback } from './playback.ts'
 import { Avatar } from './avatar.tsx'
 import { Emoji } from './reactions.tsx'
-import { address, To } from './admin-shared.tsx'
+import { address, Refresh, To } from './admin-shared.tsx'
 type Shared = { refresh: () => void }
 // Keep the archive and viewer consistent after a moderation action.
 export const moderation = new EventTarget()
@@ -266,17 +265,19 @@ export function ArchiveList(props: Shared & { round?: number; player?: number })
           onChange={(e) => search(e.target.value)}
           aria-label="Search room messages"
           placeholder={
-            props.player
-              ? 'Room code or message'
-              : props.round
-                ? 'Name or message'
-                : 'Room code, saved name or message'
+            props.player ? 'Room code or message' : props.round ? 'Name or message' : 'Search messages'
           }
         />
-        <button className="back" disabled={pending}>
-          {query ? <Search size={17} /> : <RefreshCw size={17} />}
-          {query ? 'Search' : 'Refresh'}
-        </button>
+        {query ? (
+          <button className="back" disabled={pending}>
+            <Search size={17} />
+            Search
+          </button>
+        ) : (
+          <Refresh className="back" size={17}>
+            Refresh
+          </Refresh>
+        )}
       </form>
       {list}
     </>

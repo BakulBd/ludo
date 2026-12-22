@@ -2,6 +2,7 @@ import { useRef, useEffect, useState } from 'react'
 import type { Report, AdminRoom } from '../../shared/protocol.ts'
 import { Health } from './admin-health.tsx'
 import { ChatArchive } from './admin-watch.tsx'
+import { Refresh } from './admin-shared.tsx'
 export function Verification({
   submit,
   done,
@@ -66,11 +67,13 @@ export function StaffView({
   data,
   refresh,
   interrupted,
+  feedback,
   mute,
 }: {
   data: Report
   refresh: () => void
   interrupted: boolean
+  feedback?: { code: string; text: string }
   mute: (r: AdminRoom, seat: number) => void
 }) {
   const mod = data.role === 'moderator'
@@ -78,9 +81,9 @@ export function StaffView({
     <>
       <div className="ops">
         <strong>{mod ? 'Chat moderation' : 'Read only'}</strong>
-        <button className="back" onClick={refresh}>
+        <Refresh className="back" run={refresh}>
           Refresh
-        </button>
+        </Refresh>
       </div>
       <div className="stats">
         {[
@@ -101,6 +104,7 @@ export function StaffView({
           {data.rooms.map((r) => (
             <section key={r.code} className="panel">
               <h3>{r.code}</h3>
+              {feedback?.code === r.code && <small role="status">{feedback.text}</small>}
               {r.players.map(
                 (p, i) =>
                   p && (

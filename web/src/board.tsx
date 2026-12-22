@@ -1,3 +1,4 @@
+import { tellCrash } from './crash.tsx'
 import { HomeLabels, type HomeLabelsProps } from './home-labels.tsx'
 import { Pips, type DiceProps } from './pips.tsx'
 import {
@@ -462,7 +463,8 @@ export class Guard extends Component<{ children: ReactNode; backup: ReactNode; o
   static getDerivedStateFromError() {
     return { bad: true }
   }
-  componentDidCatch() {
+  componentDidCatch(error: unknown) {
+    tellCrash(error)
     this.props.onFallback?.()
   }
   render() {

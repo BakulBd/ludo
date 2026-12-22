@@ -218,7 +218,7 @@ try {
   await admin.locator('.nav-settings').tap()
   await admin.locator('#presetEditor').waitFor()
   await inspect(admin, 'rank-rules')
-  await admin.locator('.presetFields select').selectOption('15')
+  await admin.getByLabel('Decision time').selectOption('15')
   await admin.locator('.saveBar .gold').tap()
   await admin.locator('.saveBar').waitFor({ state: 'detached' })
   await admin.setViewportSize({ width: 1366, height: 800 })

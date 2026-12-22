@@ -2,6 +2,8 @@ import type { Game, Mode, Rules } from './game.ts'
 export type Player = {
   // A computer plays this seat: 0 easy, 1 normal, 2 hard.
   bot?: 0 | 1 | 2
+  // The same person in this room's seats and chat. Means nothing in another room.
+  who?: string
   muted?: boolean
   avatar: number
   photo?: string
@@ -68,6 +70,7 @@ export type Message = {
   body: string
   // Live messages only: the sender's seat, so the board can show the message at that corner.
   seat?: number
+  who?: string
   // Sent by the game's staff from the admin panel, never by a player.
   staff?: true
 }
@@ -78,6 +81,7 @@ export type Cmd =
   | 'queue'
   | 'computer'
   | 'dismiss'
+  | 'report'
   | 'activity'
   | 'profile'
   | 'chat'
@@ -105,6 +109,8 @@ export type Request = {
   open?: boolean
   quiet?: boolean
   watcher?: string
+  who?: string
+  reason?: import('./safety.ts').Reason
   activitySeat?: string
   v?: number
   id?: string
@@ -127,7 +133,17 @@ export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export function normalize(s: string) {
   return s.trim().split(/[?#]/)[0].replace(/\/$/, '').split('/').pop()!.replace(/[\s-]/g, '').toUpperCase()
 }
-export type Policy = { accepting: boolean; notice: string; rules?: Rules }
+export type Policy = {
+  accepting: boolean
+  notice: string
+  // The announcement disappears at this time.
+  until?: number
+  // New rooms are paused between these times. Open rooms go on.
+  maintenance?: { at: number; end: number }
+  rules?: Rules
+}
+export const roomsOpen = ({ accepting, maintenance: m }: Policy, now: number) =>
+  accepting && !(m && now >= m.at && now < m.end)
 export type ManagedGame = Game & { controls?: import('./odds.ts').MatchControls }
 export type PlayerStats = {
   faces: number[]
@@ -236,6 +252,8 @@ export type Report = {
 
   // Staff sign-ins that failed during the last day.
   failedSignIns: number
+  // Open reports and alerts.
+  inbox: number
   tables: { open: number; playing: number; paused: number }
   rooms: AdminRoom[]
   diceDefaults: DiceDefault[]

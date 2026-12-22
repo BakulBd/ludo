@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { localStart, localKey } from '../web/src/local.ts'
 import { defaults, roll, move, preview } from '../shared/game.ts'
 import { travelMs, flightMs, reboundMs } from '../shared/timing.ts'
@@ -108,27 +108,46 @@ try {
       assert(Math.abs((dest - ref) * 1000 - delta) < 1)
     }
     if (dir) {
-      const samples = await p.evaluate(async (notes) => {
-        const ctx = new OfflineAudioContext(1, 120000, 48000)
-        for (const [hz, ms, duration, end, vol, type] of notes) {
-          // Recorded taps are not part of this preview track.
-          if (type === 'tap' || type === 'clink') continue
-          const o = ctx.createOscillator(),
-            g = ctx.createGain(),
-            t = ms / 1000,
-            len = duration / 1000
-          o.type = type
-          o.frequency.setValueAtTime(hz, t)
-          o.frequency.exponentialRampToValueAtTime(end, t + len)
-          g.gain.setValueAtTime(0.0001, t)
-          g.gain.exponentialRampToValueAtTime(vol, t + 0.006)
-          g.gain.exponentialRampToValueAtTime(0.0001, t + len)
-          o.connect(g).connect(ctx.destination)
-          o.start(t)
-          o.stop(t + len)
-        }
-        return Array.from((await ctx.startRendering()).getChannelData(0))
-      }, tones)
+      const clips = Object.fromEntries(
+        ['tap', 'clink'].map((n) => [n, readFileSync('web/src/audio/' + n + '.mp3', 'base64')]),
+      )
+      const samples = await p.evaluate(
+        async ({ notes, clips }) => {
+          const ctx = new OfflineAudioContext(1, 120000, 48000)
+          const recorded: Record<string, AudioBuffer> = {}
+          for (const [name, data] of Object.entries(clips))
+            recorded[name] = await ctx.decodeAudioData(
+              Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer,
+            )
+          for (const [hz, ms, duration, end, vol, type] of notes) {
+            if (type === 'tap' || type === 'clink') {
+              const s = ctx.createBufferSource(),
+                v = ctx.createGain()
+              s.buffer = recorded[type]
+              s.playbackRate.value = hz / 1000
+              v.gain.value = vol
+              s.connect(v).connect(ctx.destination)
+              s.start(ms / 1000)
+              continue
+            }
+            const o = ctx.createOscillator(),
+              g = ctx.createGain(),
+              t = ms / 1000,
+              len = duration / 1000
+            o.type = type
+            o.frequency.setValueAtTime(hz, t)
+            o.frequency.exponentialRampToValueAtTime(end, t + len)
+            g.gain.setValueAtTime(0.0001, t)
+            g.gain.exponentialRampToValueAtTime(vol, t + 0.006)
+            g.gain.exponentialRampToValueAtTime(0.0001, t + len)
+            o.connect(g).connect(ctx.destination)
+            o.start(t)
+            o.stop(t + len)
+          }
+          return Array.from((await ctx.startRendering()).getChannelData(0))
+        },
+        { notes: tones, clips },
+      )
       writeFileSync(dir + '/' + style + '/sound.f32', new Float32Array(samples))
       for (let i = 0; i < 75; i++) {
         await frame((i * 1000) / 30)
@@ -136,8 +155,6 @@ try {
           const out = document.createElement('canvas')
           out.width = out.height = 576
           const c = out.getContext('2d')!
-          c.fillStyle = '#0c0b24'
-          c.fillRect(0, 0, 576, 576)
           c.drawImage(canvas as HTMLCanvasElement, 8, 8, 560, 560)
           return out.toDataURL().split(',')[1]
         })

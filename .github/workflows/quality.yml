@@ -15,10 +15,10 @@ jobs:
         suite: [screens, mobile, dice, pairs, finish, table, chat, feedback, opponent, skins, capture]
         engine: [chrome]
         include:
-          - {suite: screens, engine: firefox}
-          - {suite: screens, engine: webkit}
-          - {suite: mobile, engine: firefox}
-          - {suite: mobile, engine: webkit}
+          - { suite: screens, engine: firefox }
+          - { suite: screens, engine: webkit }
+          - { suite: mobile, engine: firefox }
+          - { suite: mobile, engine: webkit }
     env:
       ENGINE: ${{ matrix.engine }}
     steps:
@@ -45,6 +45,42 @@ jobs:
           path: |
             docs/screenshots/*.png
             result.log
+          retention-days: 7
+  # Opens every page, dialog and match state at eight sizes and presses every button.
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: solo, part: 1/3 }
+          - { group: solo, part: 2/3 }
+          - { group: solo, part: 3/3 }
+          - { group: online, part: 1/3 }
+          - { group: online, part: 2/3 }
+          - { group: online, part: 3/3 }
+          - { group: watch, part: 1/1 }
+          - { group: admin, part: 1/3 }
+          - { group: admin, part: 2/3 }
+          - { group: admin, part: 3/3 }
+    env:
+      GROUP: ${{ matrix.group }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: SHOTS="$PWD/pictures" npm run test:audit
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: audit-${{ matrix.group }}-${{ strategy.job-index }}
+          path: pictures/*.png
           retention-days: 7
   endurance:
     if: github.event_name == 'workflow_dispatch'

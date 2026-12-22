@@ -24,11 +24,15 @@ export function publicPages(app: Express) {
       ],
       [
         'On your device',
-        'Your browser can save a nickname, avatar choice, language, sound and display settings and the latest local game. The web version caches game files for offline play. A browser guest cookie lasts up to 30 days and lets you reclaim an online seat. Clear site data to remove local saves and cookies. This may prevent reconnection.',
+        'Your browser can save a nickname, avatar choice, sound and display settings, the players you muted and the latest local game. The web version caches game files for offline play. A browser guest cookie lasts up to 30 days and lets you reclaim an online seat. Clear site data to remove local saves and cookies. This may prevent reconnection.',
       ],
       [
         'When you play online',
         'The game server stores your room, seat, moves, timing, results and guest profile to run the game and restore connections. Players in the room see names, avatars, moves, reactions and room chat. Unless viewing is disabled, anyone with the room code can spectate. Spectators see the board, names, avatars and reactions. Everyone in the room sees each spectator’s name and picture, who is waiting for a seat, and the name on a spectator’s emoji. The host can remove a spectator from the room. Spectators cannot read room chat. Administrators can watch live online games and reactions, send messages marked “Orbit staff” and emojis to a table, check connection delays, and read, search or remove in-game room messages for moderation, including after a room closes. The server keeps the latest 12 latency readings per live connection in memory. Anyone you share a browser invite with may forward it.',
+      ],
+      [
+        'Reports, bans and problems',
+        'Players and spectators can report somebody in their room with one of four fixed reasons. A report keeps the time, the room code, the reported name and avatar, and one-way identifiers of both people for 30 days. The reported person is not told who sent it. Administrators can ban a player from online play. A ban keeps the name, the reason, the dates and a one-way identifier until it ends or is lifted. After a deletion request we remove the name and keep the ban. Mute for me stays on your device. If the game crashes, your browser sends the technical error message and its position in our code. It has no name, room or account and is kept for up to 30 days. Administrators can receive a notice about reports and problems in a private Discord channel. It contains counts, never names or messages.',
       ],
       [
         'Room sources',
@@ -48,7 +52,7 @@ export function publicPages(app: Express) {
       ],
       [
         'Hosting and safety',
-        'The server and hosting providers process network addresses and request metadata to deliver the service, limit abuse and diagnose failures. We do not sell player data or use advertising trackers. We may share information when legally required. We use support correspondence to address your request. Avoid putting sensitive information in your name or chat.',
+        'The server and hosting providers process network addresses and request metadata to deliver the service, limit abuse and diagnose failures. The staff panel keeps a log of sign-ins and failed tries for 30 days, with the time, the type of device and a one-way code for the network. We do not sell player data or use advertising trackers. We may share information when legally required. We use support correspondence to address your request. Avoid putting sensitive information in your name or chat.',
       ],
       reporting,
     ]
@@ -67,7 +71,7 @@ export function publicPages(app: Express) {
       ],
       [
         'Chat and moderation',
-        'You are responsible for what you send. You allow us to store and show messages to operate room chat. We may mute players, clear chat, remove seats or restrict access to address abuse or protect the game. See our <a href="/privacy">Privacy Policy</a> for data handling and removal requests.',
+        'You are responsible for what you send. Tap a player’s card, or their picture in the chat, to mute them for yourself or report them. You allow us to store and show messages to operate room chat. We may mute players, clear chat, remove seats or ban players for a time or permanently to address abuse or protect the game. See our <a href="/privacy">Privacy Policy</a> for data handling and removal requests.',
       ],
       [
         'Availability and changes',
@@ -174,7 +178,7 @@ export function publicPages(app: Express) {
 <meta name="theme-color" content="#0c0c29">
 <link rel="icon" href="/orbit.svg"><link rel="apple-touch-icon" sizes="1024x1024" href="/orbit_ludo.png"><link rel="stylesheet" href="/pages.css"></head>
 <body><header><a href="/"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a></header>
-<main>${how ? `<video class="cover" width="640" height="360" muted controls playsinline preload="none" poster="/preview.jpg" aria-label="Orbit Ludo gameplay preview" src="/preview.mp4"></video>` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">Play on Discord ↗</a><a class="install" href="${installLink}">Add to Discord</a></div>` : `<small>${path === '/privacy' ? 'Effective 19 December 2026' : 'Effective 18 December 2026'}</small>`}
+<main>${how ? `<video class="cover" width="640" height="360" muted controls playsinline preload="none" poster="/preview.jpg" aria-label="Orbit Ludo gameplay preview" src="/preview.mp4"></video>` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">Play on Discord ↗</a><a class="install" href="${installLink}">Add to Discord</a></div>` : `<small>Effective 22 December 2026</small>`}
 ${sections.map(([heading, copy], i) => `<section><h2><span aria-hidden="true">0${i + 1}</span>${heading}</h2><p>${copy}</p></section>`).join('')}
 </main><nav><a href="/">Play on web</a><a href="/guide">How to play</a><a href="/discord">Discord</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></body></html>`)
   })

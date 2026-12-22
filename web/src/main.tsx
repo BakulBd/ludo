@@ -45,6 +45,10 @@ import {
   ChevronsRight,
   Volume2,
   VolumeX,
+  Download,
+  Ellipsis,
+  Flag,
+  ShieldAlert,
   Settings,
   Plus,
   LogIn,
@@ -95,10 +99,16 @@ import {
   type Policy,
   type Message,
 } from '../../shared/protocol.ts'
+import { banText, PlayerMenu, storedMutes, storeMutes } from './player-menu.tsx'
+import './safety.css'
+import { install, useInstall, watchInstall } from './install.ts'
+import { Announcement, Upkeep, usePolicy, useUpkeepWarnings } from './upkeep.tsx'
+import { CrashScreen, resumeAfterCrash, watchErrors } from './crash.tsx'
+import type { BanNotice } from '../../shared/safety.ts'
 import { tumbleMs, forcedMoveMs } from '../../shared/timing.ts'
 import { pulse, stopPulse } from './haptics.ts'
 import { buzz } from './soundtrack.ts'
-import { socket, send, fetchMatches } from './net.ts'
+import { connect, socket, send, fetchMatches } from './net.ts'
 import { silence, sound, cue, voice, unlock, muteAudio, onBeat } from './sound.ts'
 import { Emoji, warmEmojis } from './reactions.tsx'
 import { Victory } from './victory.tsx'
@@ -202,6 +212,7 @@ const errors: Record<string, string> = {
   observer: 'Spectators can only watch',
   quiet: 'Spectator reactions are off in this room',
   removed: 'You were removed from this room',
+  closed: 'This room was closed',
   freed: 'The others went on without you. You can join them again or watch.',
   crowd: 'Lots of reactions right now. Try again in a moment.',
   audienceFull: 'The spectator area is full',
@@ -224,6 +235,7 @@ const errors: Record<string, string> = {
   players: 'More players needed',
   name: 'Enter a nickname',
   offline: 'Waiting for reconnection',
+  banned: 'You can’t play online right now',
 }
 function Modal({ close, children, label }: { close: () => void; children: ReactNode; label?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -251,13 +263,18 @@ function Modal({ close, children, label }: { close: () => void; children: ReactN
     <dialog
       ref={ref}
       aria-label={label}
-      onCancel={close}
+      onCancel={(e) => {
+        // The page decides what comes next. It may be another dialog.
+        e.preventDefault()
+        close()
+      }}
+      onClose={close}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}
     >
       <section>
-        <button className="close icon" aria-label={label ? 'Close' : '×'} title={'Close'} onClick={close}>
+        <button className="close icon" aria-label="Close" title="Close" onClick={close}>
           <X />
         </button>
         {children}
@@ -353,7 +370,12 @@ function App() {
     [cookieIssue, setCookieIssue] = useState(false),
     [info, setInfo] = useState<{ mode: string; size: number; started: boolean }>()
   const [showOffline, setShowOffline] = useState(!navigator.onLine)
-  const [policy, setPolicy] = useState<Policy>({ accepting: true, notice: '' })
+  const [{ policy: sentPolicy, skew }, setPolicy] = useState<{ policy: Policy; skew: number }>({
+    policy: { accepting: true, notice: '' },
+    skew: 0,
+  })
+  const installable = useInstall()
+  const policy = usePolicy(sentPolicy, skew)
   const [saved, setSaved] = useState(loadLocal)
   const [offlineReady, cacheReady] = useState(false)
   const [cached3D, setCached3D] = useState(false)
@@ -410,6 +432,7 @@ function App() {
   const self = useRef<Face>(undefined)
   const watching = !!r?.spectating
   const { plan, best } = useQuality(opt.graphics, opt.fps)
+  const [barred, bar] = useState<BanNotice>()
   const [activityStatus, setActivityStatus] = useState(embedded ? 'loading' : '')
   const activityPaused = useRef(false)
   const activityJoin = useRef<(code?: string, newTable?: boolean) => void>(() => {})
@@ -449,6 +472,25 @@ function App() {
   >([])
   const cheerTimers = useRef(new Set<() => void>())
   const lastCheer = useRef({ id: 0, heard: 0 })
+  // People this player does not want to hear from in this room.
+  const [mutes, setMutes] = useState(storedMutes)
+  const silenced = useRef(new Set<string>())
+  silenced.current = new Set(mutes)
+  const [person, setPerson] = useState<{ who: string; chat: boolean }>()
+  function openPerson(who: string) {
+    setPerson({ who, chat: opened.current === 'chat' })
+    setModal('player')
+  }
+  function toggleMute(who: string) {
+    const next = mutes.includes(who) ? mutes.filter((id) => id !== who) : [...mutes, who].slice(-60)
+    setMutes(next)
+    storeMutes(next)
+    const seat = current.current?.players.findIndex((p) => p?.who === who) ?? -1
+    if (seat < 0) return
+    bubbles.current.get(seat)?.()
+    playFx((old) => old.filter((b) => b.i !== seat))
+    setPeeks((old) => old.filter((b) => b.i !== seat))
+  }
   function resetReactions() {
     for (const timer of peekTimers.current.values()) clearTimeout(timer)
     for (const cancel of [...bubbles.current.values(), ...cheerTimers.current]) cancel()
@@ -577,6 +619,9 @@ function App() {
   // reopens the room and the visitor retries from the join form.
   const watchOnly =
     joining && (watchInvite(code) || (!!initial && cn === initial && watchInvite(location.search)))
+  // Every seat is taken or the match runs. Watching is the way in, and the next match has a line.
+  const taken = joining && !!info && (info.started || info.size > 3) && !resume.some((m) => m.code === cn)
+  const viewing = watchOnly || taken
   const local = r?.code === localCode
   const full = useFullscreen(!!r?.game)
   const layout = useLayout()
@@ -653,6 +698,7 @@ function App() {
     clearTimeout(timeout.current)
     timeout.current = window.setTimeout(() => setNotice(''), duration)
   }
+  useUpkeepWarnings(policy.maintenance, skew, !!r?.game && !local, (text) => toast(text, 7000))
   const [lost3D, setLost3D] = useState(false)
   const retries = useRef({ game: '', count: 0 })
   const fallback = useCallback(() => {
@@ -974,6 +1020,19 @@ function App() {
         void init()
       } else void enterActivity(entry)
     }
+    // Stops trying to connect. Playing on this device still works.
+    function barredFrom(notice: BanNotice) {
+      blocked = true
+      clearTimeout(retry)
+      bar(notice)
+      setResume([])
+      if (current.current?.code !== localCode && current.current) home()
+      if (embedded) {
+        activityPaused.current = true
+        joiningActivity = false
+        setActivityStatus('banned')
+      }
+    }
     function recover() {
       if (current.current?.code === localCode) return
       if (renewing) {
@@ -1000,7 +1059,7 @@ function App() {
           const ticket = await activity.access(renewActivity)
           renewActivity = false
           socket.auth = { ticket, context: context() }
-          socket.connect()
+          connect()
           return
         }
         socket.auth = { landing, context: context() }
@@ -1013,7 +1072,7 @@ function App() {
         ) {
           pending = initial
         }
-        if (!socket.connected) socket.connect()
+        if (!socket.connected) connect()
         else if (pending && !current.current) void sync()
       } catch (error) {
         if (embedded) {
@@ -1115,8 +1174,10 @@ function App() {
       .on('latencyProbe', (ack: () => void) => {
         if (typeof ack === 'function') ack()
       })
-      .on('policy', setPolicy)
+      .on('policy', (policy: Policy, now?: number) => setPolicy({ policy, skew: now ? now - Date.now() : 0 }))
+      .on('banned', barredFrom)
       .on('connect', () => {
+        bar(undefined)
         renewing = false
         setCookieIssue(false)
         renewed = false
@@ -1125,7 +1186,8 @@ function App() {
       .on('discord-expired', () => {
         if (embedded) renewActivity = true
       })
-      .on('connect_error', (e) => {
+      .on('connect_error', (e: Error & { data?: unknown }) => {
+        if (e.message === 'banned') return barredFrom(e.data as BanNotice)
         if (embedded && e.message === 'discord') {
           if (renewed) {
             blocked = true
@@ -1168,16 +1230,19 @@ function App() {
           home()
           if (watching) {
             inQueue.current = false
-            if (embedded) setActivityStatus(reason === 'removed' ? 'removed' : 'viewEnded')
-            else toast(reason === 'removed' ? 'removed' : 'Viewing ended')
-          } else if (reason === 'freed') {
-            if (embedded) setActivityStatus('freed')
-            else toast('freed', 7000)
+            const why = reason === 'removed' ? 'removed' : 'viewEnded'
+            if (embedded) setActivityStatus(why)
+            else toast(why)
+          } else if (reason) {
+            // Leaving by yourself needs no words. Everything else does.
+            if (embedded) setActivityStatus(reason)
+            else toast(reason, 7000)
           }
         }
       })
       .on('message', (e: { code: string; message: Message }) => {
         if (e.code !== current.current?.code || e.message.mine || opened.current === 'chat') return
+        if (e.message.who && silenced.current.has(e.message.who)) return
         unseen.current.add(e.message.id)
         mark(unseen.current.size)
         if (document.hidden) return
@@ -1203,6 +1268,7 @@ function App() {
       })
       .on('reaction', ({ code, i, emoji, at }) => {
         if (current.current?.code !== code || document.hidden) return
+        if (silenced.current.has(current.current?.players[i]?.who ?? '')) return
         react(i, emoji, Math.min(200, Math.max(0, at - Date.now() - serverOffset.current)))
       })
       .on('cheer', ({ code, from, emoji, name, at }: Cheer & { code: string }) => {
@@ -1250,6 +1316,10 @@ function App() {
         if (!current.current) activityJoin.current()
       })
     window.addEventListener('orbit-home', init)
+    if (resumeAfterCrash()) {
+      const local = loadLocal()
+      if (local?.game) useLocalGame(local, false)
+    }
     void init()
   }, [])
   useEffect(() => {
@@ -1294,13 +1364,30 @@ function App() {
     setInfo(undefined)
     if (!joining || !valid || r) return
     const controller = new AbortController()
-    fetch('/api/room/' + cn, { signal: controller.signal })
-      .then(async (res) => {
-        if (res.ok) setInfo(await res.json())
-        else toast(res.status === 429 ? 'slow' : 'expired')
-      })
-      .catch(() => {})
-    return () => controller.abort()
+    let timer: number | undefined
+    const look = (again = false) =>
+      fetch('/api/room/' + cn, { signal: controller.signal })
+        .then(async (res) => {
+          if (res.ok) {
+            const room = (await res.json()) as NonNullable<typeof info>
+            setInfo(room)
+            // A seat can open while somebody waits on this page.
+            if (room.started || room.size > 3) timer = window.setTimeout(look, 10000, true)
+          } else if (!again) toast(res.status === 429 ? 'slow' : 'expired')
+          else if (res.status === 429) timer = window.setTimeout(look, 30000, true)
+          else {
+            setInfo(undefined)
+            toast('expired')
+          }
+        })
+        .catch(() => {
+          if (again && !controller.signal.aborted) timer = window.setTimeout(look, 10000, true)
+        })
+    void look()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
   }, [cn, joining, valid, !!r])
   useEffect(() => {
     if (!g || done) return
@@ -1486,7 +1573,7 @@ function App() {
   const leave = (
     <button
       type="button"
-      aria-label={watching ? 'Stop watching' : 'Home'}
+      aria-label={watching ? 'Home · Stop watching' : 'Home'}
       title={watching ? 'Stop watching' : 'Back to home'}
       className="icon goHome"
       onClick={() => {
@@ -1649,6 +1736,7 @@ function App() {
   // The die sits beside whoever plays now, in every mode. On your own turn it moves to the thumb.
   const away = fixed || displayed !== you
   const total = r?.clockPaused ? 60 : r?.paused ? 5 : (g?.rules.seconds ?? 30)
+  const shownPerson = r?.players.findIndex((p) => p && p.who === person?.who) ?? -1
   const playerCards = r && g && (
     <div className="scores">
       {boardOrder.map((i) => {
@@ -1682,6 +1770,14 @@ function App() {
               .filter(Boolean)
               .join(' · ')}
           >
+            {!watching && !local && player.who && i !== me && (
+              <button
+                type="button"
+                className="cardMenu"
+                aria-label={'Options for ' + name(i)}
+                onClick={() => openPerson(player.who!)}
+              />
+            )}
             {watching && (
               <button
                 type="button"
@@ -1709,10 +1805,18 @@ function App() {
               <div className="seatName">
                 <b dir="auto">{name(i)}</b>
                 {i === you && <em>You</em>}
+                {player.who && mutes.includes(player.who) && (
+                  <VolumeX className="mutedMark" role="img" aria-label="Muted for you" />
+                )}
               </div>
               <small>
                 <span className="srOnly">{marks[i] + ' ' + color(i)} · </span>
-                {team && <span className="teamTag">Team {teamName}</span>}
+                {team && (
+                  <span className="teamTag">
+                    <span className="teamWord">Team </span>
+                    {teamName}
+                  </span>
+                )}
                 <span className="tally">
                   <span className="tallyWord">Home </span>
                   {count(g, i)}/{goal(g.rules)}
@@ -2081,7 +2185,9 @@ function App() {
                 ? 'Connecting to your table…'
                 : away
                   ? 'You left the table.'
-                  : errors[activityStatus] || errors.server}
+                  : activityStatus === 'banned' && barred
+                    ? banText(barred)
+                    : errors[activityStatus] || errors.server}
             </p>
             {!loading && (
               <div className="activityMenu">
@@ -2089,11 +2195,11 @@ function App() {
                 {choose && (
                   <button
                     className="gold newTable"
-                    disabled={busy || !policy.accepting}
+                    disabled={busy || !policy.open}
                     onClick={() => activityJoin.current(undefined, true)}
                   >
                     <Plus size={21} aria-hidden="true" />
-                    {policy.accepting ? 'Play new game' : 'New rooms paused'}
+                    {policy.open ? 'Play new game' : 'New rooms paused'}
                   </button>
                 )}
                 {online && !valid && ['full', 'started', 'freed'].includes(activityStatus) && (
@@ -2168,12 +2274,12 @@ function App() {
               ) : (
                 <button
                   className={'icon audienceButton' + (watching ? ' observing' : '')}
-                  aria-label={audienceLabel + ' · ' + viewers}
+                  aria-label={(watching ? 'Watching ' : audienceLabel + ' ') + viewers}
                   title={audienceLabel}
                   onClick={() => setModal('audience')}
                 >
                   {r.locked || r.noSpectators ? <EyeOff /> : <Eye />}
-                  <span>{watching ? 'Watching' : audienceLabel}</span>
+                  <span>{watching ? 'Watching' : audienceLabel}</span>{' '}
                   {(viewers > 0 || watching) && <b>{viewers}</b>}
                 </button>
               )}
@@ -2239,7 +2345,7 @@ function App() {
                     <ArrowLeft />
                     Back
                   </button>
-                  <h2>{watchOnly ? watchLabel : 'Join Room'}</h2>
+                  <h2>{viewing ? watchLabel : 'Join Room'}</h2>
                 </>
               )}
               <form
@@ -2247,7 +2353,7 @@ function App() {
                   e.preventDefault()
                   if (disabled) return
                   if (joining && !valid) return toast('invalid')
-                  if (watchOnly) return spectate(cn)
+                  if (viewing) return spectate(cn)
                   if (!nick.trim()) return toast('name')
                   void act(joining ? 'join' : 'create', {
                     name: nick.trim(),
@@ -2274,11 +2380,17 @@ function App() {
                     {info && (
                       <p>
                         {mode(info.mode === 'teams')} · {info.size}/4 {info.started ? '· Started' : ''}
+                        {taken && !watchOnly && (
+                          <small className="takenNote">
+                            {info.started ? 'The match is on. ' : 'Every seat is taken. '}
+                            Watch now and line up for the next one.
+                          </small>
+                        )}
                       </p>
                     )}
                   </>
                 )}
-                {joining && !watchOnly && info?.mode === 'teams' && (
+                {joining && !viewing && info?.mode === 'teams' && (
                   <div className="tabs">
                     {[0, 1].map((a) => (
                       <button
@@ -2294,7 +2406,25 @@ function App() {
                   </div>
                 )}
                 {!watchOnly && nickname}
-                {cookieIssue ? (
+                {barred ? (
+                  <div className="banNotice" role="alert">
+                    <ShieldAlert aria-hidden="true" />
+                    <div>
+                      {banText(barred)} You can still play on this device.
+                      {barred.until > 0 && (
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new Event('orbit-retry'))}
+                          >
+                            Check again
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ) : cookieIssue ? (
                   <small className="availability" role="alert">
                     Allow cookies to play online and remember your seat.{' '}
                     <button type="button" onClick={() => window.dispatchEvent(new Event('orbit-retry'))}>
@@ -2302,14 +2432,25 @@ function App() {
                     </button>
                   </small>
                 ) : (
-                  (policy.notice || !policy.accepting || showOffline) && (
-                    <small className="availability">
-                      {showOffline
-                        ? joining
-                          ? 'Reconnect to join this room.'
-                          : 'Offline? Choose Pass & play below.'
-                        : policy.notice || 'New rooms are paused'}
-                    </small>
+                  (policy.notice || policy.maintenance || !policy.open || showOffline) && (
+                    <div className="availability">
+                      {showOffline ? (
+                        joining ? (
+                          'Reconnect to join this room.'
+                        ) : (
+                          'You are offline. Play vs Computer or Pass & play.'
+                        )
+                      ) : (
+                        <>
+                          {policy.maintenance && (
+                            <Upkeep key={policy.maintenance.at} {...policy.maintenance} skew={skew} />
+                          )}
+                          {policy.notice
+                            ? policy.notice
+                            : !policy.maintenance && !policy.open && 'New rooms are paused'}
+                        </>
+                      )}
+                    </div>
                   )
                 )}
                 {!joining && resume.length > 0 && (
@@ -2325,11 +2466,13 @@ function App() {
                     Resume Match · {resume.length === 1 ? resume[0].code : resume.length}
                   </button>
                 )}
-                <button className="gold" disabled={disabled || (!joining && !policy.accepting)}>
-                  {watchOnly ? <Eye /> : joining ? <LogIn /> : <Plus />}
-                  {watchOnly ? watchLabel : joining ? 'Join Room' : 'Create Room'}
-                </button>
-                {joining && !watchOnly && (
+                {!barred && (
+                  <button className="gold" disabled={disabled || (!joining && !policy.open)}>
+                    {viewing ? <Eye /> : joining ? <LogIn /> : <Plus />}
+                    {viewing ? watchLabel : joining ? 'Join Room' : 'Create Room'}
+                  </button>
+                )}
+                {joining && !viewing && !barred && (
                   <button
                     type="button"
                     className="glass watchChoice"
@@ -2340,7 +2483,7 @@ function App() {
                     {watchLabel}
                   </button>
                 )}
-                {!joining && (
+                {!joining && !barred && (
                   <button type="button" className="glass" onClick={() => setJoining(true)}>
                     <LogIn />
                     Join Room
@@ -2379,6 +2522,10 @@ function App() {
                   <span className="lobbyCountText">{countOnline + ' of 4 players connected'}</span>
                 </span>
               </h2>
+              {policy.maintenance && (
+                <Upkeep key={policy.maintenance.at} {...policy.maintenance} skew={skew} playing />
+              )}
+              {policy.notice && <Announcement text={policy.notice} />}
               {watching ? (
                 <div className="observerLine">
                   <Eye size={18} />
@@ -2809,9 +2956,11 @@ function App() {
       )}
       {(modal || manual) && (
         <Modal
+          key={modal === 'player' ? 'player' : 'other'}
           label={modal === 'league' ? leagueTitle : undefined}
           close={() => {
-            setModal('')
+            setModal(modal === 'player' && person?.chat ? 'chat' : '')
+            askRemove(undefined)
             setManual('')
           }}
         >
@@ -2868,6 +3017,35 @@ function App() {
                     <AudienceList people={watchers} self={watchId} remove={host ? askRemove : undefined} />
                   )}
                   {watching && nextSeat()}
+                  {watching && r.players.some((p) => p?.who) && (
+                    <>
+                      <h3>Players</h3>
+                      <ul className="audienceList" aria-label="Players">
+                        {seats.map((i) => {
+                          const p = r.players[i]
+                          return (
+                            p?.who && (
+                              <li key={i}>
+                                <Avatar i={p.avatar} photo={p.photo} />
+                                <span>
+                                  <b dir="auto">{p.name}</b>
+                                  <small>{color(i)}</small>
+                                </span>
+                                <button
+                                  type="button"
+                                  className="icon rowMenu"
+                                  aria-label={'Options for ' + p.name}
+                                  onClick={() => openPerson(p.who!)}
+                                >
+                                  <Ellipsis aria-hidden="true" />
+                                </button>
+                              </li>
+                            )
+                          )
+                        })}
+                      </ul>
+                    </>
+                  )}
                   <p>Friends with the code can watch and send emojis. Spectators cannot see room chat.</p>
                   {watching && g && (
                     <p className="angleHelp">
@@ -2996,9 +3174,20 @@ function App() {
             <Chat
               key={r.code}
               draft={draft.current}
+              phrases={
+                !g
+                  ? ['Hello!', 'Ready?', 'One moment', 'Let’s start']
+                  : done
+                    ? ['Good game!', 'Well played!', 'One more?', 'Thanks, bye']
+                    : ['Good luck!', 'Nice move!', 'So close!', 'Your turn', 'Be right back']
+              }
               online={online}
               muted={!!r.players[me]?.muted}
               code={r.code}
+              mutes={mutes}
+              seated={r.players.flatMap((p) => (p?.who ? [{ who: p.who, name: p.name }] : []))}
+              openPerson={openPerson}
+              unmute={toggleMute}
               turn={
                 !done &&
                 title && (
@@ -3021,6 +3210,21 @@ function App() {
                 )
               }
             />
+          ) : modal === 'player' && r && person ? (
+            shownPerson >= 0 ? (
+              <PlayerMenu
+                key={person.who}
+                code={r.code}
+                player={r.players[shownPerson]!}
+                place={color(shownPerson) + ' · ' + (r.players[shownPerson]!.online ? 'Online' : 'Offline')}
+                muted={mutes.includes(person.who)}
+                online={online}
+                mute={() => toggleMute(person.who)}
+                back={person.chat ? () => setModal('chat') : undefined}
+              />
+            ) : (
+              <p role="status">This player left the room.</p>
+            )
           ) : modal === 'avatar' ? (
             <>
               <h2>Choose avatar</h2>
@@ -3126,6 +3330,13 @@ function App() {
                 </p>
                 <p>Use Home to save and leave. Choose Resume local on this device to continue.</p>
                 <h3>
+                  <Flag /> Mute or report
+                </h3>
+                <p>
+                  Online, tap a player’s card or their picture in the chat. You can mute them for yourself or
+                  report them to the staff.
+                </p>
+                <h3>
                   <Bot /> vs Computer
                 </h3>
                 <p>
@@ -3226,7 +3437,30 @@ function App() {
                 ))}
                 {online && <NameSwitch face={face} />}
               </div>
-              {r && <p>{ruleText(r.rules)}</p>}
+              {r && (
+                <div className="matchRules">
+                  <h4>Rules of this game</h4>
+                  <ul className="summary">
+                    {ruleText(r.rules)
+                      .split(' • ')
+                      .map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                  </ul>
+                </div>
+              )}
+              {installable === 'ready' && (
+                <button className="back installApp" onClick={() => void install()}>
+                  <Download aria-hidden="true" />
+                  Install the app
+                </button>
+              )}
+              {installable === 'share' && (
+                <p className="installHint">
+                  <Download size={18} aria-hidden="true" />
+                  To install the app, open the browser’s Share menu and choose Add to Home Screen.
+                </p>
+              )}
               {policies}
               <button className="back" onClick={() => setModal('help')}>
                 <BookOpen />
@@ -3277,12 +3511,16 @@ const Admin = ReactLazy(() => import('./admin.tsx'))
 // The colors of the four seats as shining foil.
 const foil = ['#ff5168', '#ffd04a', '#2fdc9f', '#5a9bff']
 const Diagnostics = ReactLazy(() => import('./diagnostics.tsx'))
+watchErrors()
+watchInstall(embedded)
 createRoot(document.getElementById('root')!).render(
-  !embedded && /^\/admin(\/|$)/.test(location.pathname) ? (
-    <Suspense>
-      <Admin />
-    </Suspense>
-  ) : (
-    <App />
-  ),
+  <CrashScreen embedded={embedded}>
+    {!embedded && /^\/admin(\/|$)/.test(location.pathname) ? (
+      <Suspense>
+        <Admin />
+      </Suspense>
+    ) : (
+      <App />
+    )}
+  </CrashScreen>,
 )

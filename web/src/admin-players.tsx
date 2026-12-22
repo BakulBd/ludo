@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Download,
   Eye,
+  Ban,
   Dices,
   EyeOff,
   Pencil,
@@ -17,6 +18,7 @@ import { MatchHistory } from './admin-history.tsx'
 import { ArchiveList, moderation } from './admin-watch.tsx'
 import { csv } from './admin-export.ts'
 import { address, read, save, To, when, type Desk } from './admin-shared.tsx'
+import { BanForm, Banned, banState, liftBan } from './admin-inbox.tsx'
 import type { Person, PersonDetail, PersonPage } from '../../shared/history.ts'
 import type { RankingAdmin } from '../../shared/standings.ts'
 
@@ -144,19 +146,30 @@ function Past() {
 export function Players({ desk }: { desk: Desk }) {
   const { data, place } = desk
   if (place.item) return <PlayerPage key={place.item} desk={desk} />
-  const past = place.query.get('list') === 'week'
+  const list = place.query.get('list')
+  const past = list === 'week'
+  const banned = list === 'banned'
   const online = data.rooms.flatMap((r) => r.players).filter((p) => p?.online && p.bot === undefined).length
   return (
     <>
       <nav className="tabs" aria-label="Player lists">
-        <To className={past ? '' : 'on'} aria-current={!past} href={address('players')}>
-          Online now · {online}
+        <To className={list ? '' : 'on'} aria-current={!list} href={address('players')}>
+          Online · {online}
         </To>
         <To className={past ? 'on' : ''} aria-current={past} href={address('players', '', { list: 'week' })}>
           Last 7 days
         </To>
+        <To
+          className={banned ? 'on' : ''}
+          aria-current={banned}
+          href={address('players', '', { list: 'banned' })}
+        >
+          Banned
+        </To>
       </nav>
-      <section className="matchStats">{past ? <Past /> : <OnlineNow data={data} />}</section>
+      <section className="matchStats">
+        {past ? <Past /> : banned ? <Banned desk={desk} /> : <OnlineNow data={data} />}
+      </section>
     </>
   )
 }
@@ -166,6 +179,7 @@ function PlayerPage({ desk }: { desk: Desk }) {
   const [tab, show] = useState<'matches' | 'chat' | 'dice'>('matches')
   const [rename, edit] = useState<{ name: string; photo: boolean }>()
   const [busy, wait] = useState(false)
+  const [banning, askBan] = useState(false)
   const [code, seat] = place.item.split('-')
   const path = 'player?' + new URLSearchParams(seat === undefined ? { id: code } : { code, seat })
   const load = useEffectEvent(async (signal?: AbortSignal) => {
@@ -312,7 +326,15 @@ function PlayerPage({ desk }: { desk: Desk }) {
                   : p.ranking.renamed
                     ? '. Shown as “' + p.ranking.renamed + '”.'
                     : '.')}
+          {p.reports > 0 &&
+            ' Reported by ' + p.reports + (p.reports === 1 ? ' person' : ' people') + ' in the last 30 days.'}
         </p>
+        {p.ban && (
+          <p className="banLine">
+            <Ban size={17} aria-hidden="true" />
+            {banState(p.ban)}
+          </p>
+        )}
         <div className="ops">
           {p.ranking && (
             <>
@@ -353,6 +375,21 @@ function PlayerPage({ desk }: { desk: Desk }) {
               {p.dice ? 'Dice settings · saved' : 'Dice settings'}
             </To>
           )}
+
+          {p.ban ? (
+            <button
+              className="back"
+              onClick={() => void liftBan(desk, p.ban!.id, named(p)).then(() => load())}
+            >
+              <Ban size={16} />
+              Lift ban
+            </button>
+          ) : (
+            <button className="back" aria-expanded={banning} onClick={() => askBan(!banning)}>
+              <Ban size={16} />
+              Ban
+            </button>
+          )}
           {!inSeat && (
             <button className="back danger" onClick={() => void erase()}>
               <Trash2 size={16} />
@@ -360,6 +397,18 @@ function PlayerPage({ desk }: { desk: Desk }) {
             </button>
           )}
         </div>
+        {banning && !p.ban && (
+          <BanForm
+            desk={desk}
+            player={p.id}
+            name={named(p)}
+            guest={!p.username}
+            done={() => {
+              askBan(false)
+              void load()
+            }}
+          />
+        )}
         {rename && (
           <form
             className="rankRename"

@@ -378,7 +378,9 @@ function RoomCard({ r, desk }: { r: AdminRoom; desk: Desk }) {
           {r.game.phase === 'finished'
             ? 'Winner' +
               ' · ' +
-              (r.mode === 'teams' ? (r.game.winner! % 2 ? 'B' : 'A') : r.players[r.game.winner!]?.name)
+              (r.mode === 'teams'
+                ? 'Team ' + (r.game.winner! % 2 ? 'B' : 'A')
+                : r.players[r.game.winner!]?.name)
             : 'Turn' + ' · ' + r.players[r.game.turn]?.name}{' '}
           · 🎲 {r.game.last?.die || '–'}
         </p>

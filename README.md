@@ -46,6 +46,13 @@ When playing online, your own yard is at the lower left. Look for **You** beside
 
 If you close the tab, reopen the room link in the same browser profile or use **Resume Match** on the home page. With multiple rooms you can pick by code, color and names. Guest cookies last 30 days. A lobby seat is held for 60 seconds. A live match can be reclaimed while it exists, even after the bot takes over. If everyone leaves, the default suspension lasts 15 minutes. Clearing site cookies or ending a private browsing session can prevent recovery.
 
+## Handy extras
+
+- **Quick messages.** Tap a ready-made phrase in the room chat to send it at once.
+- **Install the game.** On the website, Settings offers **Install the app** where the browser allows it. It opens in its own window and never appears inside Discord.
+- **If the game stops.** A crash shows **Reload and resume**, which returns you to the same match and seat.
+- **Announcements and maintenance.** The owner can give a home announcement an end time and plan maintenance. Everyone sees a countdown. New rooms pause for that time and open again by themselves. Open rooms go on.
+
 ## One phone
 
 In an online room the host can fill free seats with computers at Easy, Normal or Hard. A friend who joins before the start takes a computer's seat, and such matches never count for the leaderboard. **Alert me on my turn** in Settings plays a sound, and on the web shows a notification, when your turn comes while you are in another window.
@@ -96,9 +103,9 @@ The panel has eight sections, and each has its own address and loads only its ow
 
 | Section | What it is for |
 | --- | --- |
-| Overview | What needs attention, who is online, 30-day charts, player sources and all-time numbers |
+| Overview | Player reports, problems and other things that need attention, who is online, 30-day charts, player sources and all-time numbers |
 | Live rooms | Every open room with seats, connection, spectators and all controls |
-| Players | Who is online, everyone from the last seven days, and one page per player |
+| Players | Who is online, everyone from the last seven days, banned players, and one page per player |
 | History | All matches of the last seven days |
 | Chat | Room messages of the last seven days |
 | Leaderboard | Scoring, hiding a player and replacing a name |
@@ -106,6 +113,12 @@ The panel has eight sections, and each has its own address and loads only its ow
 | System | Server health, staff sign-ins with **Sign out everywhere**, the activity log and exports |
 
 A player page shows the matches, messages, dice, connection and leaderboard status of one person, with every action for them. The sign-in log keeps the time, the result, the browser and a code for the network for 30 days, never the address or the typed name. In the report, a match that only uses a saved dice setting counts as normal. **Admin adjusted** means someone changed the match itself.
+
+Players and spectators can report somebody from the player’s card or their picture in the chat, with one of four fixed reasons. Reports and problems appear under **Needs attention** on the Overview, with a count in the menu, until you mark them as done. Problems are server errors, crashes on a player’s device, five failed staff sign-ins within 15 minutes, high memory and a last backup older than 36 hours. They contain no names, messages, room codes or addresses, and are kept for 30 days.
+
+**Ban** on a player page lasts 1, 7 or 30 days or has no end. The player leaves their room at once, sees the reason and the end, and can still play on their own device. A Discord ban follows the account. A web guest gets around a ban by clearing cookies. The panel keeps a one-way identifier and the name. Erasing the player removes the name and keeps the ban.
+
+To get reports and problems in a private Discord channel, create a webhook in the channel’s settings and set it as `ADMIN_ALERT_WEBHOOK` in the server’s `.env`. Messages have fixed words and counts only, at most once an hour for the same thing. A GitHub workflow also asks the live site for `/health` every 30 minutes and fails when it does not answer. Add the same webhook as the repository secret `ADMIN_ALERT_WEBHOOK` to hear about that in Discord too.
 
 The panel can change lobby seats, teams or host, remove guests, revoke a lobby guest's session, and close a room. Admins can also export a JSON report, pause new room creation, post a home announcement, lock or unlock a lobby, shuffle teams, set lobby rules, mute chat and reactions for a seat, and clear a room’s chat. Confirm the room and player before taking action. Closing a room ends it for everyone. Live match controls allow color exchanges, per-player dice weights and a declared winner. Use **Settings** to save a server default or individual overrides. The admin report tracks actual rolls, moves, bonus turns, automatic rolls and missed moves. Pick a face for a direct percentage with equal sharing across the other five, or adjust all six relative weights. Check the preview before saving.
 
@@ -117,7 +130,7 @@ On the web or in a Discord Activity, use **Join by code** or **Join Room** and s
 
 The source dashboard counts new seats by day over 30 UTC days. Reconnecting a seat does not add another arrival. Browser referrers and tagged links are hints. Direct includes unreported sources. The server verifies Discord accounts. The live admin directory shows the Discord handle and user ID. With permission, it matches only the verified launch guild and supports filtering by server. Numeric IDs stay out of the CSV. Channel names are never requested. Keep exported player reports private.
 
-The server panel shows the admin HTTPS round trip, median and P95 of current WebSocket replies, CPU, memory, event loop utilization and peak connections. Expand a player’s ping to see the fastest tab in that room, the last 12 samples, average, jitter and timeouts. Measurements stay in memory and stop refreshing shortly after the dashboard stops polling. Use the slow connection, Discord and team filters to narrow rooms. Players CSV includes all seats in matching rooms. Keep downloads private. Changes are logged. See [custom match rules](docs/RULES.md#custom-online-matches). Removing a guest does not ban new guests who know the link.
+The server panel shows the admin HTTPS round trip, median and P95 of current WebSocket replies, CPU, memory, event loop utilization and peak connections. Expand a player’s ping to see the fastest tab in that room, the last 12 samples, average, jitter and timeouts. Measurements stay in memory and stop refreshing shortly after the dashboard stops polling. Use the slow connection, Discord and team filters to narrow rooms. Players CSV includes all seats in matching rooms. Keep downloads private. Changes are logged. See [custom match rules](docs/RULES.md#custom-online-matches). Removing a guest does not stop them from coming back. Use **Ban** for that.
 
 ## Deployment and data
 
@@ -128,7 +141,7 @@ One Node process serves the compiled UI and same-origin Socket.IO with a persist
 - shared/game.ts owns the route, legal moves, spin rules, ranks and timers. Only the server mutates online match state. web/src/local.ts runs the same engine for shared-device games using Web Crypto and rejection sampling. shared/protocol.ts defines public messages.
 - server/service.ts serializes operations without awaiting between lookup and commit. It uses schema validation, origin checks, rate limits and a per-guest receipt lookup before version checks. SQLite WAL with synchronous FULL stores a snapshot and action receipt atomically. Never scale this process horizontally against the same database.
 - shared/ai.ts scores each legal move for progress, captures, threats from rival pieces up to twelve cells behind, safety and pressure on rivals. It sees only the board and the current die. Computer seats use it at the chosen level. server/bot.ts plays the Hard level for disconnected and timed-out players. Disconnected players can return using their guest cookie. Cookies last 30 days. Clearing cookies or switching devices loses seat access. All-offline matches suspend for 15 minutes by default. Lobby seats expire after 60 seconds. Rooms, timers and receipts are cleaned together.
-- Administrators and room members, including later lobby arrivals, can see room chat in the lobby, during play and on the result screen. Tap the turn indicator to return from chat. An unsent draft stays in memory until you leave the room, close the tab or reload. New messages include a room-specific sender hash in SQLite for private attribution. Clients only see whether the message is theirs. The server upgrades older tables on startup and leaves earlier messages unattributed. Chat records use a private room generation ID, expire after seven days and are purged on startup and every minute. Room expiration can remove access earlier. A new room with the same short code cannot read old chat. The admin report does not include chat. While watching a room, the owner can write to it and react as **Orbit staff**. These messages carry a shield badge that no nickname can copy. Local backups have their own retention. Keep them private and rotate them.
+- Administrators and room members, including later lobby arrivals, can see room chat in the lobby, during play and on the result screen. Tap the turn indicator to return from chat. An unsent draft stays in memory until you leave the room, close the tab or reload. New messages include a room-specific sender hash in SQLite for private attribution. Clients only see whether the message is theirs and a short identifier that matches the sender to a seat in this room, which **Mute for me** uses. The server upgrades older tables on startup and leaves earlier messages unattributed. Chat records use a private room generation ID, expire after seven days and are purged on startup and every minute. Room expiration can remove access earlier. A new room with the same short code cannot read old chat. The admin report does not include chat. While watching a room, the owner can write to it and react as **Orbit staff**. These messages carry a shield badge that no nickname can copy. Local backups have their own retention. Keep them private and rotate them.
 - The activity log retains up to 2,000 room events with display names from the last seven days. The console shows the latest 200 and aggregate counters. Session counts include unexpired guest cookies, while online counts cover seated connections.
 - web/src/scene.tsx, models.ts and dice.tsx implement the 3D view. The same geometry map powers the SVG fallback. Finished pieces stay in their own colour’s triangle. Choose **View board** in the standings to see the last position and **Results** to return. The board uses a shared enamel texture, baked neck shading, layered contact shadows and faceted stars. WebGL scales the pixel ratio with the visible board size. Resolution goes up to the screen's own 3× and is capped at 2048 pixels per side, or 1152 on Battery saver. web/src/quality.ts decides how much to draw. **Auto** runs at 60 fps and eases off only when the phone is hot: frame rate first, costly effects second, resolution last. **Ultra** holds the full look on a hot phone and eases off only at critical heat. Both return by themselves, one step at a time, after cooling. 90 and 120 fps appear only after the device has proved it can hold them. Nothing is drawn while the board is still. Reactions mix four [bundled recordings](docs/AUDIO.md) with synthesized Web Audio cues after interaction. Settings and nicknames stay in local storage.
 - Vite precompresses the hashed JS and CSS with Brotli and gzip. Express selects the best supported encoding and keeps an uncompressed fallback. A fresh home navigation tries the server for up to 2.2 seconds before using the installed shell. The landing page has canonical metadata, Open Graph and social preview tags, a 1200×630 cover created from the game, JSON-LD and a sitemap. Private routes send noindex headers. Search ranking and external sharing caches depend on third parties.
@@ -159,10 +172,20 @@ npm run test:feedback
 npm run test:finish
 npm run test:opponent
 npm run test:standings
+npm run test:audience
+npm run test:company
+npm run test:sound
+npm run test:sprint
+npm run test:discord
+npm run test:safety
+npm run test:polish
+npm run test:audit
 UHD=1 npm run e2e
 npm run load
 ```
 
 Playwright uses `/usr/bin/google-chrome` or the `CHROME` environment variable. Run `THREE=1 npm run test:local` for the 3D pass-and-play screenshots. Install additional engines with `npx playwright install --with-deps firefox webkit`. For example, run `ENGINE=firefox npm run test:mobile` or `ENGINE=webkit npm run test:recovery`. The local, recovery, table, screens and mobile tests accept either engine. Set `SHOTS=/tmp/orbit-screens npm run test:screens` to save the responsive page gallery. Run `THREE=1 npm run test:table` to exercise the 3D die and touch selection from all four sides. Tests use isolated temporary servers and databases. The UI suite writes screenshots and regenerates web/public/preview.jpg. Rebuild after changing that file.
+
+`npm run test:audit` opens every page, dialog and match state at eight window sizes, presses every button it finds and fails on script errors, buttons that do nothing, overflow, cut-off or overlapping text, small touch targets, missing labels and low contrast. Split it to go faster, for example `GROUP=online PART=1/3 npm run test:audit`. `SHOTS` saves the pictures.
 
 Use `bash deploy/package.sh` on a Linux amd64 machine with Docker to build the VPS archive from the current source. Keep .env separate.

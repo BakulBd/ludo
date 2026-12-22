@@ -5,7 +5,6 @@ import {
   LogOut,
   MessageSquare,
   Radio,
-  RefreshCw,
   Server,
   Settings2,
   ShieldCheck,
@@ -23,9 +22,15 @@ import { Overview } from './admin-overview.tsx'
 import { Players } from './admin-players.tsx'
 import { Settings } from './admin-settings.tsx'
 import { System } from './admin-system.tsx'
-import { address, placeOf, sections, To, type Desk, type Section } from './admin-shared.tsx'
+import { address, placeOf, Refresh, sections, To, type Desk, type Section } from './admin-shared.tsx'
 import { Sky } from './sky.tsx'
-import type { Report, ReportPart, AdminRoom, Watcher } from '../../shared/protocol.ts'
+import {
+  roomsOpen,
+  type Report,
+  type ReportPart,
+  type AdminRoom,
+  type Watcher,
+} from '../../shared/protocol.ts'
 import type { Rules } from '../../shared/game.ts'
 function requestAdmin(path: string, body?: object) {
   return fetch(
@@ -231,7 +236,9 @@ export default function Admin() {
       ? 'Connection interrupted. Refresh to verify.'
       : res.ok
         ? 'Saved' + ' · ' + description
-        : 'Room changed. Check before retrying.'
+        : res.status === 428
+          ? 'Not confirmed. Nothing was changed.'
+          : 'Room changed. Check before retrying.'
     if (res?.ok && cmd === 'clear') moderation.dispatchEvent(new Event('clear'))
     setFeedback({ code: r.code, text })
     if (res) {
@@ -306,8 +313,8 @@ export default function Admin() {
           </h2>
           {data && (
             <div className="adminTools">
-              <span className={data.policy.accepting ? 'accepting' : 'holding'}>
-                {data.policy.accepting ? 'Open' : 'Room creation on hold'}
+              <span className={roomsOpen(data.policy, data.health.at) ? 'accepting' : 'holding'}>
+                {roomsOpen(data.policy, data.health.at) ? 'Open' : 'Room creation on hold'}
               </span>
               <select
                 aria-label="Auto refresh"
@@ -320,9 +327,7 @@ export default function Admin() {
                   </option>
                 ))}
               </select>
-              <button aria-label="Refresh" title="Refresh" onClick={() => void update()}>
-                <RefreshCw size={17} />
-              </button>
+              <Refresh aria-label="Refresh" title="Refresh" size={17} run={update} />
               <button aria-label="Sign out" title="Sign out" onClick={() => void signOut()}>
                 <LogOut size={17} />
               </button>
@@ -375,7 +380,7 @@ export default function Admin() {
           <>
             {notice}
             <StaffView
-              {...{ data, interrupted }}
+              {...{ data, interrupted, feedback }}
               refresh={update}
               mute={(room, seat) => manage(room, 'mute', seat)}
             />
@@ -394,6 +399,11 @@ export default function Admin() {
                   >
                     <Icon size={18} aria-hidden="true" />
                     {sections[key].title}
+                    {key === 'overview' && data.inbox > 0 && (
+                      <b className="navBadge" aria-label={data.inbox + ' to review'}>
+                        {data.inbox > 99 ? '99+' : data.inbox}
+                      </b>
+                    )}
                   </To>
                 )
               })}

@@ -1,0 +1,34 @@
+name: Site check
+# The server cannot report its own outage. This asks from outside.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11,41 * * * *'
+permissions: {}
+concurrency:
+  group: site-check
+  cancel-in-progress: true
+jobs:
+  health:
+    # Forks have no site to watch.
+    if: github.repository == 'BakulBd/ludo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      WEBHOOK: ${{ secrets.ADMIN_ALERT_WEBHOOK }}
+    steps:
+      - name: Ask the live site
+        run: |
+          # Five tries over about three minutes, so a restart or a deploy is not an outage.
+          for wait in 0 20 40 60 60; do
+            sleep "$wait"
+            if curl -fsS --max-time 12 https://ludo.cloudclone.io/health | jq -e '.ok == true'; then exit 0; fi
+          done
+          echo '::error::https://ludo.cloudclone.io/health did not answer'
+          exit 1
+      - name: Tell the private Discord channel
+        if: failure() && env.WEBHOOK != ''
+        run: |
+          curl -fsS --max-time 12 -H 'Content-Type: application/json' \
+            -d '{"username":"Orbit Ludo","content":"**Orbit Ludo is not answering**\n<https://ludo.cloudclone.io/health>","allowed_mentions":{"parse":[]}}' \
+            "$WEBHOOK"

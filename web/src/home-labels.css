@@ -26,7 +26,8 @@
   box-shadow:
     inset 0 0 0 max(0.65px, 0.17cqw) #ffffff68,
     0 0.28cqw 0.54cqw #0c062c72;
-  font: 850 min(3.15cqw, 32px)/1.24 var(--round);
+  /* Readable on a small board too, as long as it fits the label. */
+  font: 850 max(min(3.6cqw, 11px), min(3.15cqw, 32px)) / 1.24 var(--round);
   white-space: nowrap;
 }
 .yardLabel bdi {

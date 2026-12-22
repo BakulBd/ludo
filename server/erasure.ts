@@ -39,6 +39,9 @@ export function erasure(
   const removeFace = ['podium_photo', 'podium_private', 'podium_rename'].map((table) =>
     db.prepare(`DELETE FROM ${table} WHERE person=? AND stamp<=?`),
   )
+  // A ban outlives an erasure, but no longer says who it was.
+  const removeReports = db.prepare('DELETE FROM reports WHERE (person=?1 OR reporter=?1) AND stamp<=?2')
+  const unnameBan = db.prepare("UPDATE bans SET name='' WHERE person=? AND created<=?")
   const identity = (uid: string) => hash('history/' + uid)
 
   function apply(person: string, at: number) {
@@ -51,6 +54,8 @@ export function erasure(
       removePlayer.run(row.parent, person)
     }
     for (const remove of removeFace) remove.run(person, at)
+    removeReports.run(person, at)
+    unnameBan.run(person, at)
     for (const { uid } of db.prepare('SELECT uid FROM guests').all()) {
       if (identity(String(uid)) === person) {
         forget.run(subject(String(uid)), at)

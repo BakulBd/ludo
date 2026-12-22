@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { RefreshCw } from 'lucide-react'
 import type { AdminRoom, Report, ReportPart, Watcher } from '../../shared/protocol.ts'
 import type { Rules } from '../../shared/game.ts'
 
@@ -49,6 +50,30 @@ export function To({
     >
       {children}
     </a>
+  )
+}
+// The arrow turns long enough to be seen, however fast the answer is.
+export function Refresh({
+  run,
+  size = 16,
+  children,
+  ...props
+}: { run?: () => unknown; size?: number } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>) {
+  const [turning, turn] = useState(false)
+  return (
+    <button
+      {...props}
+      aria-busy={turning}
+      onClick={() => {
+        turn(true)
+        void Promise.allSettled([run?.(), new Promise((done) => setTimeout(done, 500))]).then(() =>
+          turn(false),
+        )
+      }}
+    >
+      <RefreshCw size={size} className={turning ? 'turning' : undefined} />
+      {children}
+    </button>
   )
 }
 export type Desk = {

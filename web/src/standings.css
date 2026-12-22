@@ -667,7 +667,7 @@ dialog[open] section:has(.league) .close {
     padding: 0 8px;
   }
   .leagueRows small {
-    font-size: 10px;
+    font-size: 11px;
   }
   .leagueTitle > svg,
   .rankHelp summary svg:first-child {
@@ -785,6 +785,18 @@ dialog[open] section:has(.league) .close {
   .myRank {
     padding-block: 4px;
   }
+  .rankNotice {
+    flex-wrap: nowrap;
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+  }
+  .league .rankNotice span {
+    flex-basis: 0;
+    line-height: 1.25;
+  }
+  .league .rankNotice button {
+    white-space: nowrap;
+  }
   .plateButton {
     min-height: 34px;
   }
@@ -879,21 +891,32 @@ dialog[open] section:has(.league) .close {
     display: block;
   }
 }
-@media (max-width: 500px) {
+/* Three round buttons above two wide ones. All five never fit on one line. */
+.scrim .resultActions:has(.leagueLink):has(.chatBtn) {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  justify-items: center;
+  max-width: 315px;
+  margin-inline: auto;
+}
+.scrim .resultActions:has(.leagueLink):has(.chatBtn) > * {
+  grid-column: span 2;
+}
+.scrim .resultActions:has(.leagueLink):has(.chatBtn) > .back {
+  grid-column: span 3;
+  width: 100%;
+  padding-inline: 3px;
+}
+/* A low window has room for all five beside each other, and none below. */
+@media (min-width: 440px) and (max-width: 529px) and (max-height: 430px) {
   .scrim .resultActions:has(.leagueLink):has(.chatBtn) {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    justify-items: center;
-    max-width: 315px;
-    margin-inline: auto;
+    grid-template-columns: repeat(3, 44px) 1fr 1fr;
+    gap: 6px;
+    max-width: none;
   }
+  .scrim .resultActions:has(.leagueLink):has(.chatBtn) > .back,
   .scrim .resultActions:has(.leagueLink):has(.chatBtn) > * {
-    grid-column: span 2;
-  }
-  .scrim .resultActions:has(.leagueLink):has(.chatBtn) > .back {
-    grid-column: span 3;
-    width: 100%;
-    padding-inline: 3px;
+    grid-column: auto;
   }
 }
 

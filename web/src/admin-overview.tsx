@@ -4,9 +4,9 @@ import {
   CircleCheck,
   Gamepad2,
   Pause,
-  ShieldAlert,
   Signal,
   Trophy,
+  Wrench,
   TriangleAlert,
   Users,
   type LucideIcon,
@@ -15,7 +15,8 @@ import { DayChart } from './admin-chart.tsx'
 import { Outcomes, useFunnel } from './admin-metrics.tsx'
 import { Sources } from './admin-sources.tsx'
 import { Distribution } from './admin-live.tsx'
-import { address, To, type Desk } from './admin-shared.tsx'
+import { InboxPanel, useInbox } from './admin-inbox.tsx'
+import { address, To, when, type Desk } from './admin-shared.tsx'
 import { totalWeight } from '../../shared/odds.ts'
 import type { Funnel, Metric } from '../../shared/metrics.ts'
 import type { Report } from '../../shared/protocol.ts'
@@ -32,22 +33,23 @@ function perDay(funnel: Funnel, events: Metric[]) {
 }
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 type Notice = { icon: LucideIcon; level: 'warning' | 'serious'; text: string; href: string; action: string }
-function attention({ policy, health, tables, failedSignIns }: Report): Notice[] {
+function attention({ policy, health, tables }: Report): Notice[] {
   const list: Notice[] = []
   const add = (when: boolean, notice: Notice) => when && list.push(notice)
-  add(failedSignIns >= 5, {
-    icon: ShieldAlert,
-    level: 'serious',
-    text: failedSignIns + ' failed staff sign-ins in the last 24 hours',
-    href: address('system'),
-    action: 'Review sign-ins',
-  })
   add((health.cpu ?? 0) >= 85 || (health.loop ?? 0) >= 70, {
     icon: Activity,
     level: 'serious',
     text: 'The server is very busy',
     href: address('system'),
     action: 'Open system',
+  })
+  const m = policy.maintenance
+  add(!!m && m.end > health.at, {
+    icon: Wrench,
+    level: 'warning',
+    text: m ? 'Maintenance ' + (m.at > health.at ? 'starts ' + when(m.at) : 'until ' + when(m.end)) : '',
+    href: address('settings'),
+    action: 'Open settings',
   })
   add(!policy.accepting, {
     icon: TriangleAlert,
@@ -108,6 +110,7 @@ export function Overview({ desk }: { desk: Desk }) {
   const { data } = desk
   const funnel = useFunnel()
   const notices = attention(data)
+  const inbox = useInbox(desk)
   const rooms = funnel.data && perDay(funnel.data, ['rooms'])
   const starts = funnel.data && perDay(funnel.data, ['starts'])
   const finished = funnel.data && perDay(funnel.data, ended)
@@ -134,7 +137,14 @@ export function Overview({ desk }: { desk: Desk }) {
     <>
       <section className="attention" aria-labelledby="attention">
         <h3 id="attention">Needs attention</h3>
-        {notices.length ? (
+        {!notices.length && !data.inbox && (
+          <p>
+            <CircleCheck size={19} aria-hidden="true" />
+            Nothing right now. Everything is running normally.
+          </p>
+        )}
+        <InboxPanel desk={desk} {...inbox} />
+        {notices.length > 0 && (
           <ul>
             {notices.map(({ icon: Icon, level, text, href, action }) => (
               <li key={text} data-level={level}>
@@ -147,11 +157,6 @@ export function Overview({ desk }: { desk: Desk }) {
               </li>
             ))}
           </ul>
-        ) : (
-          <p>
-            <CircleCheck size={19} aria-hidden="true" />
-            Nothing right now. Everything is running normally.
-          </p>
         )}
       </section>
       <div className="tiles topStats">

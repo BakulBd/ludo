@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
 import { RankModes } from './rank-modes.tsx'
-import { address, To } from './admin-shared.tsx'
+import { address, Refresh, To } from './admin-shared.tsx'
 import type { Division, RankingAdmin, RankingRules } from '../../shared/standings.ts'
 export function RankingPanel({
   api,
@@ -53,10 +52,9 @@ export function RankingPanel({
     <section id="rankAdmin" className="matchStats">
       <div className="rankSettings">
         <div className="ops">
-          <button className="back" disabled={busy} onClick={() => run(page)}>
-            <RefreshCw size={16} />
+          <Refresh className="back" disabled={busy} run={() => run(page)}>
             Refresh
-          </button>
+          </Refresh>
           <span role="status">{busy ? 'Loading…' : notice}</span>
         </div>
         {report && rules && (

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, KeyRound, LogOut } from 'lucide-react'
 import { Health } from './admin-health.tsx'
 import { csv } from './admin-export.ts'
-import { read, save, when, type Desk } from './admin-shared.tsx'
+import { read, Refresh, save, when, type Desk } from './admin-shared.tsx'
 import type { Activity, SignIns } from '../../shared/protocol.ts'
 
 const outcomes = {
@@ -227,9 +227,9 @@ function ActivityLog({ names }: { names: Record<string, string> }) {
             </option>
           ))}
         </select>
-        <button className="back" onClick={() => void load(kind, q)}>
-          Reload
-        </button>
+        <Refresh className="back" run={() => load(kind, q)}>
+          Refresh
+        </Refresh>
       </div>
       {error && <p role="alert">Could not load activity. Try again.</p>}
       {result?.items.map((h) => (

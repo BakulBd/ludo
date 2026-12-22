@@ -452,10 +452,13 @@ a:focus-visible {
 .admin .ops button {
   gap: 6px;
 }
-.admin form .code {
+.admin :is(form, #presetEditor) .code {
   min-height: 54px;
   text-align: left;
   font-size: 16px;
+}
+.admin input.code {
+  min-height: 44px;
 }
 .admin .adminTitle {
   font-size: 23px;
@@ -660,7 +663,7 @@ a:focus-visible {
     grid-column: 1;
     margin: 4px auto;
   }
-  dialog section:has(.preferences) > p {
+  dialog section:has(.preferences) > :is(p, .matchRules) {
     grid-column: 1;
     font-size: 12px;
     margin: 0;
@@ -796,7 +799,7 @@ a:focus-visible {
   color: white;
 }
 .shallow .chat .chatTurn {
-  min-height: 30px;
+  min-height: 34px;
   padding: 3px 8px;
   font-size: 13px;
 }
@@ -1449,7 +1452,7 @@ dialog[open] {
     font-size: 12px;
   }
   .app.activity .lobby .seat small {
-    font-size: 10px;
+    font-size: 11px;
   }
   .app.activity .lobby .seatTools {
     font-size: 11px;

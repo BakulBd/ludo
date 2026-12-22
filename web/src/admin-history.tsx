@@ -5,7 +5,6 @@ import {
   Crown,
   MessagesSquare,
   Search,
-  RefreshCw,
   X,
   Users,
   UserRound,
@@ -25,7 +24,7 @@ import {
 } from '../../shared/history.ts'
 import { ArchiveList, line, moderation } from './admin-watch.tsx'
 import { Avatar } from './avatar.tsx'
-import { address, To, when } from './admin-shared.tsx'
+import { address, Refresh, To, when } from './admin-shared.tsx'
 import { levels } from '../../shared/ai.ts'
 import { Board } from './board.tsx'
 import './admin-history.css'
@@ -333,6 +332,7 @@ function PastView({ id, reload, ...props }: { id: number; reload: number } & Pro
 export function MatchHistory(props: Props & { player?: number }) {
   const { now, player } = props
   const top = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
   const [search, edit] = useState('')
   const [q, submit] = useState('')
   const [state, status] = useState('')
@@ -371,16 +371,16 @@ export function MatchHistory(props: Props & { player?: number }) {
         <small>
           {player ? 'Matches' : 'All online rooms'} · {days} {days === '1' ? 'day' : 'days'}
         </small>
-        <button
+        <Refresh
           className="pastRefresh"
-          onClick={() => {
+          size={15}
+          run={() => {
             reset((n) => n + 1)
             start()
           }}
         >
-          <RefreshCw size={15} />
           Refresh
-        </button>
+        </Refresh>
       </div>
       {page && !player && (
         <div className="pastTotals">
@@ -401,12 +401,14 @@ export function MatchHistory(props: Props & { player?: number }) {
         className="pastSearch"
         onSubmit={(e) => {
           e.preventDefault()
+          if (!search.trim()) return field.current?.focus()
           submit(search.trim())
           start()
           reset((n) => n + 1)
         }}
       >
         <input
+          ref={field}
           type="search"
           value={search}
           maxLength={80}

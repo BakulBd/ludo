@@ -64,7 +64,10 @@ async function inspect(p: Page, key: string, selector: string) {
       for (const b of root.querySelectorAll('input,button,select,summary')) {
         const r = b.getBoundingClientRect()
         if (r.width < 1) continue
-        if (r.left < -1 || r.right > innerWidth + 1) check.push('offscreen ' + b.outerHTML.slice(0, 37))
+        // The quick messages slide sideways on a low screen.
+        const slides = b.closest('.phrases')
+        if (!slides && (r.left < -1 || r.right > innerWidth + 1))
+          check.push('offscreen ' + b.outerHTML.slice(0, 37))
         if (b.tagName === 'BUTTON' && b.scrollWidth > b.clientWidth + 3 && !b.classList.contains('seat'))
           check.push('content ' + b.textContent?.slice(0, 20))
       }
@@ -197,6 +200,16 @@ try {
     await p.goto(base + '/#play')
     await inspect(p, mode + '-result', '.result')
     assert.equal(await p.locator('.victor').count(), mode === 'classic' ? 1 : 2)
+    if (mode === 'teams') {
+      // One ribbon in the middle of both winners.
+      const middle = (r: { x: number; width: number } | null) => r!.x + r!.width / 2
+      const [ribbon, first, second] = await Promise.all(
+        ['.pair > .finishPlace', '.victor:nth-child(1)', '.victor:nth-child(2)'].map(async (s) =>
+          middle(await p.locator(s).boundingBox()),
+        ),
+      )
+      assert(Math.abs(ribbon - (first + second) / 2) < 3, 'the ribbon sits between both winners')
+    }
     await p.locator('.viewBoard').tap()
     await inspect(p, mode + '-board', '.playing')
     const finished = p.locator('.flat [data-home]')

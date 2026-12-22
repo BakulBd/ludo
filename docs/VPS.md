@@ -110,7 +110,15 @@ unset PW
 docker compose up -d --no-build --force-recreate --wait
 ```
 
-In the admin panel you can find players and rooms, read the join history, download statistics and post an announcement on the home page. Pausing new rooms does not stop rooms that are already open. You can lock a lobby, change the host, seats, teams and rules, remove a player and revoke a session. You can mute chat and reactions for a seat. Clearing a room's chat removes it for everyone. Closing a room ends the game for everyone in it. Room members and authorized admins can read chat. Messages are deleted after seven days. Backups may still contain older messages, so keep them safe and delete them on time.
+In the admin panel you can find players and rooms, read the join history, download statistics and post an announcement on the home page, with an end time if you like. **Settings → Maintenance** warns everyone with a countdown, pauses new rooms and opens them again by itself. Pausing new rooms does not stop rooms that are already open. You can lock a lobby, change the host, seats, teams and rules, remove a player and revoke a session. You can mute chat and reactions for a seat. Clearing a room's chat removes it for everyone. Closing a room ends the game for everyone in it. Room members and authorized admins can read chat. Messages are deleted after seven days. Backups may still contain older messages, so keep them safe and delete them on time.
+
+Player reports, server errors, crashes and missing backups appear under **Needs attention** on the Overview. To get them in a private Discord channel as well, open the channel's settings, choose **Integrations → Webhooks → New Webhook** and copy the address. Put it in `.env` on the VPS and recreate the container. Anyone who has the address can post in that channel, so never share it.
+
+```bash
+cd /opt/orbit-ludo   # or the folder you installed to
+nano .env            # ADMIN_ALERT_WEBHOOK=https://discord.com/api/webhooks/...
+docker compose up -d --no-build --wait
+```
 
 ### Watching friends on the web and in Discord
 

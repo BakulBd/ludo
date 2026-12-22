@@ -23,7 +23,7 @@ export type Job = { at: number } & (
   | { kind: 'people'; page: number; q?: string; sort: 'last' | 'matches' }
   | { kind: 'person'; player: number }
 )
-export type PersonRecord = Omit<PersonDetail, 'ranking' | 'dice' | 'subject' | 'seat' | 'code'> & {
+export type PersonRecord = Omit<PersonDetail, 'ranking' | 'dice' | 'subject' | 'seat' | 'code' | 'reports' | 'ban'> & {
   person: string
 }
 export type People = { items: (Person & { person: string })[]; more: boolean; total: number }

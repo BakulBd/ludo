@@ -3,7 +3,7 @@ import { DiceEditor, invalidWeights } from './admin-odds.tsx'
 import { chance, weightInput, weightPayload } from '../../shared/odds.ts'
 import type { Report } from '../../shared/protocol.ts'
 import { defaults, type Rules } from '../../shared/game.ts'
-import { ruleList, type Desk } from './admin-shared.tsx'
+import { ruleList, when, type Desk } from './admin-shared.tsx'
 function FutureSettings({
   data,
   submit,
@@ -148,15 +148,35 @@ function FutureSettings({
     </section>
   )
 }
+const hour = 3600000
+const ends = [
+  ['In 1 hour', hour],
+  ['In 6 hours', 6 * hour],
+  ['In 1 day', 24 * hour],
+  ['In 3 days', 72 * hour],
+  ['In 7 days', 168 * hour],
+] as const
+const length = (minutes: number) =>
+  minutes < 60 ? minutes + ' minutes' : minutes / 60 + (minutes === 60 ? ' hour' : ' hours')
 export function Settings({ desk }: { desk: Desk }) {
   const { data, api, update, tell } = desk
   const [draft, change] = useState<Report['policy']>()
   const [busy, wait] = useState(false)
+  const [delay, starts] = useState(15)
+  const [lasts, takes] = useState(30)
+  const [start] = useState(() => data.health.at)
+  const [skew] = useState(() => data.health.at - Date.now())
   const editing = draft ?? data.policy
+  const now = data.health.at
+  const planned = editing.maintenance && editing.maintenance.end > now ? editing.maintenance : undefined
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(data.policy)
   async function savePolicy() {
     wait(true)
-    const res = await api('policy', editing)
+    const res = await api('policy', {
+      ...editing,
+      until: editing.notice.trim() ? editing.until : undefined,
+      maintenance: planned,
+    })
     wait(false)
     if (!res) return
     if (!res.ok) return tell('Could not save settings')
@@ -181,9 +201,74 @@ export function Settings({ desk }: { desk: Desk }) {
           className="code"
           maxLength={140}
           placeholder="Home announcement"
+          aria-label="Home announcement"
           value={editing.notice}
           onChange={(e) => change({ ...editing, notice: e.target.value })}
         />
+        <label>
+          Announcement ends
+          <select
+            value={editing.until ?? 0}
+            disabled={!editing.notice.trim()}
+            onChange={(e) => change({ ...editing, until: +e.target.value || undefined })}
+          >
+            <option value={0}>When I remove it</option>
+            {editing.until && <option value={editing.until}>{when(editing.until)}</option>}
+            {ends.map(([label, ms]) => (
+              <option key={ms} value={start + ms}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <h3>Maintenance</h3>
+        {planned ? (
+          <>
+            <p className="upkeepPlan">
+              {planned.at > now ? 'Starts ' : 'Started '}
+              <b>{when(planned.at)}</b>, ends <b>{when(planned.end)}</b>
+              {dirty && ' · not saved yet'}
+            </p>
+            <button className="back" onClick={() => change({ ...editing, maintenance: undefined })}>
+              {planned.at > now ? 'Cancel maintenance' : 'End maintenance now'}
+            </button>
+          </>
+        ) : (
+          <div className="presetFields">
+            <label>
+              Starts in
+              <select value={delay} onChange={(e) => starts(+e.target.value)}>
+                {[5, 15, 30, 60, 120, 720].map((n) => (
+                  <option key={n} value={n}>
+                    {length(n)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Takes about
+              <select value={lasts} onChange={(e) => takes(+e.target.value)}>
+                {[10, 30, 60, 120, 240].map((n) => (
+                  <option key={n} value={n}>
+                    {length(n)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="back"
+              onClick={() => {
+                const at = Date.now() + skew + delay * 60000
+                change({ ...editing, maintenance: { at, end: at + lasts * 60000 } })
+              }}
+            >
+              Plan maintenance
+            </button>
+          </div>
+        )}
+        <small>
+          Everyone online sees a countdown. New rooms pause and open again by themselves. Open rooms go on.
+        </small>
         <h3>New room defaults</h3>
         <div className="presetFields">
           {ruleList.map(([key, label]) => (

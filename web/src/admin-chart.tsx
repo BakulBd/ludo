@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 export type Series = { label: string; color: string; values: number[] }
 const dayMs = 86400000
@@ -9,14 +9,13 @@ const dayName = (day: number, long = false) =>
     ...(long && { weekday: 'short' as const }),
     timeZone: 'UTC',
   })
-// Clean steps, so the axis reads 0 / 5 / 10 and never 0 / 7 / 14.
+// Clean steps, so the axis reads 0 / 5 / 10 and never 0 / 7 / 14 or 0 / 2.5 / 5.
 function ceiling(max: number) {
   if (max <= 4) return 4
   const unit = 10 ** Math.floor(Math.log10(max))
-  return unit * [1, 2, 4, 5, 10].find((n) => n * unit >= max)!
+  return unit * [1, 2, 4, 6, 8, 10].find((n) => n * unit >= max)!
 }
-const W = 600,
-  H = 190,
+const H = 190,
   left = 34,
   right = 10,
   top = 10,
@@ -37,6 +36,14 @@ export function DayChart({
 }) {
   const id = useId()
   const [at, point] = useState<number>()
+  // One unit is one pixel, so labels keep their size in every column width.
+  const area = useRef<HTMLDivElement>(null)
+  const [W, fit] = useState(560)
+  useEffect(() => {
+    const watch = new ResizeObserver(([e]) => fit(Math.max(180, Math.round(e.contentRect.width))))
+    watch.observe(area.current!)
+    return () => watch.disconnect()
+  }, [])
   const n = series[0].values.length
   const top_ = ceiling(Math.max(...series.flatMap((s) => s.values)))
   const plot = W - left - right
@@ -64,6 +71,7 @@ export function DayChart({
         </ul>
       )}
       <div
+        ref={area}
         className="chartPlot"
         role="slider"
         tabIndex={0}

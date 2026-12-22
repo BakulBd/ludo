@@ -1,6 +1,13 @@
 import { io } from 'socket.io-client'
 import type { Reply, Request, ResumeMatch } from '../../shared/protocol.ts'
 export const socket = io({ autoConnect: false, transports: ['websocket'] })
+// After a lost connection the next try can be five seconds away. The network is back, so go now.
+// A try that is under way finishes by itself. A second one would open two connections.
+export function connect() {
+  if (socket.active && socket.io._readyState !== 'closed') return
+  if (socket.active) socket.disconnect()
+  socket.connect()
+}
 export async function fetchMatches(bootstrap: boolean) {
   const res = await fetch(bootstrap ? '/api/session' : '/api/resume', {
     method: bootstrap ? 'POST' : 'GET',

@@ -108,10 +108,16 @@ try {
     if (process.env.SHOTS && still) {
       await p.locator('.die').screenshot({ path: process.env.SHOTS + '/' + key + '.png' })
       if (key === 'die-1920' || key === 'die-4096' || key === 'die-844' || key === 'die-390') {
-        const clip = (await p.locator('.rail .actions').boundingBox())!
-        const hint = (await p.locator('.hint').boundingBox())!
-        clip.height += clip.y - hint.y + 12
-        clip.y = hint.y
+        const die = (await p.locator('.die').boundingBox())!
+        const { width, height } = p.viewportSize()!
+        const x = Math.max(0, die.x - die.width * 2.2),
+          y = Math.max(0, die.y - die.height * 1.3)
+        const clip = {
+          x,
+          y,
+          width: Math.min(width - x, die.width * 5.4),
+          height: Math.min(height - y, die.height * 2.6),
+        }
         await p.screenshot({ path: process.env.SHOTS + '/' + key + '-controls.png', clip })
       }
     }

@@ -1,72 +1,15 @@
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { randomUUID, scryptSync } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { boot, client, group, origin, wait } from './client.ts'
+import { client, group, wait } from './client.ts'
+import { setup } from './desk.ts'
 import { choose } from '../server/bot.ts'
 import { deviceName } from '../server/admin-auth.ts'
-import type { Activity, Report, SignIns } from '../shared/protocol.ts'
+import type { Activity, Policy, Report, SignIns } from '../shared/protocol.ts'
 import type { PersonDetail, PersonPage } from '../shared/history.ts'
 import type { Funnel } from '../shared/metrics.ts'
 
-const sealed = (password: string) => 'salt:' + scryptSync(password, 'salt', 32).toString('hex')
-async function setup(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), 'ludo-panel-'))
-  const file = join(dir, 'game.db')
-  const passwords = { owner: randomUUID(), moderator: randomUUID(), viewer: randomUUID() }
-  let now = Date.now()
-  async function open() {
-    process.env.ADMIN_HASH = sealed(passwords.owner)
-    process.env.ADMIN_MODERATOR_HASH = sealed(passwords.moderator)
-    process.env.ADMIN_VIEWER_HASH = sealed(passwords.viewer)
-    try {
-      return await boot(file, 900000, () => now)
-    } finally {
-      for (const key of ['ADMIN_HASH', 'ADMIN_MODERATOR_HASH', 'ADMIN_VIEWER_HASH']) delete process.env[key]
-    }
-  }
-  let app = await open()
-  t.after(async () => {
-    await app.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
-  const post = (path: string, body: object, cookie = '', agent = '') =>
-    fetch(app.url + '/api/admin/' + path, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin, cookie, 'user-agent': agent },
-      body: JSON.stringify(body),
-    })
-  const get = (path: string, cookie = '') => fetch(app.url + '/api/admin/' + path, { headers: { cookie } })
-  async function login(role: keyof typeof passwords = 'owner', agent = '') {
-    const username = role === 'owner' ? process.env.ADMIN_USERNAME || 'Bakul' : role
-    const res = await post('login', { username, password: passwords[role] }, '', agent)
-    assert.equal(res.status, 200)
-    return res.headers.get('set-cookie')!.split(';')[0]
-  }
-  return {
-    file,
-    passwords,
-    get,
-    post,
-    login,
-    get url() {
-      return app.url
-    },
-    json: async <T>(path: string, cookie: string): Promise<T> => {
-      const res = await get(path, cookie)
-      assert.equal(res.status, 200, path)
-      return res.json()
-    },
-    async restart() {
-      await app.close()
-      app = await open()
-    },
-    add: (ms: number) => (now += ms),
-  }
-}
 const phone =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'
 
@@ -275,4 +218,38 @@ test('a saved dice setting alone is reported as a normal match, a change during 
   const funnel = await f.json<Funnel>('outcomes', owner)
   const count = (event: string) => funnel.rows.filter((r) => r.event === event).reduce((n, r) => n + r.n, 0)
   assert.deepEqual(['starts', 'organic', 'assisted', 'managed'].map(count), [2, 1, 0, 1])
+})
+
+test('maintenance pauses new rooms on time and opens them again by itself', async (t) => {
+  const f = await setup(t)
+  const owner = await f.login()
+  const res = await f.post('reauth', { password: f.passwords.owner, reason: 'maintenance' }, owner)
+  assert.equal(res.status, 200)
+  const guest = await client(f.url)
+  const told = new Promise<[Policy, number]>((ok) =>
+    guest.s.once('policy', (policy, now) => ok([policy, now])),
+  )
+  const start = (await f.json<Report>('report?parts=', owner)).health.at
+  const at = start + 600000
+  const plan = { accepting: true, notice: 'New board', until: at, maintenance: { at, end: at + 60000 } }
+  for (const maintenance of [
+    { at, end: at },
+    { at, end: at + 86400001 },
+    { at: at + 8 * 86400000, end: at + 8 * 86400000 + 1000 },
+    { at },
+  ])
+    assert.equal((await f.post('policy', { ...plan, maintenance }, owner)).status, 400)
+  assert.equal((await f.post('policy', plan, owner)).status, 200)
+  const [policy, now] = await told
+  assert.deepEqual(policy, plan)
+  assert(Math.abs(now - start) < 60000, 'pages count down by the clock of the server')
+  assert.equal((await guest.cmd('create', { name: 'Early' })).error, undefined)
+  f.add(620000)
+  const late = await client(f.url)
+  assert.equal((await late.cmd('create', { name: 'Late' })).error, 'maintenance')
+  // Rooms that are already open go on.
+  assert.equal((await late.cmd('join', { code: guest.v.code, name: 'Late' })).error, undefined)
+  await late.cmd('leave')
+  f.add(60001)
+  assert.equal((await late.cmd('create', { name: 'Late' })).error, undefined)
 })

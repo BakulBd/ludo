@@ -72,6 +72,9 @@ export type PersonDetail = Person & {
   seat?: number
   subject?: string
   dice?: boolean
+  // People who reported this player during the last 30 days.
+  reports: number
+  ban?: import('./safety.ts').BanNotice & { id: number }
   ranking: { hidden: boolean; private: boolean; renamed?: string; points: number; id: number } | null
 }
 export type ArchivePage = {

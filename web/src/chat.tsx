@@ -6,15 +6,25 @@ import { reactions, type Message } from '../../shared/protocol.ts'
 export function Chat({
   code,
   turn,
+  phrases,
   muted,
   online,
   draft,
+  mutes,
+  seated,
+  openPerson,
+  unmute,
 }: {
+  mutes: string[]
+  seated: { who: string; name: string }[]
+  openPerson: (who: string) => void
+  unmute: (who: string) => void
   online: boolean
   draft: { value: string; action?: ReturnType<typeof crypto.randomUUID> }
   muted: boolean
   code: string
   turn?: ReactNode
+  phrases: string[]
 }) {
   const [items, list] = useState<Message[]>([]),
     [value, setValue] = useState(draft.value),
@@ -27,9 +37,13 @@ export function Chat({
   const [picker, toggle] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const generation = useRef(0)
+  const unsure = useRef<{ text: string; action: ReturnType<typeof crypto.randomUUID> }>(undefined)
   const serverOffset = useRef(0)
   const area = useRef<HTMLDivElement>(null)
   const scroll = useRef<number | 'bottom' | null>(null)
+  // The socket listeners outlive a render.
+  const muteList = useRef(mutes)
+  muteList.current = mutes
   function write(text: string) {
     draft.value = text
     draft.action = undefined
@@ -60,7 +74,10 @@ export function Chat({
     ) {
       scroll.current = 'bottom'
       setPending(0)
-    } else if (messages.length) setPending((n) => n + messages.length)
+    } else {
+      const heard = messages.filter((m) => !m.who || !muteList.current.includes(m.who)).length
+      if (heard) setPending((n) => n + heard)
+    }
     list((prev) =>
       Array.from(
         new Map([...prev, ...messages].filter((m) => m.stamp > cutoff).map((m) => [m.id, m])).values(),
@@ -120,6 +137,22 @@ export function Chat({
       socket.off('clearChat', clear).off('removeChat', remove).off('message', arrive)
     }
   }, [code, online])
+  const shown = items.filter((m) => m.mine || !m.who || !mutes.includes(m.who))
+  const quiet = seated.filter((p) => mutes.includes(p.who))
+  async function deliver(body: string, action: ReturnType<typeof crypto.randomUUID>) {
+    if (loading || !online || !socket.connected) return
+    setLoading(true)
+    const res = await send({ cmd: 'chat', code, body }, action)
+    setLoading(false)
+    fail(res.error || '')
+    return !res.error
+  }
+  // Tapping the same phrase after a lost reply is a retry, not a second message.
+  async function quick(text: string) {
+    const action = unsure.current?.text === text ? unsure.current.action : crypto.randomUUID()
+    unsure.current = { text, action }
+    if (await deliver(text, action)) unsure.current = undefined
+  }
   return (
     <div className="chat">
       <h2>Room chat</h2>
@@ -145,13 +178,22 @@ export function Chat({
             Earlier messages
           </button>
         )}
-        {online && !historyError && !fetching && !items.length && <p>Say hello to your friends!</p>}
-        {items.map((m) => (
+        {online && !historyError && !fetching && !shown.length && <p>Say hello to your friends!</p>}
+        {shown.map((m) => (
           <div key={m.id} className={m.mine ? 'sent' : m.staff ? 'received fromStaff' : 'received'}>
             {m.staff ? (
               <span className="staffBadge">
                 <ShieldCheck size={20} aria-hidden="true" />
               </span>
+            ) : !m.mine && seated.some((p) => p.who === m.who) ? (
+              <button
+                type="button"
+                className="faceButton"
+                aria-label={'Options for ' + m.name}
+                onClick={() => openPerson(m.who!)}
+              >
+                <Avatar i={m.avatar} photo={m.photo} />
+              </button>
             ) : (
               <Avatar i={m.avatar} photo={m.photo} />
             )}
@@ -170,6 +212,16 @@ export function Chat({
           </div>
         ))}
       </div>
+      {quiet.map((p) => (
+        <p key={p.who} className="mutedNote">
+          <span>
+            You muted <b dir="auto">{p.name}</b>
+          </span>
+          <button type="button" onClick={() => unmute(p.who)}>
+            Unmute
+          </button>
+        </p>
+      ))}
       {pending > 0 && (
         <button className="jumpChat" onClick={bottom}>
           <ArrowDown size={16} />
@@ -183,7 +235,7 @@ export function Chat({
           <small role="alert">
             {error === 'slow'
               ? 'Sending too quickly. Try again in a few seconds.'
-              : 'Message not confirmed. Tap send to retry.'}
+              : 'Message not confirmed. Try again.'}
           </small>
         )
       )}
@@ -191,6 +243,20 @@ export function Chat({
         <small>Messaging is muted for this seat</small>
       ) : (
         <>
+          {!picker && !value && (
+            <div className="phrases" role="group" aria-label="Quick messages">
+              {phrases.map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  disabled={loading || !online}
+                  onClick={() => void quick(text)}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
           {picker && (
             <div className="chatEmoji">
               {[...reactions, '👍', '😍', '🤝', '🥳', '😅', '💪', '🚀', '🤩', '🎲', '🤭', '🙏', '⭐'].map(
@@ -212,13 +278,9 @@ export function Chat({
           <form
             onSubmit={async (e) => {
               e.preventDefault()
-              if (!value.trim() || loading || !online || !socket.connected) return
-              setLoading(true)
+              if (!value.trim()) return
               const action = (draft.action ??= crypto.randomUUID())
-              const res = await send({ cmd: 'chat', code, body: value.trim() }, action)
-              setLoading(false)
-              fail(res.error || '')
-              if (!res.error && draft.action === action) write('')
+              if ((await deliver(value.trim(), action)) && draft.action === action) write('')
             }}
           >
             <button

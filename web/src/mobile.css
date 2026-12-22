@@ -131,6 +131,10 @@ dialog:has(.chat) .close {
   right: 10px;
   z-index: 1;
 }
+/* The close button reaches into the line of the turn bar here. */
+dialog.shallow .chat .chatTurn {
+  width: calc(100% - 42px);
+}
 dialog.shallow .messages {
   padding-block: 3px;
 }
@@ -315,7 +319,7 @@ dialog.shallow .messages {
     width: 28px;
   }
   .lobby .seat small {
-    font-size: 10px;
+    font-size: 11px;
   }
   .lobby .seatTools,
   .lobby .seatTools button {
@@ -337,7 +341,8 @@ dialog.shallow .messages {
     overflow: auto;
   }
   .lobby > .gold {
-    font-size: 17px;
+    font-size: clamp(13px, 3vw, 17px);
+    white-space: nowrap;
   }
   .landing .home {
     flex-direction: row;

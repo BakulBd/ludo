@@ -1,0 +1,294 @@
+.playing .score .cardMenu {
+  position: absolute;
+  inset: 0;
+  /* The die can lie on this card. It stays on top. */
+  z-index: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* The whole card is the button, also where the picture and the name are. */
+.playing .score:has(.cardMenu) :is(.portrait, .identity) {
+  pointer-events: none;
+}
+.playing .score .cardMenu:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+.playing .seatName .mutedMark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: #ffb98f;
+}
+.playerHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 40px 18px 0;
+  text-align: left;
+}
+.playerHead .avatar {
+  width: 60px;
+  height: 60px;
+  flex: none;
+}
+.playerHead > div {
+  min-width: 0;
+}
+dialog .playerHead h2 {
+  margin: 0;
+  padding: 0;
+  font-size: 23px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.playerHead small,
+.menuRow small {
+  color: #c5c7ec;
+}
+.playerMenu fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.playerMenu legend {
+  padding: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.playerMenu .menuRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  margin: 0 0 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff0b;
+  color: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.playerMenu label.menuRow:has(:checked) {
+  border-color: var(--gold);
+  background: #ffda8817;
+}
+.playerMenu .menuRow svg {
+  flex: none;
+  width: 22px;
+  color: var(--gold);
+}
+.playerMenu .menuRow span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.playerMenu .menuRow small {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.menuActions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+dialog .menuActions > button {
+  flex: 1;
+  margin: 0;
+  min-height: 48px;
+  justify-content: center;
+}
+.menuSent {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 0 0 14px;
+  text-align: left;
+}
+.menuSent svg {
+  flex: none;
+  color: var(--mint);
+}
+.chat .mutedNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 6px;
+  margin: 0;
+  color: #c5c7ec;
+  font-size: 14px;
+}
+.chat .mutedNote button {
+  min-height: 40px;
+  padding: 0 8px;
+  color: var(--gold);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+}
+.chat .received .faceButton {
+  align-self: flex-start;
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.banNotice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 4px 0 10px;
+  padding: 12px 14px;
+  border: 1px solid #ffb98f66;
+  border-radius: 16px;
+  background: #35203aa8;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.banNotice svg {
+  flex: none;
+  color: #ffb98f;
+}
+.banNotice button {
+  min-height: 40px;
+  padding: 0;
+  color: var(--gold);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.audienceList .rowMenu {
+  color: #dfe2ff;
+}
+.app.crashScreen {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 100dvh;
+  padding: 16px;
+}
+.crashScreen .panel {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(100%, 400px);
+  padding: 28px 24px;
+  text-align: center;
+}
+.crashScreen h1 {
+  margin: 0;
+  font: 800 28px/1.2 var(--round);
+}
+.crashScreen p {
+  margin: 0 0 8px;
+  color: #dbddf5;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.crashScreen button {
+  width: 100%;
+  justify-content: center;
+  min-height: 50px;
+  margin: 0;
+}
+.playerMenu .menuRow input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+dialog .playerMenu .menuActions > .gold {
+  flex: 1.4;
+  padding-inline: 10px;
+  font-size: 18px;
+  white-space: nowrap;
+}
+/* Quick messages, announcements and maintenance */
+.chat .phrases {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+/* On a low screen the messages need the room, so the phrases slide sideways in one row. */
+@media (max-height: 640px) {
+  .chat .phrases {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+.chat .phrases button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #ffffff0f;
+  color: #f0edff;
+  font-size: 15px;
+  white-space: nowrap;
+}
+dialog.shallow .chat .phrases {
+  display: none;
+}
+.upkeep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  padding: 8px 12px;
+  border: 1px solid #ffda8840;
+  border-radius: 14px;
+  background: #3a2f4c8c;
+  color: #fbeed0;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+.upkeep svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--gold);
+}
+.upkeep span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.upkeep b {
+  font-variant-numeric: tabular-nums;
+}
+div.availability {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.installHint {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.installHint svg {
+  flex: none;
+}
+
+.admin .editor .upkeepPlan {
+  margin: 0;
+}

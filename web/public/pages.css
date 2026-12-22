@@ -110,9 +110,15 @@ a:focus-visible {
 nav {
   justify-content: center;
   flex-wrap: wrap;
-  gap: 0.5rem 1.4rem;
-  padding: 1.4rem 0;
+  gap: 0 0.4rem;
+  padding: 1rem 0;
   font-size: 0.9rem;
+}
+nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.5rem;
 }
 .cta {
   display: inline-block;
@@ -124,11 +130,6 @@ nav {
   border: 1px solid #a2a9ff;
   border-radius: 1rem;
   box-shadow: 0 4px #343c92;
-}
-:lang(bn) h1,
-:lang(bn) h2 {
-  letter-spacing: 0;
-  line-height: 1.42;
 }
 .cover {
   display: block;
