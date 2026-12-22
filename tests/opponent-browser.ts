@@ -75,7 +75,8 @@ try {
           viewport: { width: 360, height: 760 },
           hasTouch: true,
           isMobile: engine !== 'firefox',
-          deviceScaleFactor: i === 0 ? 2.75 : 1,
+          // Full 3D drawn without a graphics chip shows too few frames at a phone's density.
+          deviceScaleFactor: i > 0 ? 1 : flat || reduce ? 2.75 : 1.5,
           reducedMotion: i === 0 && reduce ? 'reduce' : 'no-preference',
         })
         p.setDefaultTimeout(25000)

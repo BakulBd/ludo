@@ -105,14 +105,21 @@ const worker = await (await fetch(base + '/sw.js')).text()
 const shell = JSON.parse(worker.match(/^const shell=(\[.*?\]),version=/)[1])
 assert(!shell.some((path) => path.startsWith('/assets/discord-')))
 assert(shell.includes('/') && shell.some((path) => path.startsWith('/assets/scene-')))
+let bundle = '',
+  largest = 0
 for (const path of shell) {
   assert(path === '/' || path === '/orbit.svg' || path.startsWith('/assets/'))
   const asset = await fetch(base + path, { method: 'HEAD' })
   assert.equal(asset.status, 200, path)
   assert.equal(asset.headers.get('cache-control')?.includes('immutable'), path.startsWith('/assets/'))
+  // The build names its files by what it puts together, so take the biggest script.
+  if (!path.endsWith('.js')) continue
+  const size = Buffer.byteLength(
+    await (await fetch(base + path, { headers: { 'Accept-Encoding': 'identity' } })).text(),
+  )
+  if (size > largest) [bundle, largest] = [path, size]
 }
-const bundle = shell.find((path) => path.startsWith('/assets/models-'))
-assert(bundle)
+assert(largest > 200000, 'the 3D engine is cached for offline play')
 const plain = await fetch(base + bundle, { headers: { 'Accept-Encoding': 'identity' } })
 const original = await plain.text()
 assert.equal(plain.headers.get('content-encoding'), null)

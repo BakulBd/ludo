@@ -245,7 +245,8 @@ async function press(c: BrowserContext, state: State) {
       )
   // An earlier press can add or remove a button, so find each one by its name again.
   // Two with the same name keep their order.
-  const plain = (name: string) => name.replace(/\d+/g, '#')
+  // The turn can pass meanwhile. The button in the chat is the same one.
+  const plain = (name: string) => name.replace(/^.*\d+s(?=Back to board$)/, '').replace(/\d+/g, '#')
   const names = (await read(p)).filter(Boolean).map(plain)
   for (const [k, name] of names.entries()) {
     if (state.skip?.test(name)) continue
