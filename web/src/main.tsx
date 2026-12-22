@@ -101,6 +101,7 @@ import {
   skipTime,
   step,
   useQuality,
+  testing,
 } from './frames.ts'
 import { choose } from '../../shared/ai.ts'
 import { Fx } from './fx.tsx'
@@ -528,7 +529,7 @@ function App() {
   )
   useEffect(() => () => playback.reset(), [playback])
   useEffect(() => {
-    if (!new URLSearchParams(location.search).has('diagnostics')) return
+    if (!testing) return
     const spans: number[] = []
     let frame = 0,
       last = 0
@@ -3048,6 +3049,11 @@ function App() {
         </Modal>
       )}
       {opt.showFps && !flat && g && <FrameRate />}
+      {testing && !embedded && (
+        <Suspense>
+          <Diagnostics />
+        </Suspense>
+      )}
       {heatNote && !notice && !modal && (
         <div className="toast heatNote" role="status">
           <span>
@@ -3079,6 +3085,7 @@ function App() {
   )
 }
 const Admin = ReactLazy(() => import('./admin.tsx'))
+const Diagnostics = ReactLazy(() => import('./diagnostics.tsx'))
 createRoot(document.getElementById('root')!).render(
   !embedded && location.pathname === '/admin' ? (
     <Suspense>

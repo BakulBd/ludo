@@ -52,9 +52,10 @@ try {
       localStorage[key] = JSON.stringify(r)
       Reflect.set(window, 'clockMs', at)
       Date.now = () => Reflect.get(window, 'clockMs')
-      // Count only the game canvas. A clear starts a new WebGL pass. A table
-      // texture copy indicates that the stationary surface was repainted.
-      const meter = { calls: 0, vertices: 0, copies: 0, frames: 0 }
+      // Count only the game canvas. A clear of the screen starts a new frame. A
+      // draw into any other target means that the still table was lit again.
+      const meter = { calls: 0, vertices: 0, bakes: 0, frames: 0 }
+      let target: unknown = null
       Reflect.set(window, 'meter', meter)
       const proto = WebGL2RenderingContext.prototype
       for (const name of [
@@ -63,16 +64,17 @@ try {
         'drawElementsInstanced',
         'drawArraysInstanced',
         'clear',
-        'copyTexSubImage2D',
+        'bindFramebuffer',
       ] as const) {
         const original = proto[name]
-        Reflect.set(proto, name, function (this: WebGL2RenderingContext, ...args: number[]) {
+        Reflect.set(proto, name, function (this: WebGL2RenderingContext, ...args: never[]) {
           if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('.match .board')) {
-            if (name === 'clear') {
+            if (name === 'bindFramebuffer') target = args[1]
+            else if (target) meter.bakes++
+            else if (name === 'clear') {
               meter.calls = meter.vertices = 0
               meter.frames++
-            } else if (name === 'copyTexSubImage2D') meter.copies++
-            else {
+            } else {
               meter.calls++
               const count = args[name.startsWith('drawElements') ? 1 : 2]
               meter.vertices += count * (name.endsWith('Instanced') ? args.at(-1)! : 1)
@@ -87,6 +89,8 @@ try {
   await p.goto(url + '/#play')
   const board = p.locator('.board canvas[data-painted]')
   await board.waitFor()
+  // The table light finishes, then never costs anything again.
+  await p.locator('.board canvas[data-baked]').waitFor()
   const sample = async (ms: number) => {
     return p.evaluate(async (stamp) => {
       Reflect.set(window, 'clockMs', stamp)
@@ -115,10 +119,10 @@ try {
   // Allow some headroom for renderer differences. The former per-piece
   // renderer sent 114 draws during travel and 126 on impact.
   assert(move.calls > 0 && move.calls <= 14 && move.vertices > 0)
-  assert(kick.calls > move.calls && kick.calls <= 16)
-  assert(returnHome.calls > move.calls && returnHome.calls <= 16)
-  assert(move.copies >= 1)
-  assert.equal(returnHome.copies, move.copies, 'do not redraw the table on a capture')
+  assert(kick.calls > move.calls && kick.calls <= 17)
+  assert(returnHome.calls > move.calls && returnHome.calls <= 17)
+  assert(move.bakes >= 1)
+  assert.equal(settled.bakes, move.bakes, 'do not light the table again on a capture')
   assert.equal(idle.frames, settled.frames, 'an idle board must stop rendering')
   assert.deepEqual(errors, [])
 } finally {

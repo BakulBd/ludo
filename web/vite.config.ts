@@ -51,7 +51,7 @@ export default defineConfig({
             .filter(
               (n) =>
                 n.startsWith('assets/') &&
-                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese|latin-ext)-|^assets\/(admin-|discord-)/.test(
+                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese|latin-ext)-|^assets\/(admin-|discord-|diagnostics-)/.test(
                   n,
                 ),
             )

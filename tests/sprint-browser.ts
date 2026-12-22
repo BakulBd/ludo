@@ -37,7 +37,7 @@ try {
       return { paths: list.map((x) => x.path), bytes: list.reduce((sum, x) => sum + x.length, 0) }
     })
     assert.equal(
-      cache.paths.some((name) => name.includes('/assets/models-')),
+      cache.paths.some((name) => /\/assets\/(studio|scene|dice)-/.test(name)),
       !flat,
     )
     sizes.push(cache.bytes)

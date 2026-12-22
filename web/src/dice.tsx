@@ -7,6 +7,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as T from 'three'
 import { nextFrame } from './frames.ts'
 import { die, faceUp, light, dispose } from './models.ts'
+import { studio } from './studio.ts'
 function Tumble({
   skin,
   face,
@@ -30,10 +31,12 @@ function Tumble({
     invalidate()
   }, [size])
   useEffect(() => {
-    const clear = light(scene, gl, true)
+    const room = studio(gl)
+    const clear = light(scene, room)
     gl.domElement.addEventListener('webglcontextlost', lost)
     return () => {
       clear()
+      room.dispose()
       gl.domElement.removeEventListener('webglcontextlost', lost)
     }
   }, [])
@@ -91,7 +94,7 @@ export default function Dice(props: Props) {
           flat
           orthographic
           frameloop="demand"
-          gl={{ antialias: true }}
+          gl={{ antialias: true, toneMapping: T.NeutralToneMapping }}
           dpr={Math.max(2, Math.min(3, devicePixelRatio)) * (props.scale ?? 1)}
         >
           <Tumble {...props} lost={() => set(true)} show={() => show(true)} />

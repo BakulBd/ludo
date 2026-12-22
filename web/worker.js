@@ -1,6 +1,6 @@
 const lite = new URL(self.location.href).searchParams.get('lite') === '1'
 const cacheKey = version + (lite ? '-lite' : '')
-const offline = lite ? shell.filter((path) => !/^\/assets\/(models|scene|dice)-/.test(path)) : shell
+const offline = lite ? shell.filter((path) => !/^\/assets\/(studio|scene|dice)-/.test(path)) : shell
 // Only the public game shell belongs in Cache Storage. Never cache seats, invites, API or admin responses.
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheKey).then((cache) => cache.addAll(offline)))

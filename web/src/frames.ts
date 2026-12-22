@@ -1,6 +1,9 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { Governor, Pacer, rates, type Graphics } from './quality.ts'
 
+// Read once at startup, because the address changes when a match opens.
+export const testing = new URLSearchParams(location.search).has('diagnostics')
+
 // One clock and one plan for the board and the die.
 const governor = new Governor()
 const pacer = new Pacer()

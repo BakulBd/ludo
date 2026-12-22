@@ -1,6 +1,6 @@
 import { boardTilt, boardSpan } from './home-labels.tsx'
 import { boardDensity } from './quality.ts'
-import { nextFrame } from './frames.ts'
+import { nextFrame, testing } from './frames.ts'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as T from 'three'
@@ -9,7 +9,9 @@ import { tumble } from './tumble.ts'
 import { flightMs, finishMs, tumbleMs } from '../../shared/timing.ts'
 import { homeSlot, clamp, contact, movement, pose, flight, type Movement, type Piece } from './motion.ts'
 import { layout, type BoardProps } from './board.tsx'
-import { table, turnRim, pawns, sparkle, die, light, dispose } from './models.ts'
+import { table, turnRim, flash, lamp, pawns, sparkle, die, light, dispose } from './models.ts'
+import { studio, TableBake } from './studio.ts'
+import { bench } from './bench.ts'
 type Props = BoardProps & { lost: () => void }
 const pi = Math.PI
 // One pool for the contact flash, the airborne trail, the orbit above a
@@ -29,7 +31,11 @@ function Sparks({
 }) {
   const ring = useRef<T.Mesh<T.TorusGeometry, T.MeshBasicMaterial>>(null)
   const stars = useMemo(() => {
-    const mesh = new T.InstancedMesh(sparkle(), new T.MeshBasicMaterial({ vertexColors: true }), 13)
+    const mesh = new T.InstancedMesh(
+      sparkle(),
+      new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+      13,
+    )
     mesh.frustumCulled = false
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     const matrix = new T.Matrix4(),
@@ -43,6 +49,9 @@ function Sparks({
     return { mesh, add }
   }, [])
   useEffect(() => () => dispose(stars.mesh), [stars])
+  const glow = useRef<T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>>(null)
+  const halo = useMemo(flash, [])
+  useEffect(() => () => halo.dispose(), [halo])
   const anchor = useMemo(
     () => (m.to === 56 ? homeSlot(m.c, m.t, m.sprint) : yard(...m.victims[0], m.sprint)),
     [m],
@@ -52,6 +61,13 @@ function Sparks({
     const { mesh, add } = stars
     mesh.count = 0
     if (ring.current) ring.current.visible = false
+    if (glow.current) {
+      // Fast up, slow down, as a real spark lights a table.
+      const u = clamp(age / (m.to === 56 ? 900 : 420))
+      glow.current.visible = age >= 0 && u < 1
+      glow.current.material.opacity = Math.min(1, u * 12) * (1 - u) ** 2
+      glow.current.scale.setScalar((m.to === 56 ? 6 : 4.4) * (0.7 + 0.5 * Math.sqrt(u)))
+    }
     if (age >= 0 && age < m.end - m.hit) {
       const x = anchor[0] - 7,
         y = 7 - anchor[1]
@@ -122,49 +138,67 @@ function Sparks({
       {m.victims.length > 0 && (
         <mesh ref={ring} position={[m.x - 7, 7 - m.y, 1.7]}>
           <torusGeometry args={[1, 0.04, 6, 42]} />
-          <meshBasicMaterial color="#fff3a1" transparent depthWrite={false} />
+          <meshBasicMaterial toneMapped={false} color="#fff3a1" transparent depthWrite={false} />
         </mesh>
       )}
+      <mesh ref={glow} position={m.to === 56 ? [0, 0, 0.6] : [m.x - 7, 7 - m.y, 0.3]} visible={false}>
+        <planeGeometry />
+        <meshBasicMaterial
+          toneMapped={false}
+          map={halo}
+          color={m.to === 56 ? lamp[m.c] : '#ffd98a'}
+          blending={T.AdditiveBlending}
+          transparent
+          depthWrite={false}
+        />
+      </mesh>
       <primitive object={stars.mesh} />
     </>
   )
 }
 function TurnRim({ seat }: { seat: number }) {
-  const map = useMemo(turnRim, [])
+  const map = useMemo(() => turnRim(seat), [seat])
   useEffect(() => () => map.dispose(), [map])
   const [x, y] = rotate([2.5, 2.5], seat)
   return (
-    <mesh position={[x - 7, 7 - y, 0.25]}>
-      <planeGeometry args={[6.22, 6.22]} />
-      <meshBasicMaterial map={map} transparent depthWrite={false} />
+    <mesh name="rim" position={[x - 7, 7 - y, 0.25]}>
+      <planeGeometry args={[8.35, 8.35]} />
+      <meshBasicMaterial toneMapped={false} map={map} transparent depthWrite={false} />
     </mesh>
   )
 }
-// Only the pawns, shadows, rim and effects change during play. Keep the lit
-// table at exact drawing-buffer resolution on the GPU between camera changes.
-// Copy already encoded pixels once, including the antialiased transparent edge.
+// Only the pawns, shadows, rim and effects change during play. The table is a
+// finished picture at exact drawing-buffer resolution. It improves over the first
+// second, stops, and is redone only when the view changes.
 function TableSurface({
   base,
+  room,
   angle,
   occupied,
-  top,
-  hero,
+  passes,
+  busy,
   actors,
+  painted,
 }: {
   base: T.Group
+  room: T.WebGLRenderTarget
   angle: number
   occupied: boolean
-  top?: boolean
-  hero?: boolean
+  passes: number
+  // True while a piece moves. The light then waits, unless the center must change.
+  busy: () => boolean
   actors: React.RefObject<T.Group | null>
+  painted: () => void
 }) {
-  const { size, invalidate } = useThree()
-  const cache = useRef<T.FramebufferTexture | null>(null)
+  const { gl, camera, invalidate } = useThree()
+  const bake = useMemo(() => new TableBake(gl, room), [gl, room])
+  useEffect(() => () => bake.dispose(), [bake])
+  const turntable = useMemo(() => new T.Group(), [])
   const quad = useMemo(() => {
     const plane = new T.Mesh(
       new T.PlaneGeometry(2, 2),
       new T.ShaderMaterial({
-        uniforms: { surface: { value: null } },
+        uniforms: { surface: bake.output },
         vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader:
           'uniform sampler2D surface; void main() { gl_FragColor = texelFetch(surface, ivec2(gl_FragCoord.xy), 0); }',
@@ -172,59 +206,86 @@ function TableSurface({
         depthWrite: false,
       }),
     )
+    plane.name = 'table'
     plane.renderOrder = -1000
     plane.frustumCulled = false
     return plane
-  }, [])
-  const dirty = useRef(true)
-  useLayoutEffect(() => {
-    dirty.current = true
-    invalidate()
-  }, [base, angle, occupied, top, size.width, size.height, hero, invalidate])
+  }, [bake])
   useEffect(
     () => () => {
-      cache.current?.dispose()
       quad.geometry.dispose()
       quad.material.dispose()
     },
     [quad],
   )
-  useFrame(({ gl, scene, camera }) => {
+  const stale = useRef<'view' | 'center' | ''>('view')
+  const seen = useRef({ base, occupied, angle, view: '' })
+  const quality = useRef(passes)
+  quality.current = passes
+  const compiled = useRef<'no' | 'waiting' | 'yes'>('no')
+  const began = useRef(0)
+  useLayoutEffect(() => {
+    turntable.clear()
+    turntable.add(base)
+    turntable.rotation.z = angle
+    // Opening the finish bays keeps the old picture until the new one is good.
+    const center = seen.current.base === base && seen.current.angle === angle
+    if (stale.current !== 'view') stale.current = center ? 'center' : 'view'
+    Object.assign(seen.current, { base, occupied, angle })
+    delete gl.domElement.dataset.baked
+    invalidate()
+  }, [base, turntable, angle, occupied, gl, invalidate])
+  useFrame(({ scene }) => {
     const { drawingBufferWidth: w, drawingBufferHeight: h } = gl.getContext()
-    // Skip the extra texture for the still cover and very large displays.
-    const enabled = !hero && w * h <= 4194304 && w > 0 && h > 0
-    const old = cache.current
-    if (old && (!enabled || old.image.width !== w || old.image.height !== h)) {
-      old.dispose()
-      cache.current = quad.material.uniforms.surface.value = null
+    if (w < 2 || h < 2) return
+    const view = [w, h, camera.zoom, camera.rotation.x].join()
+    if (view !== seen.current.view) {
+      seen.current.view = view
+      stale.current = 'view'
     }
-    if (enabled && (!cache.current || dirty.current)) {
-      const texture = (cache.current ??= new T.FramebufferTexture(w, h))
-      actors.current!.visible = quad.visible = false
-      base.visible = true
-      gl.render(scene, camera)
-      gl.copyFramebufferToTexture(texture)
-      quad.material.uniforms.surface.value = texture
-      actors.current!.visible = true
-      dirty.current = false
+    if (stale.current) {
+      delete gl.domElement.dataset.baked
+      bake.begin(turntable, camera as T.OrthographicCamera, w, h, quality.current)
+      if (compiled.current === 'no') {
+        compiled.current = 'waiting'
+        const go = () => {
+          compiled.current = 'yes'
+          invalidate()
+        }
+        void bake.compile(gl).then(go, go)
+      }
+      if (compiled.current === 'waiting') return
+      const now = stale.current === 'view'
+      stale.current = ''
+      bake.urgent = !now
+      began.current = performance.now()
+      if (now) {
+        bake.step(gl, bake.rest ? 1 : 2)
+        bake.show(gl)
+      }
+    } else if (!bake.finished && compiled.current === 'yes' && (!busy() || bake.urgent)) {
+      bake.step(gl, 1)
+      if (bake.finished || bake.done === 14 || bake.done === 5 || (!bake.urgent && bake.done % 9 === 0))
+        bake.show(gl)
     }
-    quad.visible = enabled
-    base.visible = !enabled
+    if (!bake.output.value) return
+    actors.current!.visible = true
     gl.render(scene, camera)
+    painted()
+    if (bake.finished)
+      gl.domElement.dataset.baked ??= `${bake.done} passes in ${Math.round(performance.now() - began.current)} ms`
+    // Not part of the match animation, so it must not count as a slow frame.
+    else if (bake.rest) setTimeout(() => invalidate(), bake.rest)
+    else requestAnimationFrame(() => invalidate())
   }, 1)
-  return (
-    <>
-      <group rotation-z={angle}>
-        <primitive object={base} />
-      </group>
-      <primitive object={quad} />
-    </>
-  )
+  return <primitive object={quad} />
 }
 function World(props: Props & { resolution: (dpr: number) => void; painted: () => void }) {
   const { game: g, select, pick, confirm, top, hero, reduce, offset = 0 } = props
   const low = !!props.low
   const { camera, scene, gl, size, invalidate } = useThree()
+  const room = useMemo(() => studio(gl), [gl])
+  useEffect(() => () => room.dispose(), [room])
   // Supersample fine edges on small displays. Keep full CSS resolution
   // on a large monitor without multiplying a 4K board by its display scale.
   useLayoutEffect(() => {
@@ -265,7 +326,7 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
       props.lost()
     }
     gl.domElement.addEventListener('webglcontextlost', lost)
-    const clear = light(scene, gl, low)
+    const clear = light(scene, room)
     invalidate()
     return () => {
       gl.domElement.removeEventListener('webglcontextlost', lost)
@@ -279,6 +340,19 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     },
     [cube],
   )
+  // Only the opt-in test page (?diagnostics) can start a measurement.
+  useEffect(() => {
+    if (hero || !testing) return
+    const host = window as Window & { orbitBench?: () => ReturnType<typeof bench> }
+    host.orbitBench = () =>
+      bench(gl, scene, camera, {
+        table: [scene.getObjectByName('table')],
+        pieces: tokens.solid,
+        shadows: [tokens.cast.layer, tokens.contact.layer],
+        light: [scene.getObjectByName('rim')],
+      })
+    return () => void delete host.orbitBench
+  }, [gl, scene, camera, tokens, hero])
   // A single short lift confirms a preview tap. Stop redrawing once the
   // piece lands, including on shared phones with the top-down camera.
   const selectedAt = useRef(0)
@@ -303,10 +377,6 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
   const sx = 0.78 * Math.cos(angle) - 0.625 * Math.sin(angle),
     sy = -0.78 * Math.sin(angle) - 0.625 * Math.cos(angle)
   useFrame(() => {
-    if (!gl.domElement.dataset.painted && gl.domElement.width > 1 && gl.domElement.height > 1) {
-      gl.domElement.dataset.painted = 'yes'
-      requestAnimationFrame(props.painted)
-    }
     const time = motion && last && !document.hidden ? Math.max(0, Date.now() + offset - last.at) : Infinity
     if (cube) {
       const u = !last
@@ -370,11 +440,17 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     <>
       <TableSurface
         base={base.root}
+        room={room}
         angle={angle}
         occupied={occupied}
-        top={top}
-        hero={hero && (!last || props.ready)}
+        passes={low || props.effects === false ? 14 : 48}
+        busy={() => !!motion && !!last && Date.now() + offset - last.at < motion.end}
         actors={actors}
+        painted={() => {
+          if (gl.domElement.dataset.painted) return
+          gl.domElement.dataset.painted = 'yes'
+          requestAnimationFrame(props.painted)
+        }}
       />
       <group ref={actors}>
         <group rotation-z={angle}>
@@ -382,7 +458,7 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
           {!reduce && motion && !props.ready && (
             <mesh ref={glint} renderOrder={1}>
               <ringGeometry args={[0.86, 1, 40]} />
-              <meshBasicMaterial color="#fff2b5" transparent depthWrite={false} />
+              <meshBasicMaterial toneMapped={false} color="#fff2b5" transparent depthWrite={false} />
             </mesh>
           )}
           {!reduce && last && motion && (motion.victims.length || motion.to === 56) && !props.ready ? (
@@ -422,11 +498,11 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
                 >
                   <mesh>
                     <torusGeometry args={[size * 0.48, select === t ? 0.096 : 0.064, 8, 40]} />
-                    <meshBasicMaterial color={select === t ? '#ffaf17' : '#fff185'} />
+                    <meshBasicMaterial toneMapped={false} color={select === t ? '#ffaf17' : '#fff185'} />
                   </mesh>
                   <mesh>
                     <cylinderGeometry args={[0.53, 0.53, 1, 12]} rotation-x={pi / 2} />
-                    <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+                    <meshBasicMaterial toneMapped={false} transparent opacity={0} depthWrite={false} />
                   </mesh>
                 </group>
               ),
@@ -447,6 +523,7 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
               <mesh>
                 <circleGeometry args={[i === path.length - 1 ? 0.48 : 0.165, 32]} />
                 <meshBasicMaterial
+                  toneMapped={false}
                   color="#ffcd30"
                   depthTest={false}
                   depthWrite={false}
@@ -457,6 +534,7 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
               <mesh position-z={0.01}>
                 <torusGeometry args={[i === path.length - 1 ? targetSize - 0.03 : 0.15, 0.036, 8, 32]} />
                 <meshBasicMaterial
+                  toneMapped={false}
                   color={i === path.length - 1 ? '#ffbc19' : '#5f3816'}
                   transparent
                   depthTest={false}
@@ -484,7 +562,7 @@ export default function Scene({ placeholder, ...props }: Props & { placeholder: 
         orthographic
         frameloop="demand"
         dpr={dpr}
-        gl={{ antialias: true, alpha: true, powerPreference: 'default' }}
+        gl={{ antialias: true, alpha: true, powerPreference: 'default', toneMapping: T.NeutralToneMapping }}
       >
         <World
           {...props}
