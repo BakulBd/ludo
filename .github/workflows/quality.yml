@@ -30,7 +30,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - if: matrix.engine != 'chrome'
-        run: npx --no-install playwright install --with-deps "$ENGINE"
+        run: bash .github/browser.sh "$ENGINE"
       - name: Run isolated browser suite
         run: |
           set -o pipefail
@@ -88,7 +88,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - if: matrix.engine
-        run: npx --no-install playwright install --with-deps "$ENGINE"
+        run: bash .github/browser.sh "$ENGINE"
       - run: SHOTS="$PWD/pictures" npm run test:audit
       - uses: actions/upload-artifact@v7
         if: failure()
