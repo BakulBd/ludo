@@ -17,6 +17,8 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 1050,
+    // Short recordings would otherwise be packed into the start script as text. Nobody needs them before a tap.
+    assetsInlineLimit: (file) => (file.endsWith('.mp3') ? false : undefined),
     // The styles of the public pages (server/pages.ts) share the fonts of the game.
     rolldownOptions: {
       input: {

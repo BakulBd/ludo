@@ -222,6 +222,10 @@ a:focus-visible {
 .skins button[aria-pressed='true'] {
   background: #ffc75922;
 }
+/* The chosen one already has a gold frame. */
+.skins button[aria-pressed='true']:focus-visible {
+  outline: 3px solid #fff;
+}
 .skins button span {
   width: min(34px, 88%);
   aspect-ratio: 1;

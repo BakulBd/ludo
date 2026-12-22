@@ -1,15 +1,21 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import { Board, available } from './board.tsx'
 import { coverPosition, coverStep } from './showcase.ts'
+import tiny from './cover/board-32.webp?inline'
 import small from './cover/board-640.webp'
 import large from './cover/board-1280.webp'
 
 type Props = { flat: boolean; low: boolean; reduce: boolean; paused: boolean }
 const opening = coverPosition()
 // The same board at the same moment, taken by scripts/cover.ts. It fills the place of the live
-// board until that one has drawn its first frame. The server asks the browser to fetch it early.
+// board until that one has drawn its first frame. On a slow line it would only delay the script,
+// so a tiny copy inside the script comes first and the real picture is fetched when that has arrived.
 const picture = (
-  <picture className="coverPicture">
+  <picture
+    className="coverPicture"
+    style={{ backgroundImage: `url(${tiny})` }}
+    onLoad={(e) => (e.currentTarget.style.backgroundImage = 'none')}
+  >
     <source media="(max-width: 600px)" srcSet={small} />
     <img src={large} alt="" width={1280} height={1280} fetchPriority="high" />
   </picture>

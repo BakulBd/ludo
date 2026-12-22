@@ -25,6 +25,7 @@
     "test:audience": "node tests/audience-browser.ts",
     "test:safety": "node tests/safety-browser.ts",
     "test:polish": "node tests/polish-browser.ts",
+    "test:keys": "node tests/keys-browser.ts",
     "test:audit": "node tests/audit-browser.ts",
     "test:company": "node tests/company-browser.ts",
     "test:render": "node tests/render-browser.ts",

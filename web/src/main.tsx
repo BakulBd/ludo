@@ -243,10 +243,21 @@ function Modal({ close, children, label }: { close: () => void; children: ReactN
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current!
+    const opener = document.activeElement
     dialog.showModal()
+    // Somebody on a keyboard continues from the button that opened this window. A text
+    // field would open the keyboard of a phone again.
+    const back = () => {
+      if (
+        opener instanceof HTMLButtonElement &&
+        opener.isConnected &&
+        document.activeElement === document.body
+      )
+        opener.focus({ preventScroll: true })
+    }
     // Mobile keyboards can shrink and pan only the visual viewport.
     const viewport = window.visualViewport
-    if (!viewport) return
+    if (!viewport) return back
     function fit() {
       if (!viewport || viewport.scale !== 1) return
       dialog.style.setProperty('--visible-height', viewport.height + 'px')
@@ -259,6 +270,7 @@ function Modal({ close, children, label }: { close: () => void; children: ReactN
     return () => {
       viewport.removeEventListener('resize', fit)
       viewport.removeEventListener('scroll', fit)
+      back()
     }
   }, [])
   return (

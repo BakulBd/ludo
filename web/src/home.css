@@ -6,6 +6,9 @@
   width: 100%;
   height: 100%;
 }
+.coverPicture {
+  background: center / 100% 100% no-repeat;
+}
 .front .tag {
   text-wrap: balance;
 }

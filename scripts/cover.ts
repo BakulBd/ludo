@@ -34,7 +34,7 @@ const shot = await page.screenshot({ omitBackground: true })
 const folder = new URL('../web/src/cover/', import.meta.url)
 mkdirSync(folder, { recursive: true })
 const maker = await browser.newPage()
-for (const width of [640, 1280]) {
+for (const width of [32, 640, 1280]) {
   const data = await maker.evaluate(
     async ([png, width]) => {
       const picture = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob(), {
@@ -45,7 +45,7 @@ for (const width of [640, 1280]) {
       const canvas = document.createElement('canvas')
       canvas.width = canvas.height = width
       canvas.getContext('2d')!.drawImage(picture, 0, 0)
-      return canvas.toDataURL('image/webp', width > 1000 ? 0.8 : 0.86).split(',')[1]
+      return canvas.toDataURL('image/webp', width > 1000 ? 0.74 : 0.7).split(',')[1]
     },
     [shot.toString('base64'), width] as const,
   )

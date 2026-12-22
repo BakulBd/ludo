@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [screens, mobile, dice, tap, pairs, finish, table, chat, feedback, opponent, skins, capture]
+        suite: [screens, mobile, dice, tap, pairs, finish, table, chat, feedback, opponent, skins, capture, keys]
         engine: [chrome]
         include:
           - { suite: screens, engine: firefox }
