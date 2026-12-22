@@ -2,13 +2,14 @@ import { strict as assert } from 'node:assert'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { randomUUID, scryptSync } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { randomBytes, randomUUID, scryptSync } from 'node:crypto'
 import { chromium, type Page } from 'playwright'
 import { defaults } from '../shared/game.ts'
 import { service } from '../server/service.ts'
 import { choose } from '../server/bot.ts'
 import { boot, group } from './client.ts'
+import { inspect as review } from './inspect.ts'
 const dir = mkdtempSync(join(tmpdir(), 'rankings-'))
 const file = join(dir, 'test.sqlite')
 let now = Date.now() - 7200000
@@ -45,7 +46,7 @@ try {
 const url = 'http://127.0.0.1:17598'
 const password = randomUUID()
 process.env.ADMIN_HASH = 'test:' + scryptSync(password, 'test', 32).toString('hex')
-const app = service(file, url)
+let app = service(file, url)
 delete process.env.ADMIN_HASH
 app.http.listen(17598, '127.0.0.1')
 const browser = await chromium.launch({
@@ -115,7 +116,7 @@ try {
   assert.equal(await p.locator('.rankNotice').count(), 0)
   await inspect(p, 'rank-hidden')
   await p.getByLabel('Show my name and photo').tap()
-  await p.getByLabel('Hide my name and photo').waitFor()
+  await p.getByLabel('Hide me and my photo').waitFor()
   for (const [width, height] of [
     [390, 844],
     [320, 568],
@@ -203,7 +204,7 @@ try {
   reconnect = undefined
   await p.locator('.leagueRows .myself').waitFor()
   assert.match(await p.locator('.myScore').innerText(), /win/)
-  assert.match(await p.locator('.leagueRows .myself div small').innerText(), /pts?/)
+  assert.match(await p.locator('.leagueRows .myself strong').innerText(), /win/)
   assert.equal(await p.locator('.retryRank').count(), 0)
   await inspect(p, 'rank-wins')
   await p.goto(url + '/r/' + code)
@@ -247,6 +248,124 @@ try {
       assert(rect && rect.width > 16 && rect.x >= 0 && rect.x + rect.width <= width)
     }
   }
+  await admin.close()
+
+  // The first start of this version on a database with scores from before names were shown:
+  // every old score gets its saved name at once, and a hidden player stays hidden.
+  await app.close()
+  const old = new DatabaseSync(file)
+  const { id: round } = old.prepare('SELECT max(id) AS id FROM match_history').get()!
+  const people: [name: string, points: number, photo?: boolean][] = [
+    ['nightfall_wanderer.of_the_east_9', 21, true],
+    ['Zoë', 18, true],
+    ['the.quiet.champion.of.ludo.bd', 15],
+    ['একজন দীর্ঘ নামের খেলোয়াড় ২০২৬', 9, true],
+    ['mr_x', 9],
+    ['WWWWWWWWWWWWWWWW', 6, true],
+    ['星空の下で遊ぶ猫たちの長い長い名前', 6],
+    ['ivy🌸garden🌸party', 4],
+    ['sam', 4, true],
+    ['Hidden Person', 4],
+    ['a.very.long.discord_username_123', 1],
+    ['kai_07', 1],
+  ]
+  old.exec("UPDATE configuration SET value=json_set(value,'$.order','points') WHERE key='podium'")
+  const day = 86400000
+  for (const [i, [name, points, photo]] of people.entries()) {
+    const person = 'old' + i
+    // Two matches each, saved without a name on the score.
+    for (const [division, stamp, share] of [
+      ['classic', Date.now() - 2 * day, points - 1],
+      ['sprint', Date.now() - day, 1],
+    ] as const) {
+      const parent = old
+        .prepare(
+          `INSERT INTO match_history(code,created,updated,started,ended,status,mode,detail)
+        SELECT code,created,updated,started,ended,status,mode,detail FROM match_history WHERE id=?`,
+        )
+        .run(round).lastInsertRowid
+      const player = old
+        .prepare(
+          'INSERT INTO match_players(parent,person,sender,name,username,seat,joined,profile) VALUES(?,?,?,?,?,0,?,?)',
+        )
+        .run(parent, person, person, 'Seat', name, stamp, JSON.stringify({ avatar: i % 8 })).lastInsertRowid
+      old
+        .prepare('INSERT INTO podium(player,stamp,division,points,wins,captures) VALUES(?,?,?,?,0,2)')
+        .run(player, stamp, division, share)
+    }
+    if (name === 'Hidden Person')
+      old.prepare('INSERT INTO podium_private VALUES(?,?)').run(person, Date.now())
+    if (photo)
+      old
+        .prepare('INSERT INTO podium_photo VALUES(?,?,?,?,?)')
+        .run(
+          person,
+          randomBytes(32).toString('hex'),
+          'test',
+          readFileSync(new URL('../web/public/icon-192.png', import.meta.url)),
+          Date.now(),
+        )
+  }
+  old.close()
+  app = service(file, url)
+  app.http.listen(17598, '127.0.0.1')
+  const full = await phone()
+  await full.context().addCookies([{ url, name: 'orbit', value: cookie }])
+  await full.goto(url)
+  await full.getByLabel('Leaderboard', { exact: true }).tap()
+  await full.locator('.leagueRows .myself').waitFor()
+  const shown = async () => (await full.locator('.leagueRows .rankName bdi').allInnerTexts()).sort()
+  const names = people.map(([name]) => name).filter((name) => name !== 'Hidden Person')
+  const everyone = await shown()
+  for (const name of names) assert(everyone.includes(name), 'an old score has no name: ' + name)
+  assert(!everyone.includes('Hidden Person'))
+  assert.equal(await full.locator('.leagueRows .rankTag').count(), 1)
+  // A row says the rank, the name and the points. It is not a button and leads nowhere.
+  assert.equal(await full.locator('.leagueRows :is(button, a, [role=button], [tabindex])').count(), 0)
+  assert.doesNotMatch(await full.locator('.leagueRows').innerText(), /captures?|games?|wins?/i)
+  // The same person has the same name in every tab.
+  for (const tab of ['Classic', 'Sprint']) {
+    await full.getByRole('button', { name: new RegExp('^' + tab) }).tap()
+    await full.locator('.leagueRows li').nth(10).waitFor()
+    const here = await shown()
+    for (const name of names) assert(here.includes(name), tab + ' has another name for ' + name)
+  }
+  await full.getByRole('button', { name: /^All/ }).tap()
+  await full.locator('.leagueRows .myself').waitFor()
+  const problems: string[] = []
+  // First with the notice, then after it.
+  for (const after of [false, true]) {
+    if (after) await full.getByRole('button', { name: 'Got it' }).tap()
+    for (const [width, height] of [
+      [390, 844],
+      [320, 568],
+      [280, 653],
+      [568, 320],
+      [480, 320],
+      [844, 390],
+      [768, 1024],
+      [1440, 900],
+      [2560, 1440],
+    ]) {
+      await full.setViewportSize({ width, height })
+      const name = 'full-' + width + (after ? '' : '-notice')
+      await inspect(full, name)
+      for (const issue of await review(full)) problems.push(name + ' ' + issue)
+      const cut = await full
+        .locator('.leagueRows .rankName')
+        .evaluateAll((all) =>
+          all.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
+        )
+      if (cut.length) problems.push(name + ' cut off: ' + cut.join(', '))
+      // At least three players can be read without scrolling, on every screen.
+      const readable = await full.locator('.leagueRows li').evaluateAll((rows) => {
+        const body = document.querySelector('.leagueBody')!.getBoundingClientRect()
+        return rows.filter((row) => row.getBoundingClientRect().bottom <= body.bottom + 1).length
+      })
+      if (readable < 3) problems.push(name + ' shows only ' + readable + ' players')
+    }
+  }
+  assert.deepEqual(problems, [])
   assert.deepEqual(errors, [])
   console.log(
     'Leaderboard persistence, names and hiding, layouts, filters, offline recovery, owner sorting and defaults passed',

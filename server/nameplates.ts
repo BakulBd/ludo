@@ -2,9 +2,9 @@ import type { Express } from 'express'
 import { createHash, randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
-// What a leaderboard row may show besides its score. Names belong to the match
-// they were earned in. A Discord picture path contains the account ID, so only
-// a copy of the picture is kept, under a random address.
+// What a leaderboard row may show besides its score. A person has one name on all
+// their scores: the last one they used. A Discord picture path contains the account
+// ID, so only a copy of the picture is kept, under a random address.
 const day = 86400000
 const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 export type Plate = { name?: string; avatar?: number }
@@ -40,10 +40,33 @@ export function nameplates(
   const relabel = db.prepare(
     'UPDATE podium SET name=?,face=? WHERE player IN (SELECT id FROM match_players WHERE person=?)',
   )
-  const sign = db.prepare('UPDATE podium SET name=?,face=? WHERE player=?')
-  const scored = db.prepare(
-    'SELECT m.id,m.person,m.seat,m.username FROM match_players m JOIN podium p ON p.player=m.id WHERE m.parent=?',
+  const rename = db.prepare(
+    'UPDATE podium SET name=? WHERE player IN (SELECT id FROM match_players WHERE person=?) AND name IS NOT ?',
   )
+  const scored = db.prepare(
+    'SELECT m.person,m.seat FROM match_players m JOIN podium p ON p.player=m.id WHERE m.parent=?',
+  )
+  // Scores from before names were shown get the saved username or nickname, and
+  // older scores of one person take over their newest name.
+  function settle() {
+    const rows = db
+      .prepare(
+        `SELECT m.person,p.name,p.face,coalesce(m.username,m.name) AS used,json_extract(m.profile,'$.avatar') AS avatar
+    FROM podium p JOIN match_players m ON m.id=p.player
+    WHERE m.person NOT IN (SELECT person FROM podium_private) ORDER BY m.person,p.name IS NULL,p.player DESC`,
+      )
+      .all()
+    let person: unknown, name: string, face: number | null
+    for (const row of rows) {
+      if (row.person !== person) {
+        person = row.person
+        name = String(row.name ?? row.used)
+        face = row.name === null ? ((row.avatar ?? null) as number | null) : (row.face as number | null)
+      }
+      if (row.name !== name! || row.face !== face!) relabel.run(name!, face!, String(person))
+    }
+  }
+  settle()
   const stored = db.prepare('SELECT id,source FROM podium_photo WHERE person=?')
   const discard = db.prepare('DELETE FROM podium_photo WHERE person=?')
   const keep = db.prepare('INSERT OR REPLACE INTO podium_photo VALUES(?,?,?,?,?)')
@@ -86,19 +109,22 @@ export function nameplates(
       forget.run(clock() - 400 * day)
       for (const [person, until] of later) if (until <= clock()) later.delete(person)
     },
+    // A Discord player opened the game. Their name there may be a new one.
+    greet(person: string, name: string, portrait: string) {
+      if (isPrivate.get(person)) return
+      if (rename.run(name, person, name).changes) changed()
+      void capture(person, portrait)
+    },
     // Runs in the transaction that saves the scores. Pictures follow after it.
-    sign(match: number, plate: (seat: number, username?: string) => Plate & { portrait?: string }) {
+    sign(match: number, plate: (seat: number) => Plate & { portrait?: string }) {
       for (const row of scored.all(match)) {
         const person = String(row.person)
         if (isPrivate.get(person)) {
           hide.run(person, clock())
           continue
         }
-        const { name, avatar, portrait } = plate(
-          Number(row.seat),
-          row.username === null ? undefined : String(row.username),
-        )
-        sign.run(name ?? null, avatar ?? null, row.id)
+        const { name, avatar, portrait } = plate(Number(row.seat))
+        relabel.run(name ?? null, avatar ?? null, person)
         if (name && portrait) setImmediate(() => void capture(person, portrait))
       }
     },

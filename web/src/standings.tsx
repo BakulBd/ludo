@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, CircleHelp, Crown, Eye, EyeOff, RefreshCw, Trophy } from 'lucide-react'
 import { RankModes } from './rank-modes.tsx'
 import { placeLabel } from '../../shared/standings.ts'
@@ -50,8 +50,9 @@ function RankingHelp({ result }: { result: Standings }) {
           not affect rank.
         </p>
         <p>
-          <b>Your name</b> Players see the name and photo you play with. Choose Hide me to appear with a
-          made-up name and picture. Your rank and points stay the same.
+          <b>Your name</b> Players see your name and photo. From Discord, that is your display name and
+          profile photo. Choose Hide me to appear with a made-up name and picture. Your rank and points stay
+          the same.
         </p>
         <p>Each score expires after 7 days. Local games stay on your device.</p>
       </div>
@@ -63,9 +64,15 @@ function RankingHelp({ result }: { result: Standings }) {
 function useRankMotion(rows?: Standing[]) {
   const list = useRef<HTMLOListElement>(null)
   const before = useRef(new Map<string, { x: number; y: number }>())
+  const size = useRef('')
   useLayoutEffect(() => {
+    // In another window size every row has another place. Nobody moved up or down then.
+    const window = innerWidth + '×' + innerHeight
     const still =
-      !!document.querySelector('.reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches
+      size.current !== window ||
+      !!document.querySelector('.reduce') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    size.current = window
     const next = new Map<string, { x: number; y: number }>()
     for (const el of list.current?.children ?? []) {
       if (!(el instanceof HTMLElement)) continue
@@ -83,7 +90,29 @@ function useRankMotion(rows?: Standing[]) {
   }, [rows])
   return list
 }
-const noticeKey = 'rankNotice'
+// A new key when the notice says something new. Then everybody reads it once more.
+const noticeKey = 'rankNames'
+// A long name gets smaller letters and a second line instead of being cut off.
+const wide = /[\u1100-\uffdc]|\p{Extended_Pictographic}/u
+function RankName({ who, step }: { who: Standing; step?: boolean }) {
+  let size = 0
+  for (const letter of who.name) size += wide.test(letter) ? 2 : /[MWmw@]/.test(letter) ? 1.5 : 1
+  const room = step ? 11 : 20
+  return (
+    <b className={'rankName' + (size > 2 * room ? ' longest' : size > room ? ' long' : '')} title={who.name}>
+      <bdi>
+        {/* A username continues on the next line after a dot or a dash, not inside a word. */}
+        {who.name.split(/(?<=[._-])/).map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && <wbr />}
+            {part}
+          </Fragment>
+        ))}
+      </bdi>
+      {who.tag && !step && <span className="rankTag"> · {who.tag}</span>}
+    </b>
+  )
+}
 export function Leaderboard({ initial = 'all', face }: { initial?: Division; face: Face }) {
   const [division, select] = useState<Division>(initial)
   const [result, show] = useState<Standings>()
@@ -259,11 +288,6 @@ export function Leaderboard({ initial = 'all', face }: { initial?: Division; fac
                   const step = i < 3
                   const label = (x.tied ? 'Tied rank ' : 'Rank ') + number(x.place)
                   const own = x.self ? ' myself' : ''
-                  const title = (
-                    <b className="rankName" title={x.name}>
-                      <bdi>{x.name}</bdi> {x.tag && !step && <span className="rankTag">· {x.tag}</span>}
-                    </b>
-                  )
                   const score = (
                     <strong>
                       {number(points ? x.points : x.wins)}
@@ -272,7 +296,6 @@ export function Leaderboard({ initial = 'all', face }: { initial?: Division; fac
                       </small>
                     </strong>
                   )
-                  const second = points ? unit(x.wins, 'win') : unit(x.points, 'pt')
                   return step ? (
                     <li
                       key={x.key}
@@ -286,10 +309,7 @@ export function Leaderboard({ initial = 'all', face }: { initial?: Division; fac
                       <b className={'finishPlace metal' + Math.min(x.place, 4)} role="img" aria-label={label}>
                         {x.tied ? '=' + number(x.place) : placeLabel(x.place)}
                       </b>
-                      <div>
-                        {title}
-                        <small>{second}</small>
-                      </div>
+                      <RankName who={x} step />
                       {score}
                     </li>
                   ) : (
@@ -298,12 +318,7 @@ export function Leaderboard({ initial = 'all', face }: { initial?: Division; fac
                         {(x.tied ? '=' : '') + number(x.place)}
                       </b>
                       <Avatar i={x.avatar} photo={x.photo} />
-                      <div>
-                        {title}
-                        <small>
-                          {second} · {unit(x.games, 'game')} · {unit(x.captures, 'capture')}
-                        </small>
-                      </div>
+                      <RankName who={x} />
                       {score}
                     </li>
                   )
@@ -329,9 +344,9 @@ export function Leaderboard({ initial = 'all', face }: { initial?: Division; fac
       </div>
       {!error && result?.enabled && me && (
         <div className="myRank">
-          {result.shown && !me.tag && !noticed && (
+          {!me.tag && !noticed && (
             <div className="rankNotice" role="status">
-              <span>Other players can see your name and photo here.</span>
+              <span>Everyone sees your name and photo here.</span>
               <button
                 type="button"
                 className="plateButton"
@@ -356,30 +371,24 @@ export function Leaderboard({ initial = 'all', face }: { initial?: Division; fac
             <Avatar i={me.avatar} photo={me.photo} />
             <div>
               <b>Your rank</b>
-              <small className="rankName">
-                <bdi>{me.name}</bdi>
-                {me.tag && ' · ' + me.tag}
-              </small>
+              <RankName who={me} />
             </div>
-            {(noticed || !result.shown || !!me.tag) && (
+            {(noticed || !!me.tag) && (
               <button
                 type="button"
                 className="plateButton"
                 disabled={plate.busy}
-                aria-label={result.shown ? 'Hide my name and photo' : 'Show my name and photo'}
+                aria-label={me.tag ? 'Show my name and photo' : 'Hide me and my photo'}
                 onClick={() => {
                   seen()
-                  plate.choose(!result.shown)
+                  plate.choose(!!me.tag)
                 }}
               >
-                {result.shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                <span>{result.shown ? 'Hide me' : 'Show me'}</span>
+                {me.tag ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+                <span>{me.tag ? 'Show my name' : 'Hide me'}</span>
               </button>
             )}
-            <span className="myScore">
-              {points ? unit(me.points, 'pt') : unit(me.wins, 'win')}
-              <small>{number(Math.round((100 * me.wins) / me.games))}% wins</small>
-            </span>
+            <span className="myScore">{points ? unit(me.points, 'pt') : unit(me.wins, 'win')}</span>
           </div>
           {plate.failed && (
             <small className="plateFailed" role="alert">

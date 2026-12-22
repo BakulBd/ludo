@@ -19,7 +19,7 @@ import { fixture } from './discord-fixture.ts'
 async function boot(t: TestContext, file = ':memory:', mode = 'signed') {
   let now = Date.now()
   const clock = () => now
-  const { config, signed } = fixture(clock)
+  const { config, signed, names } = fixture(clock)
   if (mode === 'bot') config.bot = randomUUID()
   if (mode === 'disabled') delete config.secret
   const password = randomUUID()
@@ -79,6 +79,7 @@ async function boot(t: TestContext, file = ':memory:', mode = 'signed') {
   return {
     url,
     signed,
+    names,
     adminGet,
     report: (): Promise<Report> => adminGet('report'),
     exchange,
@@ -671,12 +672,15 @@ test('an audience restriction survives a host toggle and clears on release', asy
   assert.equal((await w.cmd('spectate', { code })).state?.viewers, 1)
 })
 
-test('the leaderboard shows a Discord username and photo, never the account, and removes both on request', async (t) => {
+test('the leaderboard shows a Discord display name and photo, never the account, and removes both on request', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'plates-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, 'game.sqlite')
   const app = await boot(t, file)
   const ids = ['881230000000000101', '881230000000000102']
+  // Longer than the sixteen letters a name has in the game.
+  const shown = ['Captain Nightfall of the East', 'Mira']
+  ids.forEach((id, i) => app.names.set(id, shown[i]))
   const [a, b] = [await app.user(ids[0]), await app.user(ids[1])]
   await a.cmd('activity')
   await b.cmd('activity')
@@ -703,7 +707,9 @@ test('the leaderboard shows a Discord username and photo, never the account, and
     await wait(25)
     board = await read()
   }
-  assert.deepEqual(board.rows.map((x) => x.name).sort(), ids.map((id) => 'Player ' + id).sort())
+  assert.deepEqual(board.rows.map((x) => x.name).sort(), shown)
+  // No ID, username, server or address of a picture in any answer.
+  assert.doesNotMatch(JSON.stringify(board), /8812300|Player|avatars|Club|person|username/)
   const mine = board.me!
   assert.match(mine.photo!, /^[a-f0-9]{64}$/)
   const photo = await fetch(app.url + '/portraits/' + mine.photo)
@@ -724,15 +730,51 @@ test('the leaderboard shows a Discord username and photo, never the account, and
   assert.equal(stored().length, 1)
   assert.equal((await fetch(app.url + '/portraits/' + mine.photo)).status, 404)
   const seen = await read(b)
-  assert(!JSON.stringify(seen).includes('Player ' + ids[0]))
+  assert(!JSON.stringify(seen).includes(shown[0]))
   assert.equal(seen.rows.filter((x) => x.tag).length, 1)
   assert.equal(db.prepare('SELECT count(*) AS n FROM podium WHERE name IS NULL').get()!.n, 1)
   await a.s.timeout(3000).emitWithAck('nameplate', { show: true, name: 'Someone else' })
   await wait(120)
   board = await read()
-  assert.equal(board.me!.name, 'Player ' + ids[0])
+  assert.equal(board.me!.name, shown[0])
   assert.match(board.me!.photo!, /^[a-f0-9]{64}$/)
   assert.notEqual(board.me!.photo, mine.photo)
   await app.close()
   assert.equal(stored().length, 2)
+
+  // Scores saved by an earlier version have no name. One of the two players chose to hide.
+  const old = new DatabaseSync(file)
+  const [one, two] = ids.map((id) =>
+    String(old.prepare('SELECT person FROM match_players WHERE username=?').get('Player ' + id)!.person),
+  )
+  old.exec('UPDATE podium SET name=NULL,face=NULL; DELETE FROM podium_photo')
+  old.prepare('INSERT INTO podium_private VALUES(?,?)').run(one, app.now())
+  old.close()
+  const next = await boot(t, file)
+  const guest = await client(next.url)
+  const rows = async () =>
+    ((await guest.s.timeout(3000).emitWithAck('standings', 'sprint')) as Standings).rows.map((x) => ({
+      name: x.name,
+      tag: !!x.tag,
+      photo: !!x.photo,
+    }))
+  const find = async (name: string) => (await rows()).find((x) => x.name === name)
+  // The saved username appears at once, the hidden player stays hidden.
+  assert.deepEqual(await find('Player ' + ids[1]), { name: 'Player ' + ids[1], tag: false, photo: false })
+  assert.equal((await rows()).filter((x) => x.tag).length, 1)
+  assert(!(await find('Player ' + ids[0])))
+  // The player opens the game under a new name. Nobody has to finish a match for it.
+  next.names.set(ids[1], 'Mira the Second')
+  next.names.set(ids[0], 'Still Hidden')
+  await next.user(ids[0])
+  await next.user(ids[1])
+  for (let i = 0; i < 40 && !(await find('Mira the Second'))?.photo; i++) await wait(25)
+  assert.deepEqual(await find('Mira the Second'), { name: 'Mira the Second', tag: false, photo: true })
+  assert(!(await find('Still Hidden')))
+  assert.deepEqual(
+    db
+      .prepare('SELECT DISTINCT p.name FROM podium p JOIN match_players m ON m.id=p.player WHERE m.person=?')
+      .all(two),
+    [{ name: 'Mira the Second' }].map((x) => Object.assign(Object.create(null), x)),
+  )
 })

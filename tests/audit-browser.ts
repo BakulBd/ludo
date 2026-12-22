@@ -126,7 +126,7 @@ async function context(cookie = '', settings = {}) {
     // Every page starts the same way, whatever was pressed before.
     localStorage.nick = 'Aria'
     localStorage.avatar = '3'
-    delete localStorage.rankNotice
+    delete localStorage.rankNames
     delete localStorage['orbit.muted']
     localStorage.settings = JSON.stringify({
       flat: true,
@@ -598,7 +598,7 @@ async function online() {
         const back = p.getByRole('button', { name: 'Show my name and photo' })
         if (await back.isVisible()) {
           await back.click()
-          await settle(p, '[aria-label="Hide my name and photo"]')
+          await settle(p, '[aria-label="Hide me and my photo"]')
           await p.goto(url)
           await tap(p, /leaderboard/i)
           await settle(p, '.myPlace')

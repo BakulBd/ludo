@@ -305,17 +305,31 @@ dialog[open] section:has(.league) .close {
   border-color: #72edd380;
   box-shadow: inset 3px 0 #72edd3;
 }
-.leagueRows li > div {
-  min-width: 0;
+.leagueRows .rankName {
+  font-size: 16px;
 }
-.leagueRows b {
-  overflow-wrap: anywhere;
+.leagueRows .rankName.long {
+  font-size: 14px;
 }
+.leagueRows .rankName.longest {
+  font-size: 12.5px;
+}
+/* Two lines at most, and smaller letters for a long name (RankName in standings.tsx). */
 .rankName {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.25;
+}
+.rankName.long {
+  font-size: 0.88em;
+}
+.rankName.longest {
+  font-size: 0.8em;
 }
 .rankTag {
   color: #d2d3ef;
@@ -342,6 +356,10 @@ dialog[open] section:has(.league) .close {
   line-height: 1.15;
   text-align: center;
 }
+.leagueRows strong small {
+  display: inline;
+  margin-left: 3px;
+}
 .placeNo {
   flex: none;
   width: 32px;
@@ -349,78 +367,111 @@ dialog[open] section:has(.league) .close {
   font: 850 16px/1 var(--round);
   text-align: center;
 }
-/* The first three stand on steps: second, first, third from the left. */
-.leagueRows .step {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: end;
-  position: relative;
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  text-align: center;
+/* The first three stand on steps: second, first, third from the left.
+   A low window has no room for that: there they are rows like the others. */
+@media not (max-height: 440px) {
+  .leagueRows .step {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+    position: relative;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    text-align: center;
+  }
+  .leagueRows .step:first-child {
+    grid-column: 2;
+  }
+  .leagueRows .step:nth-child(3) {
+    grid-column: 3;
+  }
+  .step .metalRing {
+    --photo: clamp(58px, 21cqw, 92px);
+    width: var(--photo);
+    height: var(--photo);
+    flex: none;
+  }
+  .step:first-child .metalRing {
+    --photo: clamp(74px, 28cqw, 124px);
+    padding: 4px;
+  }
+  .leagueRows .step .avatar {
+    width: 100%;
+    height: 100%;
+  }
+  .step .finishPlace {
+    position: relative;
+    width: auto;
+    margin-top: -0.8em;
+    font-size: 15px;
+  }
+  .step:first-child .finishPlace {
+    font-size: 18px;
+  }
+  .leagueRows .step .rankName {
+    -webkit-line-clamp: 4;
+    width: 100%;
+    padding: 6px 3px 8px;
+  }
+  .leagueRows .step strong {
+    width: 100%;
+    margin: 0;
+    padding: 7px 2px 6px;
+    color: var(--shine);
+    background: linear-gradient(color-mix(in srgb, var(--shade) 62%, #1c1838), #1b1938 88%);
+    border-radius: 12px 12px 4px 4px;
+    box-shadow:
+      inset 0 2px var(--metal),
+      inset 0 0 0 1px #ffffff12;
+  }
+  .leagueRows .step:nth-child(2) strong {
+    padding-bottom: 14px;
+  }
+  .leagueRows .step:first-child strong {
+    padding: 10px 2px 28px;
+    font-size: 24px;
+  }
+  .leagueRows .step strong small {
+    color: inherit;
+  }
+  .leagueRows .step.myself .rankName {
+    color: #8ff7e2;
+  }
 }
-.leagueRows .step:first-child {
-  grid-column: 2;
-}
-.leagueRows .step:nth-child(3) {
-  grid-column: 3;
-}
-.step .metalRing {
-  --photo: clamp(54px, 17cqw, 74px);
-  width: var(--photo);
-  height: var(--photo);
-  flex: none;
-}
-.step:first-child .metalRing {
-  --photo: clamp(68px, 23cqw, 102px);
-  padding: 4px;
-}
-.leagueRows .step .avatar {
-  width: 100%;
-  height: 100%;
-}
-.step .finishPlace {
-  position: relative;
-  width: auto;
-  margin-top: -0.8em;
-  font-size: 15px;
-}
-.step:first-child .finishPlace {
-  font-size: 18px;
-}
-.leagueRows .step > div {
-  width: 100%;
-  padding: 5px 3px 7px;
-}
-.leagueRows .step strong {
-  width: 100%;
-  margin: 0;
-  padding: 7px 2px 6px;
-  color: var(--shine);
-  background: linear-gradient(color-mix(in srgb, var(--shade) 62%, #1c1838), #1b1938 88%);
-  border-radius: 12px 12px 4px 4px;
-  box-shadow:
-    inset 0 2px var(--metal),
-    inset 0 0 0 1px #ffffff12;
-}
-.leagueRows .step:nth-child(2) strong {
-  padding-bottom: 14px;
-}
-.leagueRows .step:first-child strong {
-  padding: 10px 2px 28px;
-  font-size: 24px;
-}
-.leagueRows .step strong small {
-  display: inline;
-  margin-left: 3px;
-  color: inherit;
-}
-.leagueRows .step.myself .rankName {
-  color: #8ff7e2;
+@media (max-height: 440px) {
+  .leagueRows .step .finishPlace {
+    order: -1;
+    width: 32px;
+    min-width: 0;
+    padding-inline: 0;
+    font-size: 12px;
+  }
+  .step .metalRing {
+    width: 32px;
+    height: 32px;
+    padding: 2px;
+    flex: none;
+  }
+  .leagueRows {
+    gap: 4px;
+  }
+  .leagueRows li:is(li) {
+    min-height: 36px;
+    padding: 1px 10px 1px 6px;
+    border-radius: 11px;
+  }
+  .leagueRows .avatar {
+    width: 30px;
+    height: 30px;
+  }
+  .leagueRows .step .avatar {
+    width: 100%;
+    height: 100%;
+  }
 }
 /* The player's own place stays in view under the list. */
 .myRank {
@@ -638,6 +689,14 @@ dialog[open] section:has(.league) .close {
     font-size: 12px;
   }
 }
+@media (max-width: 300px) {
+  .leagueRows li:not(.step) .rankName.long {
+    font-size: 12px;
+  }
+  .leagueRows li:not(.step) .rankName.longest {
+    font-size: 11.5px;
+  }
+}
 @media (max-width: 275px) {
   .divisions {
     grid-template-columns: 1fr 1fr;
@@ -775,20 +834,41 @@ dialog[open] section:has(.league) .close {
   .leagueBody {
     gap: 6px;
   }
+  .divisions {
+    padding: 2px;
+    border-radius: 12px;
+  }
   .divisions button {
-    min-height: 40px;
-    font-size: 13px;
+    min-height: 32px;
+    font-size: 14px;
   }
   .divisions button small {
-    font-size: 11px;
+    display: none;
+  }
+  .leagueBody > .modeTip {
+    display: none;
   }
   .myRank {
-    padding-block: 4px;
+    padding-block: 3px;
+  }
+  .myPlace .avatar {
+    width: 28px;
+    height: 28px;
+  }
+  .myPlace > div {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+  }
+  /* One thin line: first the notice, and after the answer the player's own rank. */
+  .myRank:has(.rankNotice) .myPlace {
+    display: none;
   }
   .rankNotice {
     flex-wrap: nowrap;
-    margin-bottom: 4px;
-    padding-bottom: 4px;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
   .league .rankNotice span {
     flex-basis: 0;
@@ -814,6 +894,12 @@ dialog[open] section:has(.league) .close {
     display: none;
   }
   .leagueTitle {
+    min-height: 34px;
+  }
+  dialog[open] section:has(.league) .close {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
     min-height: 34px;
   }
 }

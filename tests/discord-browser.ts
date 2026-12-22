@@ -62,7 +62,8 @@ try {
           b.right > innerWidth - inset('right') + 1 ||
           b.top < inset('top') - 1 ||
           b.bottom > innerHeight - inset('bottom') + 1 ||
-          (!el.contains(hit) && !el.matches(':disabled'))
+          // A tap on the die belongs to the button around it.
+          (!(el.closest('button') ?? el).contains(hit) && !el.matches(':disabled'))
         ) {
           fail.push(
             [

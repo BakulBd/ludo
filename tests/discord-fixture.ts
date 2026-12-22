@@ -12,6 +12,13 @@ export function fixture(clock = Date.now, portraits = new Map<string, Uint8Array
   const key = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex')
   const secret = randomUUID()
   const redeemed = new Set<string>()
+  // Display names by account. A player can change theirs in Discord at any time.
+  const names = new Map([
+    ['101', 'Sofia'],
+    ['102', 'Arif'],
+    ['103', 'Nora'],
+    ['104', 'Leo'],
+  ])
   const config: DiscordConfig = {
     key,
     secret,
@@ -45,9 +52,7 @@ export function fixture(clock = Date.now, portraits = new Map<string, Uint8Array
           user: {
             id,
             username: 'Player ' + id,
-            global_name: (
-              { '101': 'Sofia', '102': 'Arif', '103': 'Nora', '104': 'Leo' } as Record<string, string>
-            )[id],
+            global_name: names.get(id),
             avatar: id === '102' ? null : 'a'.repeat(32),
             discriminator: '0',
           },
@@ -105,5 +110,5 @@ export function fixture(clock = Date.now, portraits = new Map<string, Uint8Array
       'x-signature-timestamp': String(payload.created_at),
     }
   }
-  return { config, signed }
+  return { config, signed, names }
 }

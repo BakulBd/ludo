@@ -1631,10 +1631,9 @@ export function service(
       g.order.every((c) => r.players[c] && r.players[c]!.bot === undefined)
     ) {
       score(r.historyId, g)
-      ladder.sign(r.historyId, (seat, username) => {
-        const p = r.players[seat]!
-        const fromDiscord = !!p.portrait || p.arrival?.source === 'Discord'
-        return { name: fromDiscord ? username : p.name, avatar: p.avatar, portrait: p.portrait }
+      ladder.sign(r.historyId, (seat) => {
+        const { uid, name, avatar, portrait } = r.players[seat]!
+        return { name: discord.display(uid) ?? name, avatar, portrait }
       })
       refreshLadder()
     }
@@ -1813,6 +1812,11 @@ export function service(
         Math.max(1, identity.expires - clock()),
       )
       s.once('disconnect', () => clearTimeout(expiry))
+      try {
+        ladder.greet(uid, identity.display, identity.portrait)
+      } catch (e) {
+        guard.fault('Leaderboard name', e)
+      }
     }
     s.on('invitation', (code: unknown) => {
       if (typeof code !== 'string' || !s.rooms.has(code) || !allow('invitation' + uid, 10)) return
@@ -1876,7 +1880,7 @@ export function service(
       try {
         const { show, name, avatar } = q.data
         if (show !== undefined) {
-          ladder.choose(uid, show, identity ? { name: identity.seat.username } : { name, avatar })
+          ladder.choose(uid, show, identity ? { name: identity.display } : { name, avatar })
           if (show) ladder.capture(uid, identity?.portrait)
         }
         ack({ shown: ladder.shown(uid) })

@@ -183,9 +183,8 @@ export function standings(
     const div = d.data
     refresh(div, now, since, rules)
     for (const x of page.all(div, div, person)) {
-      const shown = face(x)
       const row = {
-        ...shown,
+        ...face(x),
         points: Number(x.points),
         wins: Number(x.wins),
         games: Number(x.games),
@@ -193,8 +192,6 @@ export function standings(
         place: Number(x.place),
         self: x.person === person,
         tied: !!x.tied,
-        // Pages opened before names were shown still read this field.
-        alias: shown.name + (shown.tag ? ' · ' + shown.tag : ''),
       }
       if (row.self) result.me = row
       if (Number(x.pos) <= 50) result.rows.push(row)
@@ -333,6 +330,7 @@ export function standings(
     sign: plates.sign,
     shown: (uid: string) => plates.shown(who(uid)),
     choose: (uid: string, visible: boolean, plate: Plate) => plates.choose(who(uid), visible, plate),
+    greet: (uid: string, name: string, portrait: string) => plates.greet(who(uid), name, portrait),
     capture: (uid: string, portrait?: string) => void plates.capture(who(uid), portrait),
   }
 }

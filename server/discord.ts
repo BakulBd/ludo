@@ -57,6 +57,8 @@ type Identity = {
   uid: string
   instance: string
   name: string
+  // The display name in full. The game itself has room for sixteen letters.
+  display: string
   portrait: string
   expires: number
 }
@@ -260,12 +262,10 @@ export function discordRoutes(
           now + (bot ? 1800 : 3600) * 1000,
         )
         if (!Number.isFinite(expires) || expires - now < 10000) throw new Denied(401)
-        const name =
-          Array.from(
-            (user.global_name || user.username).replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '').trim(),
-          )
-            .slice(0, 16)
-            .join('') || 'Player'
+        const letters = Array.from(
+          (user.global_name || user.username).replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '').trim(),
+        )
+        const name = letters.slice(0, 16).join('') || 'Player'
         const index = Number(user.discriminator)
           ? Number(user.discriminator) % 5
           : Number((BigInt(user.id) >> 22n) % 6n)
@@ -290,6 +290,7 @@ export function discordRoutes(
           uid,
           instance: pseudonym(JSON.stringify([applicationId, channel, instance])),
           name,
+          display: letters.slice(0, 32).join('') || name,
           portrait,
           expires,
         })
@@ -347,6 +348,12 @@ export function discordRoutes(
     picture,
     revoke(uid: string) {
       for (const [id, s] of sessions) if (s.uid === uid) sessions.delete(id)
+    },
+    /** The display name of a player whose Activity is open now. */
+    display(uid: string) {
+      let name: string | undefined
+      for (const s of sessions.values()) if (s.uid === uid && s.expires > clock()) name = s.display
+      return name
     },
     lookup(ticket: unknown) {
       if (typeof ticket !== 'string' || ticket.length !== 43) return

@@ -5,6 +5,9 @@ import { standings } from '../server/standings.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { randomUUID, scryptSync } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defaults, start } from '../shared/game.ts'
 import { week, type ArchivePage, type RoundDetail } from '../shared/history.ts'
 import { placeOf, pointsFor, type RankingAdmin, type Standings } from '../shared/standings.ts'
@@ -226,7 +229,7 @@ test('top 50, caller below the cut, privacy erasure, hidden expiry, shared ranks
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   db.exec(`PRAGMA foreign_keys=ON;
- CREATE TABLE match_players(id INTEGER PRIMARY KEY,parent INTEGER,person TEXT,seat INTEGER,name TEXT,username TEXT);
+ CREATE TABLE match_players(id INTEGER PRIMARY KEY,parent INTEGER,person TEXT,seat INTEGER,name TEXT,username TEXT,profile TEXT);
  CREATE TABLE configuration(key TEXT PRIMARY KEY,value TEXT)`)
   const hash = (x: string) => createHash('sha256').update(x).digest('hex')
   let time = Date.now()
@@ -240,7 +243,7 @@ test('top 50, caller below the cut, privacy erasure, hidden expiry, shared ranks
   const query = (id: number) => podium.list('guest' + id, 'all')!
   const add = (i: number, n: number) => {
     const key = hash('history/guest' + i)
-    db.prepare('INSERT INTO match_players VALUES(?,?,?,0,?,?)').run(i, i, key, 'private', 'name')
+    db.prepare('INSERT INTO match_players VALUES(?,?,?,0,?,?,NULL)').run(i, i, key, 'private', 'name')
     db.prepare(
       "INSERT INTO podium(player,stamp,division,points,wins,captures) VALUES(?,?,'classic',?,0,0)",
     ).run(i, time, n)
@@ -264,14 +267,100 @@ test('top 50, caller below the cut, privacy erasure, hidden expiry, shared ranks
   assert.equal(query(61).me, undefined)
   assert.equal(query(1).me?.place, 60)
   assert.equal(podium.list('guest60', 'teams')?.rows.length, 0)
-  // Scores from before names were shown keep their made-up name.
+  // Without a name yet, the made-up one appears. The next start fills it in.
   assert(query(1).rows.every((x) => x.tag))
+})
+
+test('one person has one name on every score: old, new, renamed, hidden and erased', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'names-'))
+  const file = join(dir, 'game.sqlite')
+  let db = new DatabaseSync(file)
+  t.after(() => {
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  db.exec(`PRAGMA foreign_keys=ON;
+ CREATE TABLE match_players(id INTEGER PRIMARY KEY,parent INTEGER,person TEXT,seat INTEGER,name TEXT,username TEXT,profile TEXT);
+ CREATE TABLE configuration(key TEXT PRIMARY KEY,value TEXT)`)
+  const time = Date.now()
+  // What a restart of the server does.
+  const open = () => {
+    db.close()
+    db = new DatabaseSync(file)
+    return standings(
+      express(),
+      db,
+      () => time,
+      (x) => x,
+      () => {},
+    )
+  }
+  open()
+  let id = 0
+  const add = (
+    uid: string,
+    division: string,
+    name: string,
+    username: string | null,
+    score: string | null,
+  ) => {
+    db.prepare('INSERT INTO match_players VALUES(?,?,?,0,?,?,?)').run(
+      ++id,
+      id,
+      'history/' + uid,
+      name,
+      username,
+      '{"avatar":4}',
+    )
+    db.prepare(
+      'INSERT INTO podium(player,stamp,division,points,wins,captures,name,face) VALUES(?,?,?,3,1,0,?,?)',
+    ).run(id, time, division, score, score && 2)
+    return id
+  }
+  add('discord', 'classic', 'Mira', 'mira_01', null)
+  add('discord', 'sprint', 'Mira', 'mira_01', null)
+  add('web', 'classic', 'Kai', null, 'Kai')
+  add('web', 'sprint', 'Captain', null, 'Captain')
+  add('web', 'teams', 'Older', null, null)
+  add('shy', 'classic', 'Secret', 'secret_1', null)
+  db.prepare('INSERT INTO podium_private VALUES(?,?)').run('history/shy', time)
+  const podium = open()
+  const names = (uid: string) =>
+    (['all', 'classic', 'sprint', 'teams'] as const).map((d) => podium.list(uid, d)!.me?.name)
+  assert.deepEqual(names('discord'), ['mira_01', 'mira_01', 'mira_01', undefined])
+  assert.equal(podium.list('discord', 'all')!.me!.avatar, 4)
+  // The newest name they used, also in the tab of an older match.
+  assert.deepEqual(names('web'), ['Captain', 'Captain', 'Captain', 'Captain'])
+  assert.equal(podium.list('web', 'classic')!.me!.avatar, 2)
+  assert(podium.list('shy', 'all')!.me!.tag)
+  // A new match under another name changes all their scores.
+  const last = add('web', 'classic', 'Kapitan', null, null)
+  podium.sign(last, () => ({ name: 'Kapitan', avatar: 7 }))
+  assert.deepEqual(names('web'), ['Kapitan', 'Kapitan', 'Kapitan', 'Kapitan'])
+  // Discord sends a new display name. A hidden player's name is not saved.
+  podium.greet('discord', 'Mira ✨', '')
+  podium.greet('shy', 'Secret', '')
+  assert.deepEqual(names('discord').slice(0, 3), ['Mira ✨', 'Mira ✨', 'Mira ✨'])
+  assert(podium.list('shy', 'all')!.me!.tag)
+  assert.equal(db.prepare("SELECT count(*) AS n FROM podium WHERE name='Secret'").get()!.n, 0)
+  // A name replaced by an administrator stays, whatever the player is called now.
+  db.prepare('INSERT INTO podium_rename VALUES(?,?,0,?)').run('history/discord', 'Player One', time)
+  podium.greet('discord', 'Something rude', '')
+  assert.deepEqual(names('discord').slice(0, 3), ['Player One', 'Player One', 'Player One'])
+  // After an erasure nothing of the name is left.
+  db.prepare("DELETE FROM match_players WHERE person='history/web'").run()
+  assert.deepEqual(names('web'), [undefined, undefined, undefined, undefined])
+  assert.equal(db.prepare("SELECT count(*) AS n FROM podium WHERE name='Kapitan'").get()!.n, 0)
+  // Another start changes nothing.
+  const before = db.prepare('SELECT * FROM podium').all()
+  open()
+  assert.deepEqual(db.prepare('SELECT * FROM podium').all(), before)
 })
 
 test('an administrator hide has no end, also when it was saved by an earlier version', (t) => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
-  db.exec(`CREATE TABLE match_players(id INTEGER PRIMARY KEY,parent INTEGER,person TEXT,seat INTEGER,name TEXT,username TEXT);
+  db.exec(`CREATE TABLE match_players(id INTEGER PRIMARY KEY,parent INTEGER,person TEXT,seat INTEGER,name TEXT,username TEXT,profile TEXT);
  CREATE TABLE configuration(key TEXT PRIMARY KEY,value TEXT);
  CREATE TABLE podium_hidden(person TEXT PRIMARY KEY, until INTEGER NOT NULL);`)
   let time = Date.now()
