@@ -31,7 +31,8 @@ export function studio(gl: T.WebGLRenderer) {
   panel([1, 14, 4], 13, 2.6, 4, '#fff2e2')
   panel([-3, -12, 6], 9, 1.8, 1.2, '#dcd2ff')
   const gen = new T.PMREMGenerator(gl)
-  const map = gen.fromScene(scene, 0.012, 0.1, 60, { size: software(gl) ? 64 : 256 })
+  const plain = software(gl)
+  const map = gen.fromScene(scene, plain ? 0 : 0.012, 0.1, 60, { size: plain ? 64 : 256 })
   gen.dispose()
   scene.traverse((o) => {
     if (o instanceof T.Mesh) {

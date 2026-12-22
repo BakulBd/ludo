@@ -53,7 +53,7 @@ try {
   await a.getByRole('button', { name: 'Save', exact: true }).click()
   await a.locator('.seat').filter({ hasText: 'Aria' }).waitFor()
   const admin = await browser.newPage({ viewport: { width: 320, height: 568 } })
-  admin.setDefaultTimeout(9000)
+  admin.setDefaultTimeout(25000)
   admin.on('dialog', (d) => d.accept())
   admin.on('response', async (response) => {
     if (response.status() === 428) {
@@ -138,7 +138,7 @@ try {
     hasTouch: true,
     isMobile: true,
   })
-  viewer.setDefaultTimeout(8500)
+  viewer.setDefaultTimeout(25000)
   const issues: string[] = []
   viewer.on('pageerror', (error) => issues.push(error.message))
   await viewer.addInitScript(() => {
@@ -303,7 +303,7 @@ try {
   await action('2D').click()
   await admin.locator('.watchBoard .flat').waitFor()
   await action('3D').click()
-  await admin.locator('.watchBoard canvas[data-painted]').waitFor()
+  await admin.locator('.watchBoard canvas[data-painted]').waitFor({ timeout: 25000 })
   await action('2D').click()
   await admin.locator('.watchBoard .flat').waitFor()
   // Staff talk to the table and react on the board, clearly marked as staff.

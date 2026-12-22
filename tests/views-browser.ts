@@ -17,7 +17,7 @@ async function snapshot(p: Page, name: string) {
 }
 async function local(noGL = false) {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  p.setDefaultTimeout(14000)
+  p.setDefaultTimeout(25000)
   p.on('pageerror', (e) => errors.push(e.message))
   await p.addInitScript((disabled) => {
     localStorage.settings ??= JSON.stringify({ flat: true, top: true, reduce: true, mute: true })

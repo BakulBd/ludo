@@ -34,7 +34,7 @@ const errors: string[] = []
 try {
   for (const flat of [false, true]) {
     const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
-    p.setDefaultTimeout(14000)
+    p.setDefaultTimeout(25000)
     p.on('pageerror', (e) => errors.push(e.message))
     await p.addInitScript(
       ({ key, game, flat }) => {

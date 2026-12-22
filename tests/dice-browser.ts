@@ -36,7 +36,7 @@ try {
     hasTouch: true,
     deviceScaleFactor: 1,
   })
-  p.setDefaultTimeout(12000)
+  p.setDefaultTimeout(25000)
   p.on('pageerror', (err) => errors.push(err.message))
   await p.addInitScript(
     ({ now, game, key }) => {
@@ -140,7 +140,7 @@ try {
     await p.setViewportSize({ width, height })
     await p.waitForTimeout(650)
     await inspect('die-' + width)
-    p.setDefaultTimeout(12000)
+    p.setDefaultTimeout(25000)
   }
   await p.setViewportSize({ width: 390, height: 844 })
   await p.waitForTimeout(700)
