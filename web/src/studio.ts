@@ -1,5 +1,12 @@
 import * as T from 'three'
 
+// Without a graphics chip the processor draws every pixel.
+export function software(gl: T.WebGLRenderer) {
+  const ctx = gl.getContext(),
+    info = ctx.getExtension('WEBGL_debug_renderer_info')
+  return !!info && /swiftshader|llvmpipe|basic render/i.test(ctx.getParameter(info.UNMASKED_RENDERER_WEBGL))
+}
+
 // A small photo studio: one large warm softbox, a cool strip, a bright rim behind
 // the board and a dim violet room. Everything glossy reflects the same place.
 export function studio(gl: T.WebGLRenderer) {
@@ -24,7 +31,7 @@ export function studio(gl: T.WebGLRenderer) {
   panel([1, 14, 4], 13, 2.6, 4, '#fff2e2')
   panel([-3, -12, 6], 9, 1.8, 1.2, '#dcd2ff')
   const gen = new T.PMREMGenerator(gl)
-  const map = gen.fromScene(scene, 0.012, 0.1, 60, { size: 256 })
+  const map = gen.fromScene(scene, 0.012, 0.1, 60, { size: software(gl) ? 64 : 256 })
   gen.dispose()
   scene.traverse((o) => {
     if (o instanceof T.Mesh) {
@@ -90,21 +97,18 @@ void main() {
     depthWrite: false,
   })
   constructor(gl: T.WebGLRenderer, room: T.WebGLRenderTarget) {
-    // Without a graphics chip the processor draws everything. Start plain there.
-    const ctx = gl.getContext(),
-      info = ctx.getExtension('WEBGL_debug_renderer_info')
-    if (info && /swiftshader|llvmpipe|basic render/i.test(ctx.getParameter(info.UNMASKED_RENDERER_WEBGL)))
-      this.slow = 2
+    this.plain = software(gl)
     gl.shadowMap.enabled = true
-    gl.shadowMap.type = T.BasicShadowMap
+    gl.shadowMap.type = this.plain ? T.PCFShadowMap : T.BasicShadowMap
     this.scene.environment = room.texture
     for (const light of [this.key, this.sky]) {
       light.castShadow = true
-      light.shadow.mapSize.setScalar(this.slow ? 1024 : 1536)
+      light.shadow.mapSize.setScalar(this.plain ? 1024 : 1536)
       light.shadow.bias = -0.0008
       light.shadow.normalBias = 0.012
       this.scene.add(light, light.target)
     }
+    if (this.plain) this.sky.castShadow = false
     const view = this.sky.shadow.camera
     Object.assign(view, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 60 })
     Object.assign(this.key.shadow.camera, { near: 8, far: 45 })
@@ -117,6 +121,8 @@ void main() {
   get rest() {
     return this.slow > 1 ? 300 : 0
   }
+  // One plain pass with one soft shadow.
+  readonly plain: boolean
   get finished() {
     return this.done >= this.total
   }
@@ -124,7 +130,7 @@ void main() {
     if (this.pass?.width !== w || this.pass.height !== h) {
       this.release()
       const linear = { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter }
-      this.pass = new T.WebGLRenderTarget(w, h, linear)
+      this.pass = new T.WebGLRenderTarget(w, h, { ...linear, samples: this.plain ? 4 : 0 })
       this.sum = new T.WebGLRenderTarget(w, h, { ...linear, depthBuffer: false })
       if (this.picture?.width !== w || this.picture.height !== h) {
         this.picture?.dispose()
@@ -139,7 +145,7 @@ void main() {
     this.scene.add(group)
     this.camera.copy(camera)
     this.done = this.last = 0
-    this.total = this.slow > 1 ? 3 : passes
+    this.total = this.plain ? 1 : this.slow > 1 ? 3 : passes
   }
   compile(gl: T.WebGLRenderer) {
     this.aim(0)
@@ -149,7 +155,7 @@ void main() {
     return ready
   }
   private aim(i: number) {
-    const [u, v] = spread(i)
+    const [u, v] = this.plain ? [0, 1] : spread(i)
     // The key light is a round softbox close enough to shade across the board.
     const r = 2.7 * Math.sqrt(u),
       a = 2 * Math.PI * v
@@ -162,7 +168,7 @@ void main() {
       b = 2 * Math.PI * ((u + v * 3.17) % 1)
     this.sky.position.set(Math.cos(b) * side, Math.sin(b) * side, z).multiplyScalar(30)
     this.sky.intensity = 1.25
-    const [x, y] = spread(i + 7)
+    const [x, y] = this.plain ? [0.5, 0.5] : spread(i + 7)
     const { width, height } = this.pass!
     this.camera.setViewOffset(width, height, x - 0.5, y - 0.5, width, height)
   }

@@ -8,14 +8,14 @@ Almost everything on a Ludo board stands still. The table is therefore lit slowl
 
 ## Parts
 
-| Part | File | What it does |
-| --- | --- | --- |
-| Studio | `web/src/studio.ts`, `studio()` | A small photo studio made in code: softbox, strip light, rim light and a dim violet room. The board, pieces and die all reflect it |
+| Part        | File                             | What it does                                                                                                                                                     |
+| ----------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Studio      | `web/src/studio.ts`, `studio()`  | A small photo studio made in code: softbox, strip light, rim light and a dim violet room. The board, pieces and die all reflect it                               |
 | Table light | `web/src/studio.ts`, `TableBake` | Renders the table up to 48 times with a slightly different light and camera, then averages the results. This gives soft shadows, shaded corners and smooth edges |
-| Materials | `web/src/models.ts` | Glazed ceramic tiles, enamel homes with real bowls, brushed brass, navy lacquer, lacquered pieces, an ivory die with carved dots |
-| Turn light | `web/src/models.ts`, `turnRim()` | The rim of the active home and its color on the tiles around it, in one transparent picture |
-| Flashes | `web/src/scene.tsx`, `Sparks` | A short light on a capture and on arrival at home |
-| Colors | Khronos Neutral tone mapping | Keeps red, yellow, green and blue strong under bright light |
+| Materials   | `web/src/models.ts`              | Glazed ceramic tiles, enamel homes with real bowls, brushed brass, navy lacquer, lacquered pieces, an ivory die with carved dots                                 |
+| Turn light  | `web/src/models.ts`, `turnRim()` | The rim of the active home and its color on the tiles around it, in one transparent picture                                                                      |
+| Flashes     | `web/src/scene.tsx`, `Sparks`    | A short light on a capture and on arrival at home                                                                                                                |
+| Colors      | Khronos Neutral tone mapping     | Keeps red, yellow, green and blue strong under bright light                                                                                                      |
 
 ## How the table light runs
 
@@ -25,7 +25,7 @@ Almost everything on a Ludo board stands still. The table is therefore lit slowl
 4. After the last pass the working memory is released and drawing stops. The canvas then has a `data-baked` attribute with the number of passes and the time they took.
 5. The table is lit again only if its size, the view, the seat rotation or the center changes.
 
-Battery saver and reduced effects use 14 passes. A device that needs over 70 ms per pass stops at 4. A device without a graphics chip starts with one pass, stops at 3 and rests between them, so taps still work.
+Battery saver and reduced effects use 14 passes. A device that needs over 70 ms per pass stops at 4. One over 300 ms stops at 3 and rests between passes, so taps still work. A device without a graphics chip gets a single plain pass with one soft shadow.
 
 ## Limits
 

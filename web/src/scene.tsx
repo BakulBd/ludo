@@ -10,7 +10,7 @@ import { flightMs, finishMs, tumbleMs } from '../../shared/timing.ts'
 import { homeSlot, clamp, contact, movement, pose, flight, type Movement, type Piece } from './motion.ts'
 import { layout, type BoardProps } from './board.tsx'
 import { table, turnRim, flash, lamp, pawns, sparkle, die, light, dispose } from './models.ts'
-import { studio, TableBake } from './studio.ts'
+import { software, studio, TableBake } from './studio.ts'
 import { bench } from './bench.ts'
 type Props = BoardProps & { lost: () => void }
 const pi = Math.PI
@@ -260,7 +260,7 @@ function TableSurface({
       bake.urgent = !now
       began.current = performance.now()
       if (now) {
-        bake.step(gl, bake.rest ? 1 : 2)
+        bake.step(gl, 2)
         bake.show(gl)
       }
     } else if (!bake.finished && compiled.current === 'yes' && (!busy() || bake.urgent)) {
@@ -294,7 +294,8 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     // the fill cost of supersampling a full-size desktop board.
     let query: MediaQueryList
     function resize() {
-      props.resolution(boardDensity(edge, window.devicePixelRatio, low, props.scale))
+      const density = boardDensity(edge, window.devicePixelRatio, low, props.scale)
+      props.resolution(software(gl) ? Math.min(density, Math.max(1, 1200 / edge)) : density)
       invalidate()
       query = matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)')
       query.addEventListener('change', resize, { once: true })
