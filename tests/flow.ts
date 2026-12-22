@@ -377,7 +377,9 @@ try {
     assert.equal(await p.getByText(/custom match|by admin|probabilit/i).count(), 0)
   }
   await viewer.locator('.result').waitFor()
-  assert.equal(await viewer.locator('.result .gold,.result .chatBtn').count(), 0)
+  // A spectator may ask for the next match, and nothing else.
+  assert.deepEqual(await viewer.locator('.result .gold').allInnerTexts(), ['Join next match'])
+  assert.equal(await viewer.locator('.result .chatBtn').count(), 0)
   await viewer.locator('.viewBoard').tap()
   await viewer.locator('.resultsButton').tap()
   await viewer.getByText('Leave room', { exact: true }).tap()

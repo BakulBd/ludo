@@ -373,15 +373,16 @@ function App() {
     [online, setOnline] = useState(false),
     [busy, setBusy] = useState(false)
   // A spectator's viewpoint must never change their seat, turn or legal moves.
-  // It is kept for this tab, so a reload or a new connection shows the same side.
-  const [angle, saveAngle] = useState<{ code: string; seat: number } | undefined>(() => {
+  // It is kept for this match in this tab, so a reload shows the same side. The room
+  // code itself is never stored: inside Discord it must not outlive the screen.
+  const [angle, saveAngle] = useState<{ match: string; seat: number } | undefined>(() => {
     try {
       return JSON.parse(sessionStorage.watchAngle ?? 'null') ?? undefined
     } catch {
       return undefined
     }
   })
-  const setAngle = (next?: { code: string; seat: number }) => {
+  const setAngle = (next?: { match: string; seat: number }) => {
     saveAngle(next)
     try {
       if (next) sessionStorage.watchAngle = JSON.stringify(next)
@@ -1583,7 +1584,7 @@ function App() {
   const fixed = local && !solo
   const displayed = (animating || (fixed && !ready)) && last ? last.by : (g?.turn ?? me)
   const perspective =
-    watching && angle && angle.code === r?.code && g?.order.includes(angle.seat) ? angle.seat : undefined
+    watching && angle && angle.match === g?.id && g?.order.includes(angle.seat) ? angle.seat : undefined
   const corner = (i: number) => boardCorner(i, perspective ?? seat, fixed)
   ear.current = (i) => ([1, 2].includes(corner(i)) ? 0.42 : -0.42)
   // Map the clockwise seat indices to the two rows of the board as seen by this player.
@@ -1656,7 +1657,7 @@ function App() {
                 className="watchAngle"
                 aria-pressed={perspective === i}
                 aria-label={'View from ' + name(i) + ' · ' + color(i)}
-                onClick={() => setAngle(perspective === i ? undefined : { code: r.code, seat: i })}
+                onClick={() => setAngle(perspective === i ? undefined : { match: g.id, seat: i })}
               >
                 {perspective === i && <Eye size={14} aria-hidden="true" />}
               </button>
