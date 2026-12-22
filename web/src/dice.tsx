@@ -94,6 +94,7 @@ export default function Dice(props: Props) {
         <Canvas
           flat
           frameloop="demand"
+          resize={{ offsetSize: true, scroll: false }}
           gl={{ antialias: true, toneMapping: T.NeutralToneMapping }}
           dpr={Math.max(2, Math.min(3, devicePixelRatio)) * (props.scale ?? 1)}
         >

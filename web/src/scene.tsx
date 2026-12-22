@@ -309,7 +309,9 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     // the fill cost of supersampling a full-size desktop board.
     let query: MediaQueryList
     function resize() {
-      const density = boardDensity(edge, window.devicePixelRatio, low, props.scale)
+      // The staff pages are enlarged on big monitors. The frame's own size leaves that out.
+      const zoom = gl.domElement.currentCSSZoom || 1
+      const density = zoom * boardDensity(edge * zoom, window.devicePixelRatio, low, props.scale)
       props.resolution(software(gl) ? Math.min(density, Math.max(0.7, 1000 / edge)) : density)
       invalidate()
       query = matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)')
@@ -577,6 +579,8 @@ export default function Scene({ placeholder, ...props }: Props & { placeholder: 
         flat
         orthographic
         frameloop="demand"
+        // The frame's own size. A measure of the leaning board would stay after it lies flat again.
+        resize={{ offsetSize: true, scroll: false }}
         dpr={dpr}
         gl={{ antialias: true, alpha: true, powerPreference: 'default', toneMapping: T.NeutralToneMapping }}
       >

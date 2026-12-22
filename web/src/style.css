@@ -305,8 +305,8 @@ small {
   touch-action: none;
   isolation: isolate;
 }
-/* Three.js measures the scaled rectangle for its drawing buffer. Do not
-   apply the measured pixel dimensions again inside a zoomed container. */
+/* Three.js writes the size it measured on the canvas. The frame decides the size, also while
+   the board leans or its container is zoomed. */
 .board canvas,
 .die canvas {
   display: block;

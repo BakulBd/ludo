@@ -6,6 +6,10 @@ import { travelMs } from '../../shared/timing.ts'
 // stays still. The compositor does this, so nothing is drawn again. It returns
 // to exactly flat a moment later, because a resting board must be pin sharp.
 const most = 1.8
+// A share of the way that is left. On a busy device a frame can carry a time from before the
+// pointer moved. Without the lower limit, that threw the board far past its goal.
+export const follow = (from: number, to: number, elapsed: number) =>
+  from + (to - from) * (1 - Math.exp(-Math.max(0, Math.min(50, elapsed)) / 110))
 export function useDepth(board: RefObject<HTMLElement | null>, on: boolean) {
   useEffect(() => {
     const el = board.current
@@ -16,9 +20,8 @@ export function useDepth(board: RefObject<HTMLElement | null>, on: boolean) {
     const now = { x: 0, y: 0 },
       goal = { x: 0, y: 0 }
     const step = (time: number) => {
-      const ease = 1 - Math.exp(-Math.min(50, time - before) / 110)
+      for (const axis of ['x', 'y'] as const) now[axis] = follow(now[axis], goal[axis], time - before)
       before = time
-      for (const axis of ['x', 'y'] as const) now[axis] += (goal[axis] - now[axis]) * ease
       const still = Math.abs(goal.x - now.x) + Math.abs(goal.y - now.y) < 0.02
       if (still && !goal.x && !goal.y) {
         el.style.transform = ''

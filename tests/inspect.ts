@@ -45,6 +45,15 @@ export async function inspect(page: Page | Frame): Promise<string[]> {
     }
     if (document.documentElement.scrollWidth > innerWidth + 1)
       issues.push('page is ' + document.documentElement.scrollWidth + ' wide on ' + innerWidth)
+    // A 3D picture that was drawn for another shape looks squashed in its frame.
+    for (const el of document.querySelectorAll<HTMLCanvasElement>('.board canvas, .die canvas')) {
+      const shape = el.width / el.height / (el.offsetWidth / el.offsetHeight)
+      if (Math.abs(shape - 1) > 0.02)
+        issues.push(
+          `squashed picture ${el.width}×${el.height} in ${el.offsetWidth}×${el.offsetHeight} ` +
+            (el.closest('.die') ? 'die' : 'board'),
+        )
+    }
 
     const controls = [
       ...root.querySelectorAll<HTMLElement>(

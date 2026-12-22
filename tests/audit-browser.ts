@@ -135,7 +135,9 @@ async function play(all: Guest[], until: (v: View) => boolean) {
 }
 async function context(cookie = '', settings = {}) {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  c.setDefaultTimeout(6000)
+  // Safari's engine draws the 3D board without a graphics chip here. On a machine with two cores
+  // one press on the home page took up to 16 seconds, although it always arrived.
+  c.setDefaultTimeout(engine === 'webkit' ? 30000 : 6000)
   if (cookie) {
     const [name, value] = cookie.split('=')
     await c.addCookies([{ name, value, url }])

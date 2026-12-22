@@ -18,6 +18,78 @@ const browser = await (engine === 'webkit'
         args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
       }))
 const errors: string[] = []
+// The board leans toward the mouse. A busy browser once threw it onto its side, and the picture
+// that was measured in that moment stayed squashed for the rest of the match.
+async function shape() {
+  const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.setDefaultTimeout(20000)
+  await p.addInitScript(
+    ({ key, r }) => {
+      localStorage.settings = JSON.stringify({ graphics: 'ultra', reduce: false, mute: true })
+      localStorage[key] = JSON.stringify(r)
+      const host = window as Window & { leans?: number[] }
+      host.leans = []
+      new MutationObserver((list) => {
+        for (const { target } of list) {
+          if (!(target instanceof HTMLElement) || !target.classList.contains('board')) continue
+          for (const [, angle] of target.style.transform.matchAll(/(-?[\d.]+)deg/g))
+            host.leans!.push(Math.abs(+angle))
+        }
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'] })
+      const frames = () => void requestAnimationFrame(frames)
+      frames()
+    },
+    {
+      key: localKey,
+      r: localStart(
+        ['Bakul', 'Mira'].map((name, avatar) => ({ name, avatar })),
+        'classic',
+        defaults,
+      ),
+    },
+  )
+  await p.goto(url + '/#play')
+  await p.locator('.match .board canvas[data-baked]').waitFor()
+  for (const [x, y] of [
+    [1330, 384],
+    [683, 740],
+    [30, 30],
+  ]) {
+    // The next picture is due, the browser is busy for a moment, and the mouse moves meanwhile.
+    const busy = p.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() =>
+            setTimeout(() => {
+              const end = performance.now() + 450
+              while (performance.now() < end);
+              done()
+            }, 4),
+          ),
+        ),
+    )
+    await p.waitForTimeout(60)
+    await p.mouse.move(x, y)
+    await busy
+    await p.evaluate(() => window.dispatchEvent(new Event('resize')))
+    await p.waitForFunction(() => !document.querySelector<HTMLElement>('.match .board')!.style.transform)
+    const seen = await p.evaluate(() => {
+      const c = document.querySelector<HTMLCanvasElement>('.match .board canvas')!
+      const host = window as Window & { leans?: number[] }
+      return {
+        lean: Math.max(...host.leans!),
+        off: [parseFloat(c.style.width) - c.offsetWidth, parseFloat(c.style.height) - c.offsetHeight],
+        shape: c.width / c.height,
+      }
+    })
+    assert(seen.lean > 0.1 && seen.lean <= 1.8, 'largest lean ' + seen.lean)
+    assert(Math.max(...seen.off.map(Math.abs)) < 0.6, 'measured while leaning: ' + seen.off)
+    assert(Math.abs(seen.shape - 1) < 0.005, 'shape ' + seen.shape)
+  }
+  await p.close()
+  console.log('Board shape under a moving mouse and a busy browser OK')
+}
 try {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   p.on('pageerror', (e) => errors.push(e.message))
@@ -127,6 +199,7 @@ try {
       console.log(engine, three ? 'WebGL' : '2D', n === 5 ? 'team' : n, c, 'roll and direct tap OK')
     }
   }
+  if (engine === 'chrome' && !three) await shape()
   assert.deepEqual(errors, [])
   console.log('Table checks', checked)
 } finally {

@@ -14,6 +14,7 @@ import {
 import { contact, flight, movement, pose, homeScale, homeSlot } from '../web/src/motion.ts'
 import { DieMotion, flatFace, shaken } from '../web/src/die-motion.ts'
 import { data } from '../web/src/throws-data.ts'
+import { follow } from '../web/src/depth.ts'
 import {
   edge,
   faceUp,
@@ -398,4 +399,15 @@ test('the brass glint only marks actual footfalls and shares their audio clock',
     assert(sounds.some(([, at]) => at === t))
     assert.equal(contact(m, t + 128), undefined)
   }
+})
+test('the lean of the board never passes its goal, also when a frame carries an old time', () => {
+  // After a busy half second the browser hands out the time at which that frame was due.
+  for (const elapsed of [-600, -450, -1, 0]) assert.equal(follow(0, 1.8, elapsed), 0)
+  let now = 0
+  for (const elapsed of [-450, 16, -90, 700, 4, 16, 33, -2, 16]) {
+    const next = follow(now, 1.8, elapsed)
+    assert(next >= now && next < 1.8, `${now} to ${next} after ${elapsed} ms`)
+    now = next
+  }
+  assert(now > 0.9)
 })
