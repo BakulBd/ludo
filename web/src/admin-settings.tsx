@@ -17,7 +17,7 @@ function FutureSettings({
   const [draft, edit] = useState<{ id: string | null; fields: string[] }>()
   const [notice, say] = useState('')
   const [busy, pending] = useState(false)
-  const names = new Map([['global', 'Everyone · server default']])
+  const names = new Map([['global', 'Everyone · all games']])
   for (const room of data.rooms)
     room.subjects.forEach((key, i) => {
       if (key) names.set(key, room.players[i]!.name + ' · ' + room.code + ' · ' + key.slice(0, 8))
@@ -35,7 +35,7 @@ function FutureSettings({
   const invalid = invalidWeights(fields)
   const stale = (draft && draft.id !== id) || !names.has(subject)
   async function save(row: number[] | null) {
-    const changes = row ? row.map((n) => chance(n, row)).join(' / ') : 'Remove saved settings'
+    const changes = row ? row.map((n) => chance(n, row, 2)).join(' / ') : 'Remove saved settings'
     if (stale || busy || !confirm(['Future matches', names.get(subject), changes].join(' · ') + '?')) return
     pending(true)
     const ok = await submit({ subject, id, weights: weightPayload(row) })
@@ -102,15 +102,19 @@ function FutureSettings({
           </div>
         </section>
         <section>
-          <h4>{profile ? 'Saved setting' : 'Inherited setting'}</h4>
+          <h4>{profile ? 'Saved setting' : subject === 'global' ? 'Equal chances' : 'Same as everyone'}</h4>
           <small>
-            New online matches and rematches only. A personal setting takes priority over the server default.
+            {subject === 'global'
+              ? 'Used in every new match and rematch: online, vs Computer and Pass & play. A device without a connection keeps the last setting it received.'
+              : 'Used in this player’s new online matches and rematches, before the setting for everyone. vs Computer and Pass & play always use the setting for everyone.'}{' '}
             Quick opening can still force a six.
           </small>
-          <small>
-            A guest is recognized by their browser session. Discord settings follow the account. Matching
-            names alone never share settings.
-          </small>
+          {subject !== 'global' && (
+            <small>
+              A guest is recognized by their browser session. Discord settings follow the account. Matching
+              names alone never share settings.
+            </small>
+          )}
           <div className="oddsPreview">
             <div>
               <span>Current</span>
@@ -119,12 +123,12 @@ function FutureSettings({
             {current.map((n, i) => (
               <div key={i}>
                 <b>{i + 1}</b>
-                <span>{chance(n, current)}</span>
+                <span>{chance(n, current, 2)}</span>
                 <div>
                   <i style={{ width: chance(n, current) }} />
                   <i style={{ width: invalid ? '0%' : chance(values[i], values) }} />
                 </div>
-                <span>{invalid ? '–' : chance(values[i], values)}</span>
+                <span>{invalid ? '–' : chance(values[i], values, 2)}</span>
               </div>
             ))}
           </div>

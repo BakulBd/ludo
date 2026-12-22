@@ -45,6 +45,11 @@ export function diceDefaults(db: DatabaseSync, clock: () => number) {
   }
   return {
     resolve,
+    // The setting for everybody, which is also sent to browsers for games on one device.
+    everyone() {
+      const row = get.get('global', clock())
+      return row ? uniform(decode(row).weights) : null
+    },
     clean,
     list: () => read.all(clock()).map(decode),
     forget: (uid: string) => remove.run(subject(uid)),

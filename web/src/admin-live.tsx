@@ -91,7 +91,7 @@ function MatchStats({ room: r }: Pick<LiveProps, 'room'>) {
       <Distribution stats={stats} />
       <div className="metrics">
         <span>
-          Six · set <b>{chance(weights[5], weights)}</b>
+          Six · set <b>{chance(weights[5], weights, 2)}</b>
         </span>
         <span>
           Six · observed <b>{totalWeight(stats.faces) ? chance(stats.faces[5], stats.faces) : '–'}</b>
@@ -209,7 +209,7 @@ function LiveControls({ room: r, submit }: LiveProps) {
               onClick={() =>
                 apply(
                   { cmd: 'odds', target, weights: weightPayload(values) },
-                  scope + ' · ' + values.map((v) => chance(v, values)).join(' / '),
+                  scope + ' · ' + values.map((v) => chance(v, values, 2)).join(' / '),
                 )
               }
             >
@@ -226,8 +226,8 @@ function LiveControls({ room: r, submit }: LiveProps) {
             </button>
           </div>
           <small>
-            Restore uses the personal setting first, then the server setting, then equal chances. Choose Equal
-            and apply to override for this match.
+            Restore uses the personal setting first, then the setting for everyone, then equal chances. Choose
+            Equal and apply to override for this match.
           </small>
         </section>
         <section>

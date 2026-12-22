@@ -151,7 +151,7 @@ docker compose up -d --no-build --wait
 
 Find the room and open **Live match controls**. The Terms say in general that online settings can be changed. Individual chances and statistics stay in the admin report and are not sent to players.
 
-- In **Dice chances**, choose everyone or one player. Select the 6 button and enter 33 to make a six 33% likely and every other face 13.4%. Any face can be set from 1 to 95 whole percent this way. You can also enter the six relative weights yourself, each from 0.1 to 100 with at most one decimal. Check the percentages, then choose **Apply odds**. A roll that already happened does not change. The same rule applies to bots. With Quick start on, one six is guaranteed within the first three rolls.
+- In **Dice chances**, choose everyone or one player. Select the 6 button and enter 33 to make a six 33% likely and every other face 13.4%. Any face can be set from 1 to 95 percent this way, with up to two decimals, such as 22.67. You can also enter the six relative weights yourself, each from 0.1 to 100 with at most one decimal. Check the percentages, then choose **Apply odds**. A roll that already happened does not change. The same rule applies to bots. With Quick start on, one six is guaranteed within the first three rolls.
 - Each face must end up at 1% or more. Old profiles that no longer work are removed at startup. **Reset odds** restores equal chances. A rematch drops the changes made during the match. Saved defaults for future matches then apply.
 - **Exchange colors** lets two online players take over each other's color, pieces and score. Personal chances and statistics stay with the player. It is unavailable once first place is decided.
 - **Declare winner** ends the match at once for the chosen player or team and cancels earlier provisional places. The decision is kept in the admin log. The result of a finished match cannot be changed.
@@ -159,8 +159,8 @@ Find the room and open **Live match controls**. The Terms say in general that on
 
 ### Settings and statistics for future matches
 
-- In **Future matches**, choose **Everyone** or one player. Compare the current and proposed chances, then choose **Save default**. It applies only to new online matches and rematches. A star marks saved settings.
-- Personal settings come first. Removing one with **Remove default** falls back to the server default. With both removed, every face is equally likely. Quick start is a separate rule.
+- In **Future matches**, choose **Everyone** or one player. Compare the current and proposed chances, then choose **Save default**. **Everyone** applies to every new match and rematch: online, vs Computer and Pass & play. Open pages receive a change at once, and a device without a connection keeps the last setting it received. A setting for one player applies only to their online matches. A star marks saved settings.
+- Personal settings come first. Removing one with **Remove default** falls back to the setting for everyone. With both removed, every face is equally likely. Quick start is a separate rule.
 - Browser guests are recognized by their session. Personal settings are deleted when it is revoked or expires. Discord players are recognized by a one-way identifier, and their settings stay until removed. A matching name never transfers settings.
 - **Player statistics** shows actual rolls, automatic rolls, blocked turns, bonuses, captures and pieces home. Personal counts restart in a rematch. **Dice statistics** covers all online games since this feature was enabled. Keep the report file private.
 - With **Block passing over rival pairs** on, a piece cannot pass two or more rival pieces of the same color outside a star. It can land on that cell, and it can pass a partner's pieces.
@@ -216,7 +216,7 @@ To remove the app, run `docker compose down` in the active folder. Match data st
 1. Open the home page over HTTPS and choose **Pass & play**. When it says the game works offline, turn off the internet and reload the home page. Private links and server chat need the internet.
 2. Choose two, three or four players, or 2v2. Give everyone a name. Tap a picture to change the avatar. There is no time limit offline. The die lights up beside the name of the player whose turn it is. Tap it, then tap a piece. With the preview on, tap the destination or the same piece again to confirm. Turning the phone does not move the colors.
 3. Enter and leave fullscreen. If the browser does not allow it, focus view is used. Pause, save and leave, then return to the game from the home page. One local match is saved in this browser after every roll and move. Clearing browser data can remove the offline game and its save. Local games never appear in the admin report.
-4. Quick start is on for everyone. If the first two rolls are not a 6, the third one is. Turn it off before the match to give every face an equal chance from the first roll.
+4. Quick start is on for everyone. If the first two rolls are not a 6, the third one is. Turn it off before the match to roll without that help from the first roll.
 
 ## Several pieces on one cell, and chat
 

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defaults, progress, start } from '../shared/game.ts'
+import type { View } from '../shared/protocol.ts'
 import {
   decodeLocal,
   localStart,
@@ -9,6 +10,9 @@ import {
   loadRoster,
   saveRoster,
   rosterKey,
+  diceKey,
+  loadDice,
+  saveDice,
 } from '../web/src/local.ts'
 const people = [
   { name: 'Bakul', avatar: 0 },
@@ -96,17 +100,119 @@ test('progress orders unfinished players by pieces home, then distance travelled
     [2, 0, 1, 3],
   )
 })
-test('players on this device keep their names between games, and computers never overwrite them', () => {
+// Runs with the storage of a browser. Blocked storage throws, as in a private window.
+function stored(run: (store: Map<string, string>, block: (on: boolean) => void) => void) {
   const store = new Map<string, string>()
   const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  let blocked = false
+  const open = () => {
+    if (blocked) throw Error('blocked')
+    return store
+  }
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => store.set(k, v),
+      getItem: (k: string) => open().get(k) ?? null,
+      setItem: (k: string, v: string) => open().set(k, v),
+      removeItem: (k: string) => open().delete(k),
     },
   })
   try {
+    run(store, (on) => (blocked = on))
+  } finally {
+    if (old) Object.defineProperty(globalThis, 'localStorage', old)
+    else delete (globalThis as { localStorage?: unknown }).localStorage
+  }
+}
+type Saved = View & { dice?: number[] }
+const quiet = { ...defaults, quick: false }
+test('people and computers on one device roll with the setting for everyone, ticket by ticket', (t) => {
+  let ticket = 0
+  t.mock.method(crypto, 'getRandomValues', (array: Uint16Array) => {
+    array[0] = ticket
+    return array
+  })
+  stored(() => {
+    for (const row of [
+      [58, 58, 58, 58, 58, 85],
+      [1, 1, 1, 1, 1, 95],
+      [999, 1000, 998, 1000, 997, 1000],
+    ])
+      for (const turn of [3, 1]) {
+        saveDice(row)
+        const view = localStart(people, 'classic', quiet)
+        view.game!.turn = view.me = turn
+        const faces = Array(6).fill(0)
+        const total = row.reduce((a, b) => a + b)
+        for (ticket = 0; ticket < total; ticket++) faces[localStep(view, 'roll').game!.last!.die - 1]++
+        assert.deepEqual(faces, row)
+        ticket = 0
+      }
+    saveDice(null)
+    const view = localStart(people, 'classic', quiet)
+    const faces = Array(6).fill(0)
+    for (ticket = 0; ticket < 6; ticket++) faces[localStep(view, 'roll').game!.last!.die - 1]++
+    assert.deepEqual(faces, Array(6).fill(1))
+  })
+})
+test('a match keeps the setting of its first roll, and the rematch takes the newest one', () => {
+  stored((store, block) => {
+    const first = [10, 10, 10, 10, 10, 20],
+      second = [10, 10, 10, 10, 10, 30]
+    saveDice(first)
+    assert.equal(store.get(diceKey), JSON.stringify(first))
+    let view: Saved = localStart(people, 'classic', quiet)
+    // A setting that arrives between Start game and the first roll still counts.
+    saveDice(second)
+    view = localStep(view, 'roll')
+    assert.deepEqual(view.dice, second)
+    saveDice(first)
+    Object.assign(view.game!, { phase: 'roll', ready: 0 })
+    view = localStep(view, 'roll')
+    assert.deepEqual(view.dice, second)
+    view.game!.phase = 'finished'
+    view = localStep(localStep(view, 'rematch'), 'roll')
+    assert.deepEqual(view.dice, first)
+    // Saved games come back with their setting. A damaged one is dropped without losing the game.
+    view.game!.phase = 'roll'
+    assert.deepEqual((decodeLocal(JSON.stringify(view)) as Saved).dice, first)
+    for (const dice of [null, [0, 0, 0, 0, 0, 1], [1, 2, 3], 'junk']) {
+      const back = decodeLocal(JSON.stringify({ ...view, dice })) as Saved
+      assert.equal(back.game!.id, view.game!.id)
+      assert.equal('dice' in back, false)
+    }
+    // With blocked storage the setting still counts until the page closes.
+    block(true)
+    saveDice(second)
+    assert.deepEqual(loadDice(), second)
+    block(false)
+    for (const junk of [undefined, null, 'x', [1, 1, 1, 1, 1, 1000], [1.5, 1, 1, 1, 1, 1]]) {
+      saveDice(first)
+      saveDice(junk)
+      assert.equal(loadDice(), undefined)
+      assert.equal(store.has(diceKey), false)
+    }
+  })
+})
+test('without a connection the last setting on this device is used, and damaged data means equal chances', async () => {
+  // A fresh copy of the module is a freshly opened page that has not heard from the server.
+  const fresh = (await import(new URL('../web/src/local.ts?opened', import.meta.url).href)) as {
+    loadDice: typeof loadDice
+  }
+  stored((store, block) => {
+    assert.equal(fresh.loadDice(), undefined)
+    store.set(diceKey, '[10,10,10,10,10,20]')
+    assert.deepEqual(fresh.loadDice(), [10, 10, 10, 10, 10, 20])
+    for (const raw of ['{broken', '[1,1,1,1,1,0]', '"x"', '[1,1,1,1,1,1000]']) {
+      store.set(diceKey, raw)
+      assert.equal(fresh.loadDice(), undefined)
+    }
+    block(true)
+    assert.equal(fresh.loadDice(), undefined)
+  })
+})
+test('players on this device keep their names between games, and computers never overwrite them', () => {
+  stored((store) => {
     assert.deepEqual(loadRoster(), [])
     saveRoster([
       { name: ' Bakul ', avatar: 0 },
@@ -132,8 +238,5 @@ test('players on this device keep their names between games, and computers never
     assert.deepEqual(loadRoster(), [undefined, undefined, undefined])
     store.set(rosterKey, '{broken')
     assert.deepEqual(loadRoster(), [])
-  } finally {
-    if (old) Object.defineProperty(globalThis, 'localStorage', old)
-    else delete (globalThis as { localStorage?: unknown }).localStorage
-  }
+  })
 })

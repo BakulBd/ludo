@@ -50,7 +50,7 @@ import {
   roomsOpen,
   type ReportPart,
 } from '../shared/protocol.ts'
-const diceSummary = (row: number[]) => row.map((n) => chance(n, row)).join(' / ')
+const diceSummary = (row: number[]) => row.map((n) => chance(n, row, 2)).join(' / ')
 const slot = z.int().min(0).max(3)
 const roomCode = z
   .string()
@@ -1244,6 +1244,7 @@ export function service(
       db.exec('ROLLBACK')
       throw error
     }
+    if (key === 'global') io.emit('dice', profiles.everyone())
     res.json({ ok: true })
   })
   const control = z.discriminatedUnion('cmd', [
@@ -1791,6 +1792,7 @@ export function service(
   io.on('connection', (s) => {
     metrics.connect(s)
     s.emit('policy', policy, clock())
+    s.emit('dice', profiles.everyone())
     const { uid, ip } = s.data
     const anotherTab = (code: string) =>
       Array.from(io.sockets.adapter.rooms.get(code) || []).some(

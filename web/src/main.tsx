@@ -129,7 +129,7 @@ import { Board, Dice, available, boardCorner, moveOptions } from './board.tsx'
 import { useFullscreen } from './fullscreen.ts'
 import { useLayout } from './layout.ts'
 import { LocalSetup } from './local-setup.tsx'
-import { loadLocal, localKey, localCode, localStep, humans } from './local.ts'
+import { loadLocal, localKey, localCode, localStep, humans, saveDice } from './local.ts'
 import { Avatar } from './avatar.tsx'
 import { Chat } from './chat.tsx'
 import { skins, pips } from './skins.ts'
@@ -1210,6 +1210,7 @@ function App() {
         if (typeof ack === 'function') ack()
       })
       .on('policy', (policy: Policy, now?: number) => setPolicy({ policy, skew: now ? now - Date.now() : 0 }))
+      .on('dice', saveDice)
       .on('banned', barredFrom)
       .on('connect', () => {
         bar(undefined)

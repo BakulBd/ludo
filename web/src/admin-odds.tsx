@@ -19,9 +19,9 @@ export function DiceEditor({ fields, onEdit, disabled, future, mixed }: Props) {
   const weights = fields.map(Number)
   const invalid = invalidWeights(fields)
   const unavailable = invalid || mixed
-  const ratio = unavailable ? 0 : +((weights[face - 1] * 100) / totalWeight(weights)).toFixed(1)
+  const ratio = unavailable ? 0 : +((weights[face - 1] * 100) / totalWeight(weights)).toFixed(2)
   const setPercent = (percent: number) => {
-    if (Number.isInteger(percent) && percent >= 1 && percent <= 95)
+    if (percent >= 1 && percent <= 95 && +percent.toFixed(2) === percent)
       onEdit(splitChance(face, percent).map(String))
     else onEdit(fields.map((v, i) => (i + 1 === face ? '' : v)))
   }
@@ -49,12 +49,12 @@ export function DiceEditor({ fields, onEdit, disabled, future, mixed }: Props) {
             type="number"
             min="1"
             max="95"
-            step="1"
-            inputMode="numeric"
+            step="0.01"
+            inputMode="decimal"
             disabled={disabled}
             aria-label={label + face + ' (%)'}
             placeholder={unavailable ? '–' : String(ratio)}
-            value={unavailable || !Number.isInteger(ratio) ? '' : ratio}
+            value={unavailable ? '' : ratio}
             onFocus={(e) => e.target.select()}
             onChange={(e) => setPercent(e.target.valueAsNumber)}
           />
@@ -83,7 +83,9 @@ export function DiceEditor({ fields, onEdit, disabled, future, mixed }: Props) {
           </button>
         ))}
       </div>
-      <small>Set a whole percentage to split the rest equally, or edit the six relative weights below.</small>
+      <small>
+        Set a percentage such as 22.67 to split the rest equally, or edit the six relative weights below.
+      </small>
       <div className={'weightGrid' + (future ? ' futureGrid' : '')}>
         {fields.map((value, i) => (
           <div key={i} className={i + 1 === face ? 'selectedFace' : ''}>
@@ -105,7 +107,7 @@ export function DiceEditor({ fields, onEdit, disabled, future, mixed }: Props) {
                 onEdit(next)
               }}
             />
-            <output>{unavailable ? '–' : chance(weights[i], weights)}</output>
+            <output>{unavailable ? '–' : chance(weights[i], weights, 2)}</output>
           </div>
         ))}
       </div>

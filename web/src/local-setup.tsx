@@ -205,9 +205,7 @@ export function LocalSetup({
             </label>
           ))}
       </details>
-      <small>
-        {rules.quick ? 'A six within your first three rolls.' : 'Every face has an equal chance.'}
-      </small>
+      {rules.quick && <small>A six within your first three rolls.</small>}
       {!valid && (
         <small role="alert">
           {people ? 'Give everyone a distinct name.' : 'At least one person must play.'}

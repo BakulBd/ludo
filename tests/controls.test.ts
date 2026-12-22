@@ -5,8 +5,17 @@ import { join } from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, scryptSync } from 'node:crypto'
+import { io } from 'socket.io-client'
 import { boot, group, origin, client } from './client.ts'
-import { faceAt, totalWeight, splitChance, weightPayload, weightInput } from '../shared/odds.ts'
+import {
+  chance,
+  faceAt,
+  playableWeights,
+  totalWeight,
+  splitChance,
+  weightPayload,
+  weightInput,
+} from '../shared/odds.ts'
 import { defaults } from '../shared/game.ts'
 import type { Report } from '../shared/protocol.ts'
 test('every ticket maps to its exact face including empty ranges', () => {
@@ -44,8 +53,82 @@ test('every whole percentage on every face splits all remaining tickets evenly',
     [6, -1],
     [6, 100.1],
     [6, 0.2],
+    [7, 22.67],
+    [6, 22.675],
+    [6, 95.01],
   ])
     assert.throws(() => splitChance(face, value))
+})
+test('a chance with two decimals gets the closest weights that fit, with equal other faces', () => {
+  for (let n = 100; n <= 9500; n++) {
+    const split = splitChance(6, n / 100)
+    const payload = weightPayload(split)!
+    const row = Array.isArray(payload) ? payload : payload.tenths
+    assert(playableWeights(row), String(n))
+    assert(Math.abs((100 * row[5]) / totalWeight(row) - n / 100) < 0.012, String(n))
+    assert.equal(new Set(row.slice(0, 5)).size, 1)
+    assert.equal(chance(weightInput(row)[5], weightInput(row), 2), chance(row[5], row, 2))
+  }
+  for (const percent of [17.5, 22.67, 33.33, 1.25, 94.99])
+    for (const face of [1, 6]) {
+      const split = splitChance(face, percent)
+      assert.equal(chance(split[face - 1], split, 2), percent + '%')
+    }
+})
+test('browsers learn the dice setting for everyone, and never a personal or match setting', async (t) => {
+  const password = randomUUID()
+  process.env.ADMIN_HASH = 'salt:' + scryptSync(password, 'salt', 32).toString('hex')
+  const { url, close } = await boot()
+  delete process.env.ADMIN_HASH
+  t.after(close)
+  let cookie = ''
+  const post = (path: string, body: object) =>
+    fetch(url + '/api/admin/' + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin, cookie },
+      body: JSON.stringify(body),
+    })
+  const login = await post('login', { username: process.env.ADMIN_USERNAME || 'Bakul', password })
+  cookie = login.headers.get('set-cookie')!.split(';')[0]
+  await post('reauth', { password, reason: 'testing' })
+  const report = async (): Promise<Report> =>
+    (await fetch(url + '/api/admin/report', { headers: { cookie } })).json()
+  // What a browser hears when it connects.
+  const greeting = async () => {
+    const guest = io(url, {
+      extraHeaders: { Cookie: a.cookie, Origin: origin },
+      transports: ['websocket'],
+      reconnection: false,
+    })
+    const row = await new Promise((ok) => guest.once('dice', ok))
+    guest.close()
+    return row
+  }
+  const [a, b] = await group(url, 2)
+  const heard: unknown[] = []
+  b.s.on('dice', (row) => heard.push(row))
+  assert.equal(await greeting(), null)
+  const weights = weightPayload(splitChance(6, 22.67))
+  assert.equal((await post('defaults', { subject: 'global', id: null, weights })).status, 200)
+  const saved = (await report()).diceDefaults[0]
+  assert.equal(chance(saved.weights[5], saved.weights, 2), '22.67%')
+  assert.deepEqual(await greeting(), saved.weights)
+  assert.deepEqual(heard, [saved.weights])
+  const personal = (await report()).rooms[0].subjects[a.v.me]!
+  const own = { subject: personal, id: null, weights: [1, 1, 1, 1, 1, 95] }
+  assert.equal((await post('defaults', own)).status, 200)
+  await a.cmd('start')
+  const live = { cmd: 'odds', code: a.v.code, match: a.v.game!.id, revision: 1, target: null }
+  assert.equal((await post('match', { ...live, weights: [1, 1, 95, 1, 1, 1] })).status, 200)
+  assert.deepEqual(await greeting(), saved.weights)
+  assert.deepEqual(heard, [saved.weights])
+  const equal = { subject: 'global', id: saved.id, weights: [10, 10, 10, 10, 10, 10] }
+  assert.equal((await post('defaults', equal)).status, 200)
+  assert.equal(await greeting(), null)
+  const { id } = (await report()).diceDefaults.find((d) => d.subject === 'global')!
+  assert.equal((await post('defaults', { subject: 'global', id, weights: null })).status, 200)
+  assert.equal(await greeting(), null)
+  assert.deepEqual(heard, [saved.weights, null, null])
 })
 for (const team of [false, true])
   test(

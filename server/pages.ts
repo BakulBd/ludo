@@ -28,7 +28,7 @@ export function publicPages(app: Express) {
       ],
       [
         'On your device',
-        'Your browser can save a nickname, avatar choice, sound and display settings, the players you muted and the latest local game. The web version caches game files for offline play. A browser guest cookie lasts up to 30 days and lets you reclaim an online seat. Clear site data to remove local saves and cookies. This may prevent reconnection.',
+        'Your browser can save a nickname, avatar choice, sound and display settings, the players you muted, the dice setting for everyone and the latest local game. The web version caches game files for offline play. A browser guest cookie lasts up to 30 days and lets you reclaim an online seat. Clear site data to remove local saves and cookies. This may prevent reconnection.',
       ],
       [
         'When you play online',
@@ -71,7 +71,7 @@ export function publicPages(app: Express) {
       ],
       [
         'Rules and results',
-        'Review the lobby rules before starting. Quick opening can guarantee a six within three rolls. Bots can take over disconnected seats. Administrators may lock or close rooms, change colors or dice odds and award results. Settings may differ by player or change during a match without an on-screen notice. Results have no cash value.',
+        'Review the lobby rules before starting. Quick opening can guarantee a six within three rolls. Bots can take over disconnected seats. Administrators may lock or close rooms, change colors or dice odds and award results. Settings may differ by player or change during a match without an on-screen notice. The dice odds set for everyone also apply to vs Computer and Pass &amp; play. Results have no cash value.',
       ],
       [
         'Chat and moderation',
