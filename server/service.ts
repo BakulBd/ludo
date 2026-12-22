@@ -6,7 +6,7 @@ import { adminAuth } from './admin-auth.ts'
 import crypto from 'node:crypto'
 import { spectators, type Waiting } from './spectators.ts'
 import { matchHistory } from './history.ts'
-import { week } from '../shared/history.ts'
+import { week, type PersonDetail, type PersonPage } from '../shared/history.ts'
 import { adminWatch, staffSender } from './admin-watch.ts'
 import { webSource, type Arrival } from '../shared/source.ts'
 import { monitor } from './monitor.ts'
@@ -42,6 +42,9 @@ import {
   type AdminRoom,
   type Cheer,
   type PlayerStats,
+  type Activity,
+  reportParts,
+  type ReportPart,
 } from '../shared/protocol.ts'
 const diceSummary = (row: number[]) => row.map((n) => chance(n, row)).join(' / ')
 const slot = z.int().min(0).max(3)
@@ -637,6 +640,7 @@ export function service(
     ladder.clean()
     erased.clean()
     counts.clean()
+    staff.clean()
     for (const [key, l] of limits) if (clock() >= l.end) limits.delete(key)
     db.prepare('DELETE FROM guests WHERE expires<=?').run(clock())
   }, 60000)
@@ -870,15 +874,8 @@ export function service(
           .join(' + ') + (g.controls?.awarded ? ' · Admin' : g.controls ? ' · Custom' : ''),
       )
   }
-  const authorized = adminAuth(
-    app,
-    origin,
-    clock,
-    hash,
-    allow,
-    (session) => watch.logout(session),
-    adminEvent,
-  )
+  const staff = adminAuth(app, db, origin, clock, hash, allow, (session) => watch.logout(session), adminEvent)
+  const authorized = staff.active
   function adminEvent(code: string, details: string) {
     addActivity.run(clock(), code, 'admin', details)
     db.exec('DELETE FROM activity WHERE rowid <= (SELECT MAX(rowid)-2000 FROM activity)')
@@ -943,13 +940,112 @@ export function service(
   })
   app.get('/api/admin/outcomes', (_req, res) => res.json(counts.report()))
   app.get('/api/admin/ping', (_req, res) => res.status(204).end())
-  app.get('/api/admin/report', (_req, res) => {
-    const totals = Object.fromEntries(
-      db
-        .prepare('SELECT * FROM totals')
-        .all()
-        .map((a) => [a.key, a.n]),
-    )
+  const personOf = (uid: string) => hash('history/' + uid)
+  function seatedNow() {
+    const seated = new Map<string, { r: RecordRoom; i: number }>()
+    for (const r of rooms.values())
+      r.players.forEach((p, i) => {
+        if (!p || !human(p) || p.left) return
+        const key = personOf(p.uid)
+        if (p.online || !seated.has(key)) seated.set(key, { r, i })
+      })
+    return seated
+  }
+  app.get('/api/admin/players', async (req, res) => {
+    const parsed = z
+      .strictObject({
+        q: z.string().trim().max(80).optional(),
+        page: z.coerce.number().int().min(0).max(400).default(0),
+        sort: z.enum(['last', 'matches']).default('last'),
+      })
+      .safeParse(req.query)
+    if (!parsed.success) return res.sendStatus(400)
+    const found = await archive.queue.search({ kind: 'people', at: clock(), ...parsed.data })
+    if (!found || !('items' in found) || !('total' in found)) return res.sendStatus(503)
+    const seated = seatedNow()
+    res.json({
+      ...found,
+      items: found.items.map(({ person, ...p }) => {
+        const seat = seated.get(person)
+        return { ...p, code: seat?.r.players[seat.i]!.online ? seat.r.code : undefined }
+      }),
+    } satisfies PersonPage)
+  })
+  // A page is opened from an archive record or straight from a live seat.
+  app.get('/api/admin/player', async (req, res) => {
+    const parsed = z
+      .union([
+        z.strictObject({ id: z.coerce.number().int().positive() }),
+        z.strictObject({ code: z.string().length(6), seat: z.coerce.number().int().min(0).max(3) }),
+      ])
+      .safeParse(req.query)
+    if (!parsed.success) return res.sendStatus(400)
+    let id: number
+    if ('id' in parsed.data) id = parsed.data.id
+    else {
+      const r = rooms.get(parsed.data.code)
+      const p = r?.players[parsed.data.seat]
+      const row =
+        r?.historyId &&
+        p &&
+        db
+          .prepare('SELECT id FROM match_players WHERE parent=? AND person=?')
+          .get(r.historyId, personOf(p.uid))
+      if (!row) return res.sendStatus(404)
+      id = Number(row.id)
+    }
+    const found = await archive.queue.search({ kind: 'person', at: clock(), player: id })
+    if (found === undefined) return res.sendStatus(503)
+    if (!found || !('names' in found)) return res.sendStatus(404)
+    const { person, ...rest } = found
+    const seat = seatedNow().get(person)
+    const key = seat && subject(seat.r.players[seat.i]!.uid)
+    res.json({
+      ...rest,
+      code: seat?.r.code,
+      seat: seat?.i,
+      subject: key,
+      dice: !!key && profiles.list().some((d) => d.subject === key),
+      ranking: ladder.about(person),
+    } satisfies PersonDetail)
+  })
+  app.get('/api/admin/activity', (req, res) => {
+    const parsed = z
+      .strictObject({
+        q: z.string().trim().max(80).default(''),
+        kind: z.enum(['', 'admin', 'created', 'joins', 'matches', 'finished']).default(''),
+        before: z.coerce.number().int().positive().default(Number.MAX_SAFE_INTEGER),
+        all: z.literal('1').optional(),
+      })
+      .safeParse(req.query)
+    if (!parsed.success) return res.sendStatus(400)
+    const { q, kind, before, all } = parsed.data
+    const limit = all ? 2000 : 50
+    const items = db
+      .prepare(
+        `SELECT rowid AS id,stamp,code,activity,details FROM activity WHERE stamp>? AND rowid<?
+         AND (?='' OR activity=?) AND instr(lower(code||' '||details),lower(?))>0 ORDER BY rowid DESC LIMIT ?`,
+      )
+      .all(clock() - week, before, kind, kind, q, limit + 1) as Activity[]
+    res.json({ items: items.slice(0, limit), more: items.length > limit })
+  })
+  app.get('/api/admin/report', (req, res) => {
+    // Each page of the panel asks only for what it shows. Without a list, everything.
+    const parts = z
+      .string()
+      .transform((v) => v.split(',').filter(Boolean))
+      .pipe(z.array(z.enum(reportParts)))
+      .safeParse(req.query.parts ?? reportParts.join(','))
+    if (!parts.success) return res.sendStatus(400)
+    const wants = (part: ReportPart) => parts.data.includes(part)
+    const totals = !wants('totals')
+      ? {}
+      : Object.fromEntries(
+          db
+            .prepare('SELECT * FROM totals')
+            .all()
+            .map((a) => [a.key, a.n]),
+        )
     const all = [...rooms.values()]
     const role = res.locals.role
     const owner = role === 'owner'
@@ -973,34 +1069,43 @@ export function service(
       policy,
       uptime: Math.floor(process.uptime()),
       health: metrics.health(),
-      traffic: recentTraffic.all(day() - 29, day()),
+      traffic: wants('totals') ? recentTraffic.all(day() - 29, day()) : [],
       connections: io.sockets.sockets.size,
-      archivedMessages: db
-        .prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?')
-        .get(clock() - retentionChat)!.n,
-      guests: db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n,
-      diceDefaults: owner ? profiles.list() : [],
-      rooms: owner
-        ? all.map(adminRoom)
-        : role === 'moderator'
-          ? all.map((r) => ({
-              ...seatedView(r, ''),
-              subjects: [],
-              arrivals: [],
-              links: [],
-              watch: '',
-              expires: r.expires,
-              autoAt: 0,
-              discord: !!r.instance || r.cohort?.platform === 'Discord',
-            }))
-          : [],
+      archivedMessages: wants('totals')
+        ? db.prepare('SELECT COUNT(*) AS n FROM messages WHERE stamp>?').get(clock() - retentionChat)!.n
+        : 0,
+      guests: wants('totals') ? db.prepare('SELECT COUNT(*) AS n FROM guests').get()!.n : 0,
+      diceDefaults: owner && wants('dice') ? profiles.list() : [],
+      failedSignIns: owner ? staff.failures() : 0,
+      tables: {
+        open: all.length,
+        playing: all.filter((r) => r.game && r.game.phase !== 'finished').length,
+        paused: all.filter((r) => r.paused).length,
+      },
+      rooms: !wants('rooms')
+        ? []
+        : owner
+          ? all.map(adminRoom)
+          : role === 'moderator'
+            ? all.map((r) => ({
+                ...seatedView(r, ''),
+                subjects: [],
+                arrivals: [],
+                links: [],
+                watch: '',
+                expires: r.expires,
+                autoAt: 0,
+                discord: !!r.instance || r.cohort?.platform === 'Discord',
+              }))
+            : [],
       online: new Set(all.flatMap((r) => r.players.filter((p) => p?.online && human(p)).map((p) => p!.uid)))
         .size,
-      history: !owner
-        ? []
-        : db
-            .prepare('SELECT * FROM activity WHERE stamp>? ORDER BY rowid DESC LIMIT 200')
-            .all(clock() - week),
+      history:
+        !owner || !wants('activity')
+          ? []
+          : db
+              .prepare('SELECT * FROM activity WHERE stamp>? ORDER BY rowid DESC LIMIT 200')
+              .all(clock() - week),
     })
   })
   // Revisions track only interventions. Ordinary rolls don't invalidate a form,
@@ -1077,6 +1182,7 @@ export function service(
     )
       return res.json({ ok: true })
     const ctl = (g.controls ??= { revision: 0, weights: seats.map(() => null), swaps: 0 })
+    delete ctl.saved
     if (q.cmd === 'exchange') {
       const { a, b } = q
       if (a === b || !r.players[a]?.online || !r.players[b]?.online || g.ranks.length)

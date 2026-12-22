@@ -96,6 +96,7 @@ export function StaffView({
       <Health {...{ data, interrupted }} />
       {mod && (
         <>
+          <h3>Messages</h3>
           <ChatArchive {...{ refresh }} />
           {data.rooms.map((r) => (
             <section key={r.code} className="panel">

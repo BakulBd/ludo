@@ -90,13 +90,30 @@ printf '%s' "$PW" | node deploy/password.mjs
 unset PW
 ```
 
-Restart the process or recreate the container after changes. Admin uses a separate 8-hour HttpOnly session. It can show counts, room members, captures and results, search recent activity, change lobby seats, teams or host, remove guests, revoke a lobby guest's session, and close a room. Admins can also export a JSON report, pause new room creation, post a home announcement, lock or unlock a lobby, shuffle teams, set lobby rules, mute chat and reactions for a seat, and clear a room’s chat. Confirm the room and player before taking action. Closing a room ends it for everyone. Live match controls allow color exchanges, per-player dice weights and a declared winner. Use Future matches to save a server default or individual overrides. The admin report tracks actual rolls, moves, bonus turns, automatic rolls and missed moves. Pick a face for a direct percentage with equal sharing across the other five, or adjust all six relative weights. Check the preview before saving.
+Restart the process or recreate the container after changes. Admin uses a separate 8-hour HttpOnly session. It survives a restart and ends when the password changes.
+
+The panel has eight sections, and each has its own address and loads only its own data:
+
+| Section | What it is for |
+| --- | --- |
+| Overview | What needs attention, who is online, 30-day charts, player sources and all-time numbers |
+| Live rooms | Every open room with seats, connection, spectators and all controls |
+| Players | Who is online, everyone from the last seven days, and one page per player |
+| History | All matches of the last seven days |
+| Chat | Room messages of the last seven days |
+| Leaderboard | Scoring, hiding a player and replacing a name |
+| Settings | New rooms, the home announcement, room defaults and saved dice settings |
+| System | Server health, staff sign-ins with **Sign out everywhere**, the activity log and exports |
+
+A player page shows the matches, messages, dice, connection and leaderboard status of one person, with every action for them. The sign-in log keeps the time, the result, the browser and a code for the network for 30 days, never the address or the typed name. In the report, a match that only uses a saved dice setting counts as normal. **Admin adjusted** means someone changed the match itself.
+
+The panel can change lobby seats, teams or host, remove guests, revoke a lobby guest's session, and close a room. Admins can also export a JSON report, pause new room creation, post a home announcement, lock or unlock a lobby, shuffle teams, set lobby rules, mute chat and reactions for a seat, and clear a room’s chat. Confirm the room and player before taking action. Closing a room ends it for everyone. Live match controls allow color exchanges, per-player dice weights and a declared winner. Use **Settings** to save a server default or individual overrides. The admin report tracks actual rolls, moves, bonus turns, automatic rolls and missed moves. Pick a face for a direct percentage with equal sharing across the other five, or adjust all six relative weights. Check the preview before saving.
 
 On the web or in a Discord Activity, use **Join by code** or **Join Room** and select **Watch match**. The eye button lists who is watching, with their place in line for the next match, and a private viewing link. The host can remove a spectator or switch off their emojis there. A host can switch viewing off immediately, including during play. A locked room also blocks public viewers. Up to 32 spectator connections can watch the board, results, rolls and player reactions without using a seat or receiving room chat. Only seated players can send chat, reactions, moves or rematch votes. A spectator connection does not extend room life.
 
-**Spectate & chat** opens a read-only 3D or 2D board and room feed in the dashboard. The authenticated event stream has its own session and never appears as a player or changes room lifetime. The admin can start a ready lobby, pause for up to 60 seconds, resume, reset a decision clock, mute all seats and remove messages. **Room messages** searches up to seven days of in-game chat by saved name, room code or text, including closed rooms. It excludes Discord messages. Chat bodies are omitted from reports and moderation logs.
+**Spectate & chat** opens a read-only 3D or 2D board and room feed in the dashboard. The authenticated event stream has its own session and never appears as a player or changes room lifetime. The admin can start a ready lobby, pause for up to 60 seconds, resume, reset a decision clock, mute all seats and remove messages. **Chat** searches up to seven days of in-game chat by saved name, room code or text, including closed rooms. It excludes Discord messages. Chat bodies are omitted from reports and moderation logs.
 
-**Match history** covers the last 1, 3 or 7 days of online play. Search by room code, guest, Discord username, verified launch server or source. Choose a player’s history icon to find their games using the same guest session or Discord account. Each rematch has its own record. The player list, board, statistics and results stay available for seven days after finish or closure. Each recorded turn and message expires after seven days. Removing a message also removes it from the match view. Messages from before the upgrade remain in **Room messages** until expiry. Earlier moves cannot be reconstructed. Offline games stay on the device.
+**History** covers the last 1, 3 or 7 days of online play. Search by room code, guest, Discord username, verified launch server or source. Choose a player to open the page about them. It covers games with the same guest session or Discord account. Each rematch has its own record. The player list, board, statistics and results stay available for seven days after finish or closure. Each recorded turn and message expires after seven days. Removing a message also removes it from the match view. Messages from before the upgrade remain in **Chat** until expiry. Earlier moves cannot be reconstructed. Offline games stay on the device.
 
 The source dashboard counts new seats by day over 30 UTC days. Reconnecting a seat does not add another arrival. Browser referrers and tagged links are hints. Direct includes unreported sources. The server verifies Discord accounts. The live admin directory shows the Discord handle and user ID. With permission, it matches only the verified launch guild and supports filtering by server. Numeric IDs stay out of the CSV. Channel names are never requested. Keep exported player reports private.
 

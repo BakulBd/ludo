@@ -27,6 +27,9 @@ export function cohort(day: number, discord: boolean, hints?: Record<string, unk
     qa: hints?.qa === true,
   }
 }
+// A saved dice setting that nobody touched during the match is the normal way
+// this server runs. Only a step taken in the match itself counts as adjusted.
+const adjusted = (g?: RecordRoom['game']) => !!g?.controls && !g.controls.saved
 // All events are attributed to the room creation day, so midnight and
 // rematches do not move a room to another cohort. No identifier is recorded.
 export function outcomes(db: DatabaseSync, day: () => number) {
@@ -65,7 +68,7 @@ export function outcomes(db: DatabaseSync, day: () => number) {
     const prior = old?.game
     if (g.id !== prior?.id) {
       inc(c, 'starts', r)
-      if (prior?.phase === 'finished' && !prior.controls && !old?.cohort?.bot) inc(c, 'again', old)
+      if (prior?.phase === 'finished' && !adjusted(prior) && !old?.cohort?.bot) inc(c, 'again', old)
       c.rolled = false
       // A match with computers is never reported as a normal one.
       c.bot = r.players.some((p) => p?.bot !== undefined)
@@ -78,7 +81,7 @@ export function outcomes(db: DatabaseSync, day: () => number) {
       }
     }
     if (g.phase === 'finished' && prior?.phase !== 'finished')
-      inc(c, g.controls ? 'managed' : c.bot ? 'assisted' : 'organic', r)
+      inc(c, adjusted(g) ? 'managed' : c.bot ? 'assisted' : 'organic', r)
   }
   let recent: Funnel | undefined,
     expires = 0

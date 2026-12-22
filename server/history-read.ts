@@ -1,5 +1,5 @@
 import { type DatabaseSync, type SQLOutputValue } from 'node:sqlite'
-import { week, type ArchivePage, type PastPlayer, type Round } from '../shared/history.ts'
+import { week, type ArchivePage, type PastPlayer, type Person, type PersonDetail, type Round } from '../shared/history.ts'
 import { placement } from '../shared/standings.ts'
 import { z } from 'zod'
 type Row = Record<string, SQLOutputValue>
@@ -18,9 +18,16 @@ export const query = z.strictObject({
 
 type Search = z.infer<typeof query>
 export type Job = { at: number } & (
-  { kind: 'history'; data: Search } | { kind: 'chat'; before: number; q?: string; round?: number }
+  | { kind: 'history'; data: Search }
+  | { kind: 'chat'; before: number; q?: string; round?: number; player?: number }
+  | { kind: 'people'; page: number; q?: string; sort: 'last' | 'matches' }
+  | { kind: 'person'; player: number }
 )
-export type Result = ArchivePage | Row[]
+export type PersonRecord = Omit<PersonDetail, 'ranking' | 'dice' | 'subject' | 'seat' | 'code'> & {
+  person: string
+}
+export type People = { items: (Person & { person: string })[]; more: boolean; total: number }
+export type Result = ArchivePage | Row[] | People | PersonRecord | null
 // Historical rows may predate the Sprint option. The played game takes
 // precedence over the lobby settings if both are present.
 const sprintFlag = `CASE WHEN json_valid(h.detail) THEN
@@ -146,7 +153,7 @@ export function reader(db: DatabaseSync) {
     }
     return { items: rows.slice(0, 20).map(read), more: rows.length > 20, totals: entry.totals }
   }
-  const messagesWithUser = `SELECT m.id,m.channel,m.stamp,m.room_code,coalesce('@'||p.username,m.name) AS name,m.avatar,m.body,m.sender
+  const messagesWithUser = `SELECT m.id,m.channel,m.stamp,m.room_code,coalesce('@'||p.username,m.name) AS name,m.avatar,m.body,m.sender,p.id AS player
     FROM messages m LEFT JOIN match_history h ON h.id=m.round_id AND h.updated>?
     LEFT JOIN match_players p ON p.parent=h.id AND p.sender=m.sender AND (p.departed IS NULL OR p.departed>?)
     WHERE m.stamp>? AND m.id<?`
@@ -163,11 +170,97 @@ export function reader(db: DatabaseSync) {
       latest,
   )
 
+  // Everything about one person is read through the same one-way identifier the
+  // erasure uses, so a player without records has no page.
+  const seen = `FROM match_players p JOIN match_history h ON h.id=p.parent
+    WHERE h.updated>? AND (p.departed IS NULL OR p.departed>?) AND json_extract(p.profile,'$.bot') IS NULL`
+  const wanted = `instr(lower(p.name||' '||coalesce('@'||p.username,'')||' '||coalesce(p.server,'')||' '||h.code),lower(?))>0`
+  const people = (order: string) =>
+    db.prepare(`SELECT g.*,m.name,m.username,m.server,m.profile,count(*) OVER() AS total FROM (
+      SELECT p.person,max(p.id) AS id,count(DISTINCT CASE WHEN h.started>0 THEN h.id END) AS matches,
+      min(p.joined) AS first,max(h.updated) AS last,max(${wanted}) AS hit ${seen} GROUP BY p.person) g
+      JOIN match_players m ON m.id=g.id WHERE g.hit=1 ORDER BY ${order},g.id DESC LIMIT 25 OFFSET ?`)
+  const directory = { last: people('g.last DESC'), matches: people('g.matches DESC,g.last DESC') }
+  const byRecord = db.prepare('SELECT person FROM match_players WHERE id=?')
+  const seats = db.prepare(
+    `SELECT p.id,p.name,p.username,p.server,p.joined,p.reconnects,p.profile,p.seat,p.departed,h.id AS round,h.started,h.updated,h.status,h.mode,h.winner,h.awarded ${seen} AND p.person=? ORDER BY p.id DESC`,
+  )
+  const personChat = db.prepare(
+    'SELECT count(*) AS n FROM messages m WHERE m.stamp>? AND m.sender IN (SELECT sender FROM match_players WHERE person=?)',
+  )
+  const personMessages = db.prepare(
+    messagesWithUser +
+      " AND m.sender IN (SELECT sender FROM match_players WHERE person=(SELECT person FROM match_players WHERE id=?)) AND instr(lower(coalesce(m.room_code,'')||' '||m.body),lower(?))>0" +
+      latest,
+  )
+  const identity = (row: Row) => {
+    const profile = JSON.parse(String(row.profile))
+    return {
+      id: Number(row.id),
+      name: String(row.name),
+      username: row.username === null ? undefined : String(row.username),
+      server: row.server === null ? undefined : String(row.server),
+      avatar: Number(profile.avatar ?? 0),
+      source: profile.arrival?.source as string | undefined,
+    }
+  }
+  function person(id: number): PersonRecord | null {
+    const at = cutoff()
+    const key = byRecord.get(id)?.person
+    const rows = key ? seats.all(at, at, key) : []
+    if (!rows.length) return null
+    const stats = { faces: [0, 0, 0, 0, 0, 0], autoRolls: 0, blocked: 0, moves: 0, bonus: 0, captures: 0, homes: 0 }
+    const names = new Set<string>()
+    let finished = 0,
+      wins = 0
+    for (const row of rows) {
+      names.add(row.username === null ? String(row.name) : '@' + String(row.username))
+      const s = JSON.parse(String(row.profile)).stats
+      if (s) {
+        s.faces.forEach((n: number, i: number) => (stats.faces[i] += n))
+        for (const k of ['autoRolls', 'blocked', 'moves', 'bonus', 'captures', 'homes'] as const)
+          stats[k] += s[k] ?? 0
+      }
+      if (row.status !== 'finished' || row.departed) continue
+      finished++
+      const winner = Number(row.winner)
+      if (row.mode === 'teams' ? Number(row.seat) % 2 === winner % 2 : Number(row.seat) === winner) wins++
+    }
+    return {
+      ...identity(rows[0]),
+      person: String(key),
+      names: [...names].slice(0, 8),
+      matches: new Set(rows.filter((r) => Number(r.started)).map((r) => r.round)).size,
+      first: Math.min(...rows.map((r) => Number(r.joined))),
+      last: Math.max(...rows.map((r) => Number(r.updated))),
+      finished,
+      wins,
+      reconnects: rows.reduce((n, r) => n + Number(r.reconnects), 0),
+      messages: Number(personChat.get(at, key!)!.n),
+      stats,
+    }
+  }
   return (job: Job): Result => {
     now = job.at
-    if (job.kind === 'history') return lookup(job.data)
-    const { q, before, round } = job
     const at = cutoff()
+    if (job.kind === 'history') return lookup(job.data)
+    if (job.kind === 'person') return person(job.player)
+    if (job.kind === 'people') {
+      const rows = directory[job.sort].all(job.q ?? '', at, at, job.page * 24)
+      return {
+        items: rows.slice(0, 24).map((row) => ({
+          ...identity(row),
+          person: String(row.person),
+          matches: Number(row.matches),
+          first: Number(row.first),
+          last: Number(row.last),
+        })),
+        more: rows.length > 24,
+        total: Number(rows[0]?.total ?? 0),
+      }
+    }
+    const { q, before, round, player } = job
+    if (player) return personMessages.all(at, at, at, before, player, q ?? '')
     return round
       ? matchMessages.all(at, at, at, before, round, q ?? '')
       : q

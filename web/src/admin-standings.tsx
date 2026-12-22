@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { RefreshCw, Trophy } from 'lucide-react'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { RankModes } from './rank-modes.tsx'
+import { address, To } from './admin-shared.tsx'
 import type { Division, RankingAdmin, RankingRules } from '../../shared/standings.ts'
 export function RankingPanel({
   api,
@@ -41,22 +42,15 @@ export function RankingPanel({
       wait(false)
     }
   }
+  const start = useEffectEvent(() => void load(0))
+  useEffect(() => start(), [])
   const rules = draft ?? report?.rules
   function run(n: number, cmd?: object, filter: Division = division) {
     if (draft && (!cmd || !('cmd' in cmd) || cmd.cmd !== 'save') && !confirm('Discard unsaved edits?')) return
     void load(n, cmd, filter)
   }
   return (
-    <details
-      id="rankAdmin"
-      className="matchStats"
-      onToggle={(e) => {
-        if (e.currentTarget.open && !draft) void load(0)
-      }}
-    >
-      <summary>
-        <Trophy size={17} /> Leaderboard · Last 7 days
-      </summary>
+    <section id="rankAdmin" className="matchStats">
       <div className="rankSettings">
         <div className="ops">
           <button className="back" disabled={busy} onClick={() => run(page)}>
@@ -159,7 +153,9 @@ export function RankingPanel({
                 </button>
               )}
             </div>
-            {!!rules.cutoff && <small>{'Counting from ' + new Date(rules.cutoff).toLocaleString()}</small>}
+            {!!rules.cutoff && (
+              <small>{'Counting from ' + new Date(rules.cutoff).toLocaleString('en-GB')}</small>
+            )}
             <h4>Player visibility</h4>
             {report.rows.map((x) => (
               <div className="rankRecord" key={x.id}>
@@ -174,7 +170,9 @@ export function RankingPanel({
                             ? (x.tied ? '=' : '#') + number(x.place)
                             : number(x.games) + '/' + number(report.rules.minimum)}
                     </span>{' '}
-                    <bdi>{x.label}</bdi>
+                    <To href={address('players', String(x.id))} title="Open player page">
+                      <bdi>{x.label}</bdi>
+                    </To>
                   </b>
                   <small>
                     {'Shown as '}
@@ -293,6 +291,6 @@ export function RankingPanel({
           </>
         )}
       </div>
-    </details>
+    </section>
   )
 }

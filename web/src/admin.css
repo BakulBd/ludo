@@ -5,10 +5,7 @@
   padding-top: max(var(--inset-top), 8px);
   padding-bottom: max(60px, var(--inset-bottom));
 }
-.admin .dashboardActions {
-  margin: 4px 0;
-}
-.dashboardActions select,
+
 .seatActions select {
   background: #1c1d40;
   border: 1px solid var(--line);
@@ -18,17 +15,7 @@
   font-size: 14px;
   border-radius: 14px;
 }
-.admin .dashboardActions > span {
-  margin-left: auto;
-  color: var(--mint);
-  font-size: 14px;
-}
-.admin .topStats {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.admin .extraStats .stats {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
+
 .admin .stats strong {
   line-height: 1.25;
 }
@@ -417,9 +404,6 @@
   }
 }
 @media (max-width: 900px) {
-  .admin .extraStats .stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .admin .stats div {
     padding: 10px 12px;
   }
@@ -428,9 +412,7 @@
   }
 }
 @media (max-width: 710px) {
-  .vitalGrid,
-  .admin .topStats,
-  .admin .extraStats .stats {
+  .vitalGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
   }
@@ -458,24 +440,7 @@
   .vitalGrid > div > div {
     font-size: 12px;
   }
-  .admin .dashboardActions > span {
-    margin-left: 0;
-  }
-  .admin .dashboardActions > *:not(span) {
-    flex: 1 0 40%;
-    font-size: 14px;
-  }
-  .dashboardActions select {
-    text-align: center;
-    border-radius: 22px;
-  }
-  .admin .dashboardActions {
-    gap: 6px;
-  }
-  .admin .dashboardActions > span {
-    flex-basis: 100%;
-    text-align: center;
-  }
+
   .admin .roomPanel {
     padding: 12px;
   }
@@ -504,19 +469,7 @@
     display: none;
   }
 }
-.dashboardActions span:before {
-  content: '';
-  display: inline-block;
-  background: currentColor;
-  box-shadow: 0 0 8px currentColor;
-  border-radius: 50%;
-  width: 7px;
-  height: 7px;
-  margin-right: 8px;
-}
-.admin .dashboardActions > span.holding {
-  color: #ffbc87;
-}
+
 .roomsHeading {
   display: flex;
   align-items: center;
@@ -573,8 +526,7 @@
 .admin details:not([open]) > :not(summary) {
   display: none;
 }
-.adminNav,
-.overviewGrid,
+
 .lookup,
 .sourceBars,
 .directoryPlayer {
@@ -582,34 +534,11 @@
   gap: 10px;
   min-width: 0;
 }
-.adminNav {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  border: 1px solid var(--line);
-  padding: 4px;
-  border-radius: 16px;
-  background: #111330;
-}
-.adminNav button {
-  color: #d6dcff;
-  border-radius: 12px;
-  background: #24254b;
-  padding: 6px;
-  gap: 7px;
-  font-size: 14px;
-}
-.adminNav button:hover,
-.directoryPlayer:hover,
-.adminNav button:focus-visible {
+
+.directoryPlayer:hover {
   background: #373866;
 }
-.adminNav svg {
-  color: #ffda88;
-}
-.overviewGrid {
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  align-items: stretch;
-}
+
 .sourceCard {
   border-radius: 20px;
   padding: 13px 16px 4px;
@@ -705,9 +634,7 @@
 .seatSource details[open] summary:after {
   transform: rotate(180deg);
 }
-.overviewGrid:has(.directory[open]) {
-  grid-template-columns: minmax(0, 1fr);
-}
+
 .lookup {
   grid-template-columns: minmax(0, 1fr) auto auto;
   margin: 8px 0;
@@ -869,9 +796,7 @@
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }
-.admin .overviewGrid:not(:has(.directory[open])) .vitalGrid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
+
 @container (max-width:920px) {
   .admin .adminSeat {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -912,18 +837,7 @@
     flex: 1;
   }
 }
-@media (max-width: 990px) {
-  .overviewGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .admin .overviewGrid:not(:has(.directory[open])) .vitalGrid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
 @media (max-width: 710px) {
-  .admin .overviewGrid:not(:has(.directory[open])) .vitalGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .admin .roomPanel,
   .sourceCard {
     padding: 12px;
@@ -952,12 +866,7 @@
   .sourceLabel {
     font-size: 13px;
   }
-  .adminNav button {
-    flex-direction: column;
-    font-size: 13px;
-    gap: 4px;
-    padding: 5px;
-  }
+
   .admin .roomFilters .back {
     flex: 1 0 28%;
     padding: 4px;
@@ -980,9 +889,7 @@
   .sourceBars {
     grid-template-columns: minmax(0, 1fr);
   }
-  .adminNav button {
-    font-size: 12px;
-  }
+
   .admin .seatActions button {
     padding: 4px 6px;
   }

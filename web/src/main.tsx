@@ -176,7 +176,7 @@ function context() {
 }
 const baseTitle = document.title
 const embedded = location.origin === activityOrigin
-const landing = embedded || location.pathname === '/admin' ? undefined : webLanding()
+const landing = embedded || /^\/admin(\/|$)/.test(location.pathname) ? undefined : webLanding()
 let activity: Activity | undefined
 const random = (a: string[]) => a[Math.floor(Math.random() * a.length)]
 const guest =
@@ -3278,7 +3278,7 @@ const Admin = ReactLazy(() => import('./admin.tsx'))
 const foil = ['#ff5168', '#ffd04a', '#2fdc9f', '#5a9bff']
 const Diagnostics = ReactLazy(() => import('./diagnostics.tsx'))
 createRoot(document.getElementById('root')!).render(
-  !embedded && location.pathname === '/admin' ? (
+  !embedded && /^\/admin(\/|$)/.test(location.pathname) ? (
     <Suspense>
       <Admin />
     </Suspense>

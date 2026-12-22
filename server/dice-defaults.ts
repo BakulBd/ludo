@@ -54,7 +54,7 @@ export function diceDefaults(db: DatabaseSync, clock: () => number) {
         if (!p || !g.order.includes(i)) return null
         return resolve(p.uid)
       })
-      if (weights.some(Boolean)) g.controls = { revision: 1, weights, swaps: 0 }
+      if (weights.some(Boolean)) g.controls = { revision: 1, weights, swaps: 0, saved: true }
     },
     save(
       key: string,

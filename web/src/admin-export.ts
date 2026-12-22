@@ -9,6 +9,7 @@ function cell(input: unknown) {
   return '"' + safe.replaceAll('"', '""') + '"'
 }
 
+export const csv = (rows: unknown[][]) => '\ufeff' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
 export function playerCsv(rooms: AdminRoom[]) {
   const rows: unknown[][] = [
     [
@@ -87,5 +88,5 @@ export function playerCsv(rooms: AdminRoom[]) {
       ])
     })
   }
-  return '\ufeff' + rows.map((row) => row.map(cell).join(',')).join('\r\n')
+  return csv(rows)
 }

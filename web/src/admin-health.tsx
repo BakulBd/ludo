@@ -55,7 +55,7 @@ export function PlayerPing({ link }: { link: PlayerLink | null }) {
             {link.timeouts}/{link.samples.length}
           </b>
         </span>
-        {link.sampledAt !== null && <span>{new Date(link.sampledAt).toLocaleTimeString()}</span>}
+        {link.sampledAt !== null && <span>{new Date(link.sampledAt).toLocaleTimeString('en-GB')}</span>}
       </div>
     </details>
   )
@@ -127,7 +127,9 @@ export function Health({ data, interrupted }: { data: Report; interrupted: boole
           <Activity size={20} />
           Server health
         </h3>
-        <span className={interrupted ? 'lag' : ''}>Updated · {new Date(h.at).toLocaleTimeString()}</span>
+        <span className={interrupted ? 'lag' : ''}>
+          Updated · {new Date(h.at).toLocaleTimeString('en-GB')}
+        </span>
       </div>
       <div className="vitalGrid">
         {panels.map(({ icon: Icon, title, value, note }) => (

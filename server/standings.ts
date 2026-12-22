@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { Express } from 'express'
 import { z } from 'zod'
 
-import { week } from '../shared/history.ts'
+import { week, type PersonDetail } from '../shared/history.ts'
 import { nameplates, type Plate } from './nameplates.ts'
 import {
   divisions,
@@ -308,7 +308,25 @@ export function standings(
     changed()
     res.json({ ok: true })
   })
+  // What the leaderboard knows about one person, for the staff page about them.
+  const status = db.prepare(`SELECT max(p.player) AS id,sum(p.points) AS points,
+    EXISTS(SELECT 1 FROM podium_hidden h WHERE h.person=m.person AND h.until>?) AS hidden,
+    EXISTS(SELECT 1 FROM podium_private v WHERE v.person=m.person) AS private,
+    (SELECT r.name FROM podium_rename r WHERE r.person=m.person) AS renamed
+    FROM podium p JOIN match_players m ON m.id=p.player WHERE m.person=? AND p.stamp>? GROUP BY m.person`)
+  function about(person: string): PersonDetail['ranking'] {
+    const row = status.get(clock(), person, Math.max(clock() - week, config().cutoff))
+    if (!row) return null
+    return {
+      id: Number(row.id),
+      points: Number(row.points),
+      hidden: !!row.hidden,
+      private: !!row.private,
+      renamed: row.renamed === null ? undefined : String(row.renamed),
+    }
+  }
   return {
+    about,
     list,
     clean,
     config,

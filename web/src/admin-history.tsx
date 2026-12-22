@@ -3,12 +3,12 @@ import {
   ChevronRight,
   ChevronLeft,
   Crown,
-  History,
   MessagesSquare,
   Search,
   RefreshCw,
   X,
   Users,
+  UserRound,
   Trophy,
   Timer,
   Dices,
@@ -25,18 +25,12 @@ import {
 } from '../../shared/history.ts'
 import { ArchiveList, line, moderation } from './admin-watch.tsx'
 import { Avatar } from './avatar.tsx'
+import { address, To, when } from './admin-shared.tsx'
+import { levels } from '../../shared/ai.ts'
 import { Board } from './board.tsx'
 import './admin-history.css'
 
-type Props = { erase: (player: PastPlayer) => void; refresh: () => void; now: number }
-function when(time: number) {
-  return new Date(time).toLocaleString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
+type Props = { erase?: (player: { id: number }) => void; refresh: () => void; now: number }
 function duration(row: Round) {
   const seconds = Math.max(0, Math.round(((row.ended || row.updated) - (row.started || row.created)) / 1000))
   return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's'
@@ -104,13 +98,7 @@ function useArchive<T>(url: string, reload: number) {
   return result?.key === key ? result : null
 }
 
-function Tabs({
-  detail,
-  choose,
-  refresh,
-  erase,
-  now,
-}: { detail: RoundDetail; choose: (p: PastPlayer) => void } & Props) {
+function Tabs({ detail, refresh, erase, now }: { detail: RoundDetail } & Props) {
   const { row, game, rules } = detail
   const [tab, show] = useState('players')
   const [steps, setSteps] = useState(detail.actions)
@@ -227,21 +215,24 @@ function Tabs({
                         {p.departed || p.left ? ' · ' + 'Left' : ''}
                       </span>
                     </div>
-                    <button
-                      title="All matches by this player"
-                      aria-label={'Player history for ' + title(p)}
-                      onClick={() => choose(p)}
-                    >
-                      <History size={17} />
-                    </button>
+                    {!p.bot && (
+                      <To
+                        className="pastPerson"
+                        title="Open player page"
+                        aria-label={'Player page for ' + title(p)}
+                        href={address('players', String(p.id))}
+                      >
+                        <UserRound size={17} />
+                      </To>
+                    )}
                   </div>
-                  {!!row.ended && (
+                  {!!row.ended && erase && !p.bot && (
                     <button className="eraseHistory" onClick={() => erase(p)}>
                       Erase player records
                     </button>
                   )}
                   <small>
-                    {p.arrival?.source || 'Unknown'}
+                    {p.bot !== undefined ? 'Computer · ' + levels[p.bot] : p.arrival?.source || 'Unknown'}
                     {p.arrival &&
                       ' · ' +
                         {
@@ -330,36 +321,30 @@ function Tabs({
     </>
   )
 }
-function PastView({
-  id,
-  choose,
-  reload,
-  ...props
-}: { id: number; choose: (p: PastPlayer) => void; reload: number } & Props) {
+function PastView({ id, reload, ...props }: { id: number; reload: number } & Props) {
   const result = useArchive<RoundDetail>('/detail?id=' + id, reload)
   return result?.data && result.data.row.updated > props.now - week ? (
-    <Tabs detail={result.data} choose={choose} {...props} />
+    <Tabs detail={result.data} {...props} />
   ) : (
     <p>{!result ? 'Loading…' : 'Unavailable or expired. Refresh the list.'}</p>
   )
 }
 
-function Browse(props: Props) {
-  const { now } = props
+export function MatchHistory(props: Props & { player?: number }) {
+  const { now, player } = props
   const top = useRef<HTMLDivElement>(null)
   const [search, edit] = useState('')
   const [q, submit] = useState('')
   const [state, status] = useState('')
   const [mode, kind] = useState('')
   const [days, period] = useState('7')
-  const [player, focus] = useState<PastPlayer>()
   const [pages, paginate] = useState<number[]>([])
   const [selected, pick] = useState<number>()
   const [reload, reset] = useState(0)
   const params = new URLSearchParams({ q, days })
   if (state) params.set('state', state)
   if (mode) params.set('mode', mode)
-  if (player) params.set('player', String(player.id))
+  if (player) params.set('player', String(player))
   if (pages.length) params.set('before', String(pages.at(-1)))
   const result = useArchive<ArchivePage>('?' + params, reload)
   const page = result?.data
@@ -371,8 +356,7 @@ function Browse(props: Props) {
   function jump() {
     requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start' }))
   }
-  function choose(p?: PastPlayer) {
-    focus(p)
+  function clear() {
     start()
     edit('')
     submit('')
@@ -382,10 +366,10 @@ function Browse(props: Props) {
     jump()
   }
   return (
-    <div className="historyArea" ref={top}>
+    <div className="historyArea pastPanel" ref={top}>
       <div className="pastTop">
         <small>
-          All online rooms · {days} {days === '1' ? 'day' : 'days'}
+          {player ? 'Matches' : 'All online rooms'} · {days} {days === '1' ? 'day' : 'days'}
         </small>
         <button
           className="pastRefresh"
@@ -398,7 +382,7 @@ function Browse(props: Props) {
           Refresh
         </button>
       </div>
-      {page && (
+      {page && !player && (
         <div className="pastTotals">
           {[
             ['Players', page.totals.players],
@@ -483,10 +467,10 @@ function Browse(props: Props) {
           <option value="teams">Teams</option>
         </select>
       </div>
-      {(player || q || mode || state) && (
-        <button className="pastClear" onClick={() => choose()}>
+      {(q || mode || state) && (
+        <button className="pastClear" onClick={clear}>
           <X size={16} />
-          {player ? <bdi>{title(player)}</bdi> : 'Clear filters'}
+          Clear filters
         </button>
       )}
       {!result ? (
@@ -552,7 +536,7 @@ function Browse(props: Props) {
             </button>
             {selected === r.id && (
               <div className="pastDetail">
-                <PastView {...props} choose={choose} id={r.id} reload={reload} />
+                <PastView {...props} id={r.id} reload={reload} />
               </div>
             )}
           </article>
@@ -587,19 +571,5 @@ function Browse(props: Props) {
       )}
       <small>Online records expire after seven days. Local games stay on the device.</small>
     </div>
-  )
-}
-export function MatchHistory(props: Props) {
-  const [open, show] = useState(false)
-  return (
-    <details className="matchStats pastPanel" id="match-history" onToggle={(e) => show(e.currentTarget.open)}>
-      <summary>
-        <span>
-          <History size={18} />
-          {'Match history · 7 days'}
-        </span>
-      </summary>
-      {open && <Browse {...props} />}
-    </details>
   )
 }

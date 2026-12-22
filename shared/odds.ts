@@ -4,6 +4,8 @@ export type MatchControls = {
   weights: (number[] | null)[]
   swaps: number
   awarded?: boolean
+  // Set when the match only uses a setting saved before it began.
+  saved?: true
 }
 export const totalWeight = (weights: number[]) => weights.reduce((sum, n) => sum + n, 0)
 export function faceAt(weights: number[], ticket: number) {

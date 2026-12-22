@@ -70,18 +70,17 @@ function Insights({ data }: { data: Funnel }) {
       <small>
         Room creation dates, excluding today in both weekly columns. Invite actions count rooms once. Link
         joins can also come from a manually shared URL. Filters describe the host at creation. Incomplete
-        weeks and repeated groups can skew results.
+        weeks and repeated groups can skew results. A match that only uses a saved dice setting counts as
+        normal. Admin adjusted means someone changed the match itself.
       </small>
     </>
   )
 }
 
-export function Outcomes() {
-  const [open, toggle] = useState(false),
-    [data, show] = useState<Funnel>(),
+export function useFunnel() {
+  const [data, show] = useState<Funnel>(),
     [error, fail] = useState(false)
   useEffect(() => {
-    if (!open) return
     const controller = new AbortController()
     const load = async () => {
       try {
@@ -99,17 +98,14 @@ export function Outcomes() {
       controller.abort()
       clearInterval(poll)
     }
-  }, [open])
+  }, [])
+  return { data, error }
+}
+export function Outcomes({ data, error }: ReturnType<typeof useFunnel>) {
   return (
-    <details className="matchStats insights" onToggle={(e) => toggle(e.currentTarget.open)}>
+    <details className="matchStats insights">
       <summary>Invites & outcomes</summary>
-      {error ? (
-        <p role="alert">Unable to refresh</p>
-      ) : open && data ? (
-        <Insights data={data} />
-      ) : (
-        <p>Loading…</p>
-      )}
+      {error ? <p role="alert">Unable to refresh</p> : data ? <Insights data={data} /> : <p>Loading…</p>}
     </details>
   )
 }

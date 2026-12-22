@@ -79,6 +79,7 @@ export function adminWatch(
         avatar: Number(row.avatar),
         body: String(row.body),
         staff: row.sender === staffSender || undefined,
+        player: row.player ? Number(row.player) : undefined,
         // Lets the live viewer mute the sender without looking up the seat by name.
         seat: room && row.sender ? seatOf(room, String(row.sender)) : undefined,
         code,
@@ -118,17 +119,18 @@ export function adminWatch(
     before: z.coerce.number().int().positive().optional(),
     q: z.string().trim().max(80).optional(),
     round: z.coerce.number().int().positive().optional(),
+    player: z.coerce.number().int().positive().optional(),
     ...roomQuery.partial().shape,
   })
   app.get('/api/admin/chat', async (req, res) => {
     const parsed = page.safeParse(req.query)
     if (!parsed.success) return res.sendStatus(400)
-    const { code, room, before = Number.MAX_SAFE_INTEGER, q } = parsed.data
-    if (parsed.data.round && (code || room)) return res.sendStatus(400)
+    const { code, room, before = Number.MAX_SAFE_INTEGER, q, round, player } = parsed.data
+    if ((round || player) && (code || room)) return res.sendStatus(400)
     if (!code && !room) {
-      const rows = await queue.search({ kind: 'chat', at: clock(), before, q, round: parsed.data.round })
+      const rows = await queue.search({ kind: 'chat', at: clock(), before, q, round, player })
       if (!Array.isArray(rows)) return res.sendStatus(503)
-      return res.json(format(rows, undefined, parsed.data.round))
+      return res.json(format(rows, undefined, round))
     }
     const r = code && room && lookup({ code, room })
     if (!r) return res.sendStatus(404)

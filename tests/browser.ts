@@ -147,7 +147,7 @@ try {
   await admin.locator('[name=username]').fill('Bakul')
   await admin.locator('[name=password]').fill(password)
   await admin.locator('form button').click()
-  await admin.waitForSelector('.stats')
+  await admin.waitForSelector('.topStats')
   await shot(admin, 'admin')
   await admin.close()
   await a.evaluate(() => {

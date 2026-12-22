@@ -139,30 +139,32 @@ try {
   await admin.locator('form .gold').tap()
   await admin.locator('.topStats').waitFor()
   await inspect(admin, 'admin', '.admin')
-  for (const control of [
-    '.directory',
-    '.chatArchive',
-    '.healthDetails',
-    '.extraStats',
-    '.defaultsPanel',
-    '.playerPing',
-    '.seatSource details',
-    '.roomPanel > details',
-  ]) {
+  await admin.locator('.chartPlot').first().tap()
+  await admin.locator('.chartTip').waitFor()
+  for (const summary of await admin.locator('.adminBody summary').all()) await summary.tap()
+  await inspect(admin, 'admin-open', '.admin')
+  for (const section of ['players', 'history', 'chat', 'leaderboard', 'system', 'settings', 'live']) {
+    await admin.locator('.adminNav .nav-' + section).tap()
+    await admin.locator(`.adminBody[data-section=${section}] > :not(h1)`).first().waitFor()
+    await admin.waitForTimeout(500)
+    await inspect(admin, 'admin-' + section, '.admin')
+  }
+  for (const control of ['.playerPing', '.seatSource details', '.roomPanel > details'])
     await admin
       .locator(control + ' summary')
       .first()
       .tap()
-  }
   await admin.locator('.watchToggle').first().tap()
   await admin.locator('.watchState[data-state="live"]').waitFor()
-  await admin.getByLabel('Future chance for 6 (%)').fill('33')
   await inspect(admin, 'admin-controls', '.admin')
-  await admin.getByText('Site controls', { exact: true }).tap()
-  await admin.locator('.editor').waitFor()
+  await admin.locator('.seatIdentity a').first().tap()
+  await admin.locator('.personHead').waitFor()
+  await inspect(admin, 'admin-player', '.admin')
+  await admin.locator('.adminNav .nav-settings').tap()
+  await admin.getByLabel('Future chance for 6 (%)').fill('33')
+  await admin.getByPlaceholder('Home announcement').fill('Welcome')
+  await admin.locator('.saveBar').waitFor()
   await inspect(admin, 'admin-phone', '.admin')
-  await admin.locator('.tabs button').last().tap()
-  await inspect(admin, 'activity-phone', '.admin')
   await admin.close()
   await a.close()
   for (const mode of ['teams', 'classic'] as const) {

@@ -177,6 +177,8 @@ export type ServerHealth = {
 export type Cheer = { from: 'audience' | 'staff'; emoji: number; at: number; name?: string }
 export type ChatEntry = Pick<Message, 'id' | 'stamp' | 'avatar' | 'name' | 'body' | 'staff' | 'seat'> & {
   code: string
+  // Archive record of the sender, to open the page about them.
+  player?: number
 }
 export type ChatPage = { items: ChatEntry[]; more: boolean }
 export type WatchEvent =
@@ -201,6 +203,28 @@ export type AdminRoom = Omit<View, 'game'> & {
 }
 export const staffName = 'Orbit staff'
 export type Role = 'viewer' | 'moderator' | 'owner'
+export type SignIns = {
+  sessions: {
+    id: string
+    role: Role
+    started: number
+    expires: number
+    device: string
+    network: string
+    current: boolean
+  }[]
+  log: {
+    id: number
+    stamp: number
+    role: Role | null
+    result: 'ok' | 'failed' | 'blocked' | 'confirmed'
+    device: string
+    network: string
+  }[]
+}
+export type Activity = { id: number; stamp: number; code: string; activity: string; details: string }
+export const reportParts = ['rooms', 'totals', 'activity', 'dice'] as const
+export type ReportPart = (typeof reportParts)[number]
 export type Report = {
   role: Role
   health: ServerHealth
@@ -210,6 +234,9 @@ export type Report = {
   archivedMessages: number
   connections: number
 
+  // Staff sign-ins that failed during the last day.
+  failedSignIns: number
+  tables: { open: number; playing: number; paused: number }
   rooms: AdminRoom[]
   diceDefaults: DiceDefault[]
   faces: number[]

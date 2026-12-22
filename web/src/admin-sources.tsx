@@ -1,19 +1,10 @@
 import { useState } from 'react'
-import {
-  ArrowUpRight,
-  ChartNoAxesColumn,
-  Globe2,
-  Gamepad2,
-  UsersRound,
-  Clock3,
-  Copy,
-  Check,
-  Server,
-} from 'lucide-react'
+import { ArrowUpRight, ChartNoAxesColumn, Globe2, Gamepad2, Clock3, Copy, Check, Server } from 'lucide-react'
 import { writeClipboard } from './invite.tsx'
 import type { DiscordSeat, AdminRoom, Report } from '../../shared/protocol.ts'
 import type { Source } from '../../shared/source.ts'
 import { Avatar } from './avatar.tsx'
+import { address, To } from './admin-shared.tsx'
 
 const sourceLabel = (source: Source | undefined) => {
   switch (source) {
@@ -128,15 +119,15 @@ export function SeatSource({ r, i }: { r: AdminRoom; i: number }) {
       <details>
         <summary>
           <Clock3 size={13} />
-          {visit ? 'Joined ' + new Date(visit.joinedAt).toLocaleTimeString() : 'Session details'}
+          {visit ? 'Joined ' + new Date(visit.joinedAt).toLocaleTimeString('en-GB') : 'Session details'}
         </summary>
         <div className="sourceDetails">
           {visit && (
             <span>
-              {method} · {new Date(visit.joinedAt).toLocaleDateString()}
+              {method} · {new Date(visit.joinedAt).toLocaleDateString('en-GB')}
             </span>
           )}
-          {link && <span>Connected · {new Date(link.connectedAt).toLocaleString()}</span>}
+          {link && <span>Connected · {new Date(link.connectedAt).toLocaleString('en-GB')}</span>}
           {identity && <DiscordId key={identity.userId} label="Discord user ID" value={identity.userId} />}
           {identity?.serverId && (
             <DiscordId key={'s' + identity.serverId} label="Server ID" value={identity.serverId} />
@@ -146,48 +137,14 @@ export function SeatSource({ r, i }: { r: AdminRoom; i: number }) {
     </div>
   )
 }
-type Row = { room: AdminRoom; index: number }
-export function Sources({ data, open }: { data: Report; open: (code: string) => void }) {
+export function Sources({ data }: { data: Report }) {
   const [period, setPeriod] = useState(7)
-  const [name, search] = useState('')
-  const [sort, order] = useState('new')
-  const [guild, setGuild] = useState('')
-  const [source, filter] = useState('')
-  const [limit, more] = useState(8)
   const end = Math.floor(data.health.at / 86400000)
   const totals = new Map<Source, number>()
   for (const row of data.traffic)
     if (row.day > end - period) totals.set(row.source, (totals.get(row.source) ?? 0) + row.n)
   const sorted = Array.from(totals).sort((a, b) => b[1] - a[1])
   const count = sorted.reduce((sum, row) => sum + row[1], 0)
-  const seats: Row[] = []
-  for (const room of data.rooms)
-    room.players.forEach((p, index) => {
-      if (p?.online) seats.push({ room, index })
-    })
-  const options = new Set(seats.map(({ room, index }) => room.arrivals[index]?.source).filter((s) => !!s))
-  const servers = new Map<string, { name: string; n: number }>()
-  for (const { room, index } of seats) {
-    const d = room.links[index]?.discord
-    if (d?.serverId && d.serverName)
-      servers.set(d.serverId, { name: d.serverName, n: (servers.get(d.serverId)?.n ?? 0) + 1 })
-  }
-  const names = new Set<string>(),
-    duplicates = new Set<string>()
-  for (const { name } of servers.values()) {
-    if (names.has(name)) duplicates.add(name)
-    names.add(name)
-  }
-  const guilds = [...servers].sort((a, b) => b[1].n - a[1].n)
-  const rows = seats.filter(
-    ({ room, index }) =>
-      (!guild || room.links[index]?.discord?.serverId === guild) &&
-      (!source || room.arrivals[index]?.source === source) &&
-      playerSearch(room, index).includes(name.trim().toLowerCase()),
-  )
-  const value = ({ room, index }: Row) =>
-    sort === 'slow' ? (room.links[index]?.ms ?? -1) : (room.arrivals[index]?.joinedAt ?? 0)
-  rows.sort((a, b) => value(b) - value(a))
   return (
     <section className="sourceCard">
       <div className="serverTitle">
@@ -225,102 +182,138 @@ export function Sources({ data, open }: { data: Report; open: (code: string) => 
         Room joins · {count} · UTC days, including hosts. Reconnects are excluded. Web sources use referrers
         or campaign tags.
       </small>
-      <details className="directory">
-        <summary>
-          <UsersRound size={18} />
-          Online players · {seats.length} seats
-        </summary>
-        {(guilds.length > 0 || guild) && (
-          <div className="guildPicker">
-            <label>
-              <Server size={16} />
-              Discord servers · {guilds.length}
-              <select
-                aria-label="Filter by Discord server"
-                value={guild}
-                onChange={(e) => {
-                  setGuild(e.target.value)
-                  filter('')
-                  more(8)
-                }}
-              >
-                <option value="">All servers & web</option>
-                {guilds.map(([id, g]) => (
-                  <option key={id} value={id}>
-                    {g.name} · {g.n} {duplicates.has(g.name) ? '· ' + id : ''}
-                  </option>
-                ))}
-                {guild && !servers.has(guild) && <option value={guild}>No longer online</option>}
-              </select>
-            </label>
-            <small aria-live="polite">
-              Showing {rows.length} / {seats.length}
-            </small>
-          </div>
-        )}
-        <div className="lookup">
-          <input
-            type="search"
-            placeholder="Name, ID, @username or server"
-            aria-label="Search online players"
-            value={name}
-            onChange={(e) => {
-              search(e.target.value)
-              more(8)
-            }}
-          />
-          <select
-            value={source}
-            aria-label="Filter by source"
-            onChange={(e) => {
-              filter(e.target.value)
-              setGuild('')
-              more(8)
-            }}
-          >
-            <option value="">All sources</option>
-            {[...new Set([...options, ...(source ? [source as Source] : [])])].map((key) => (
-              <option key={key} value={key}>
-                {sourceLabel(key)}
-              </option>
-            ))}
-          </select>
-          <select value={sort} aria-label="Order players" onChange={(e) => order(e.target.value)}>
-            <option value="new">Newest joins</option>
-            <option value="slow">Highest ping</option>
-          </select>
-        </div>
-        {rows.slice(0, limit).map(({ room: r, index: i }) => {
-          const p = r.players[i]!,
-            link = r.links[i],
-            d = link?.discord
-          return (
-            <button key={r.code + i} className="directoryPlayer" onClick={() => open(r.code)}>
-              <Avatar i={p.avatar} photo={p.photo} />
-              <span>
-                <bdi>{p.name}</bdi>
-                {d && (
-                  <small>
-                    <bdi>@{d.username}</bdi>
-                    <ServerName d={d} />
-                  </small>
-                )}
-              </span>
-              <SourceLabel source={r.arrivals[i]?.source ?? (d ? 'Discord' : undefined)} />
-              <small>{link?.ms ? link.ms + ' ms' : '–'}</small>
-              <strong>
-                {r.code} <ArrowUpRight size={15} />
-              </strong>
-            </button>
-          )
-        })}
-        {!rows.length && <p>No matching players</p>}
-        {rows.length > limit && (
-          <button className="back" onClick={() => more(limit + 12)}>
-            Show more · {limit}/{rows.length}
-          </button>
-        )}
-      </details>
     </section>
+  )
+}
+type Row = { room: AdminRoom; index: number }
+export function OnlineNow({ data }: { data: Report }) {
+  const [name, search] = useState('')
+  const [sort, order] = useState('new')
+  const [guild, setGuild] = useState('')
+  const [source, filter] = useState('')
+  const [limit, more] = useState(8)
+  const seats: Row[] = []
+  for (const room of data.rooms)
+    room.players.forEach((p, index) => {
+      if (p?.online && p.bot === undefined) seats.push({ room, index })
+    })
+  const options = new Set(seats.map(({ room, index }) => room.arrivals[index]?.source).filter((s) => !!s))
+  const servers = new Map<string, { name: string; n: number }>()
+  for (const { room, index } of seats) {
+    const d = room.links[index]?.discord
+    if (d?.serverId && d.serverName)
+      servers.set(d.serverId, { name: d.serverName, n: (servers.get(d.serverId)?.n ?? 0) + 1 })
+  }
+  const names = new Set<string>(),
+    duplicates = new Set<string>()
+  for (const { name } of servers.values()) {
+    if (names.has(name)) duplicates.add(name)
+    names.add(name)
+  }
+  const guilds = [...servers].sort((a, b) => b[1].n - a[1].n)
+  const rows = seats.filter(
+    ({ room, index }) =>
+      (!guild || room.links[index]?.discord?.serverId === guild) &&
+      (!source || room.arrivals[index]?.source === source) &&
+      playerSearch(room, index).includes(name.trim().toLowerCase()),
+  )
+  const value = ({ room, index }: Row) =>
+    sort === 'slow' ? (room.links[index]?.ms ?? -1) : (room.arrivals[index]?.joinedAt ?? 0)
+  rows.sort((a, b) => value(b) - value(a))
+  return (
+    <div className="directory">
+      {(guilds.length > 0 || guild) && (
+        <div className="guildPicker">
+          <label>
+            <Server size={16} />
+            Discord servers · {guilds.length}
+            <select
+              aria-label="Filter by Discord server"
+              value={guild}
+              onChange={(e) => {
+                setGuild(e.target.value)
+                filter('')
+                more(8)
+              }}
+            >
+              <option value="">All servers & web</option>
+              {guilds.map(([id, g]) => (
+                <option key={id} value={id}>
+                  {g.name} · {g.n} {duplicates.has(g.name) ? '· ' + id : ''}
+                </option>
+              ))}
+              {guild && !servers.has(guild) && <option value={guild}>No longer online</option>}
+            </select>
+          </label>
+          <small aria-live="polite">
+            Showing {rows.length} / {seats.length}
+          </small>
+        </div>
+      )}
+      <div className="lookup">
+        <input
+          type="search"
+          placeholder="Name, ID, @username or server"
+          aria-label="Search online players"
+          value={name}
+          onChange={(e) => {
+            search(e.target.value)
+            more(8)
+          }}
+        />
+        <select
+          value={source}
+          aria-label="Filter by source"
+          onChange={(e) => {
+            filter(e.target.value)
+            setGuild('')
+            more(8)
+          }}
+        >
+          <option value="">All sources</option>
+          {[...new Set([...options, ...(source ? [source as Source] : [])])].map((key) => (
+            <option key={key} value={key}>
+              {sourceLabel(key)}
+            </option>
+          ))}
+        </select>
+        <select value={sort} aria-label="Order players" onChange={(e) => order(e.target.value)}>
+          <option value="new">Newest joins</option>
+          <option value="slow">Highest ping</option>
+        </select>
+      </div>
+      {rows.slice(0, limit).map(({ room: r, index: i }) => {
+        const p = r.players[i]!,
+          link = r.links[i],
+          d = link?.discord
+        return (
+          <To key={r.code + i} className="directoryPlayer" href={address('players', r.code + '-' + i)}>
+            <Avatar i={p.avatar} photo={p.photo} />
+            <span>
+              <bdi>{p.name}</bdi>
+              {d && (
+                <small>
+                  <bdi>@{d.username}</bdi>
+                  <ServerName d={d} />
+                </small>
+              )}
+            </span>
+            <SourceLabel source={r.arrivals[i]?.source ?? (d ? 'Discord' : undefined)} />
+            <small>{link?.ms ? link.ms + ' ms' : '–'}</small>
+            <strong>
+              {r.code} <ArrowUpRight size={15} />
+            </strong>
+          </To>
+        )
+      })}
+      {!rows.length && (
+        <p className="adminEmpty">{seats.length ? 'No matching players' : 'Nobody is online right now'}</p>
+      )}
+      {rows.length > limit && (
+        <button className="back" onClick={() => more(limit + 12)}>
+          Show more · {limit}/{rows.length}
+        </button>
+      )}
+    </div>
   )
 }

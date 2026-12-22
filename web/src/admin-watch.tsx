@@ -29,13 +29,14 @@ import { Board, Dice, available, boardCorner } from './board.tsx'
 import { Playback } from './playback.ts'
 import { Avatar } from './avatar.tsx'
 import { Emoji } from './reactions.tsx'
+import { address, To } from './admin-shared.tsx'
 type Shared = { refresh: () => void }
 // Keep the archive and viewer consistent after a moderation action.
 export const moderation = new EventTarget()
 const none: ChatPage = { items: [], more: false }
 
 type Moderate = { muted: (seat: number) => boolean; toggle: (seat: number) => void }
-function useMessages({ refresh }: Shared, room = '', round?: number, moderate?: Moderate) {
+function useMessages({ refresh }: Shared, room = '', round?: number, moderate?: Moderate, player?: number) {
   const [page, set] = useState(none)
   const [pending, load] = useState(false)
   const [issue, alert] = useState(false)
@@ -103,6 +104,7 @@ function useMessages({ refresh }: Shared, room = '', round?: number, moderate?: 
     alert(false)
     const params = new URLSearchParams(room)
     if (round) params.set('round', String(round))
+    if (player) params.set('player', String(player))
     if (older && page.items.length) params.set('before', String(page.items.at(-1)!.id))
     if (query) params.set('q', query)
     try {
@@ -178,9 +180,15 @@ function useMessages({ refresh }: Shared, room = '', round?: number, moderate?: 
             )}
             <div>
               <header>
-                <b dir="auto">{m.name}</b>
+                {m.player && !player ? (
+                  <To href={address('players', String(m.player))} title="Open player page">
+                    <b dir="auto">{m.name}</b>
+                  </To>
+                ) : (
+                  <b dir="auto">{m.name}</b>
+                )}
                 {!live && <code>{m.code || 'Previous room'}</code>}
-                <time title={new Date(m.stamp).toLocaleString()}>
+                <time title={new Date(m.stamp).toLocaleString('en-GB')}>
                   {new Date(m.stamp).toLocaleString('en-GB', {
                     day: 'numeric',
                     month: 'short',
@@ -225,9 +233,9 @@ function useMessages({ refresh }: Shared, room = '', round?: number, moderate?: 
   return { list, read, reset, append, discard, pending }
 }
 
-export function ArchiveList(props: Shared & { round?: number }) {
+export function ArchiveList(props: Shared & { round?: number; player?: number }) {
   const [query, search] = useState('')
-  const { read, list, pending, discard } = useMessages(props, '', props.round)
+  const { read, list, pending, discard } = useMessages(props, '', props.round, undefined, props.player)
   const reload = useEffectEvent(() => {
     void read()
   })
@@ -257,7 +265,13 @@ export function ArchiveList(props: Shared & { round?: number }) {
           maxLength={80}
           onChange={(e) => search(e.target.value)}
           aria-label="Search room messages"
-          placeholder={props.round ? 'Name or message' : 'Room code, saved name or message'}
+          placeholder={
+            props.player
+              ? 'Room code or message'
+              : props.round
+                ? 'Name or message'
+                : 'Room code, saved name or message'
+          }
         />
         <button className="back" disabled={pending}>
           {query ? <Search size={17} /> : <RefreshCw size={17} />}
@@ -269,12 +283,11 @@ export function ArchiveList(props: Shared & { round?: number }) {
   )
 }
 export function ChatArchive(props: Shared) {
-  const [open, toggle] = useState(false)
   return (
-    <details className="matchStats chatArchive" onToggle={(e) => toggle(e.currentTarget.open)}>
-      <summary>Room messages · Last 7 days</summary>
-      {open && <ArchiveList {...props} />}
-    </details>
+    <section className="matchStats chatArchive">
+      <ArchiveList {...props} />
+      <small>Messages from every online room. They are deleted after seven days.</small>
+    </section>
   )
 }
 
