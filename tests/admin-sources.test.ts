@@ -330,7 +330,12 @@ test('staff speak and cheer as staff, spectators cheer within limits, and nobody
   assert.equal(await cheer(1), 409, 'emojis need a match')
   const next = await reader(await f.get('watch?code=' + code + '&room=' + room))
   await next()
-  assert.equal((await fan.cmd('spectate', { code })).error, undefined)
+  assert.equal((await fan.cmd('spectate', { code, name: 'Fan', avatar: 3 })).error, undefined)
+  // The admin list of spectators updates by itself.
+  assert.deepEqual(
+    (await next()).room.audience.map((p: { name: string }) => p.name),
+    ['Fan'],
+  )
   const chats: { mine: boolean; staff?: true; body: string; name: string }[] = []
   const seen: string[] = []
   host.s.on('message', (e) => chats.push(e.message))
@@ -390,6 +395,8 @@ test('staff speak and cheer as staff, spectators cheer within limits, and nobody
   assert.equal(await f.manage('quietAudience'), 200)
   assert.equal((await fan.cmd('react', { code, emoji: 2 })).error, 'quiet')
   assert.equal(await cheer(4), 200, 'staff can still react')
+  await host.cmd('sync')
+  assert.equal((await host.cmd('audience', { quiet: false })).error, 'private', 'staff decide')
   assert.equal(await f.manage('allowAudience'), 200)
   assert.equal((await fan.cmd('react', { code, emoji: 2 })).error, undefined)
   // Many spectators together share one limit per room.

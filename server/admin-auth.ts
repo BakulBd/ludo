@@ -86,7 +86,8 @@ export function adminAuth(
     const moderate =
       mod &&
       (write
-        ? path === '/delete-message' || (path === '/manage' && ['mute', 'muteAll', 'unmuteAll'].includes(cmd))
+        ? path === '/delete-message' ||
+          (path === '/manage' && ['mute', 'muteAll', 'unmuteAll', 'dismiss'].includes(cmd))
         : path === '/chat')
     if (user.role !== 'owner' && !moderate && (write || !['/report', '/ping'].includes(path)))
       return res.sendStatus(403)

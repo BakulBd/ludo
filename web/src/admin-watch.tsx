@@ -475,14 +475,16 @@ export function Watch({
   const [steps, record] = useState<Step[]>([])
   const [connected, status] = useState<'waiting' | 'live' | 'retry' | 'closed'>('waiting')
   const [attempt, reopen] = useState(0)
-  const [shown, show] = useState<{ id: number; i: number; emoji: number; from?: Cheer['from'] }[]>([])
+  const [shown, show] = useState<
+    { id: number; i: number; emoji: number; from?: Cheer['from']; name?: string }[]
+  >([])
   const serial = useRef(0)
   const fading = useRef(new Set<number>())
-  function react(i: number, emoji: number, from?: Cheer['from']) {
+  function react(i: number, emoji: number, from?: Cheer['from'], name?: string) {
     if (document.hidden) return
     const id = ++serial.current
     // A seat shows its latest emoji. Cheers may overlap for a moment.
-    show((old) => [...old.filter((r) => from || r.from || r.i !== i).slice(-5), { id, i, emoji, from }])
+    show((old) => [...old.filter((r) => from || r.from || r.i !== i).slice(-5), { id, i, emoji, from, name }])
     const timer = window.setTimeout(
       () => {
         fading.current.delete(timer)
@@ -506,7 +508,7 @@ export function Watch({
     }
     if (e.kind === 'message') messages.append(e.message)
     if (e.kind === 'reaction') react(e.i, e.emoji)
-    if (e.kind === 'cheer') react(-1, e.emoji, e.from)
+    if (e.kind === 'cheer') react(-1, e.emoji, e.from, e.name)
     if (e.kind === 'end') {
       status('closed')
       messages.reset()
@@ -664,7 +666,7 @@ export function Watch({
                   overlay={
                     shown.length ? (
                       <div className="reactionLayer">
-                        {shown.map(({ id, i, emoji, from }) =>
+                        {shown.map(({ id, i, emoji, from, name }) =>
                           from ? (
                             <div
                               key={id}
@@ -674,7 +676,9 @@ export function Watch({
                               <span>
                                 <Emoji i={emoji} />
                               </span>
-                              <b>{from === 'staff' ? staffName : 'Spectator'}</b>
+                              <b>
+                                <bdi>{from === 'staff' ? staffName : (name ?? 'Spectator')}</bdi>
+                              </b>
                             </div>
                           ) : (
                             <div

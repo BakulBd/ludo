@@ -25,6 +25,17 @@ export type Room = {
   // A moderator can quiet spectator reactions without closing the audience.
   quietAudience?: boolean
   viewingLocked?: boolean
+  // Quieted by an administrator, so the host cannot turn emojis back on.
+  quietLocked?: boolean
+}
+// A spectator as others in the room see them. The id is only valid in this room.
+export type Watcher = {
+  id: string
+  name: string
+  avatar: number
+  photo?: string
+  // Place in line for a free seat in the next match, from 1.
+  next?: number
 }
 export type ResumeMatch = {
   resumeId?: string
@@ -39,6 +50,9 @@ export type View = Room & {
   me: number
   spectating?: boolean
   viewers?: number
+  // Sent when somebody enters. Later changes arrive as their own event.
+  audience?: Watcher[]
+  watchId?: string
   activityRoom?: boolean
   activitySeat?: string
 }
@@ -59,6 +73,8 @@ export type Cmd =
   | 'spectate'
   | 'unwatch'
   | 'audience'
+  | 'queue'
+  | 'dismiss'
   | 'activity'
   | 'profile'
   | 'chat'
@@ -84,6 +100,8 @@ export type Request = {
   newTable?: true
   resumeId?: string
   open?: boolean
+  quiet?: boolean
+  watcher?: string
   activitySeat?: string
   v?: number
   id?: string
@@ -151,8 +169,8 @@ export type ServerHealth = {
   slow: number
   timeouts: number
 }
-// Reactions from people without a seat. They never look like a player's own reaction.
-export type Cheer = { from: 'audience' | 'staff'; emoji: number; at: number }
+// Reactions from people without a seat. They never look like a player's own reaction, so a spectator's name comes with the eye badge.
+export type Cheer = { from: 'audience' | 'staff'; emoji: number; at: number; name?: string }
 export type ChatEntry = Pick<Message, 'id' | 'stamp' | 'avatar' | 'name' | 'body' | 'staff' | 'seat'> & {
   code: string
 }

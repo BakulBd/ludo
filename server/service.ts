@@ -4,7 +4,7 @@ import { outcomes, cohort, type Cohort } from './outcomes.ts'
 import { erasure } from './erasure.ts'
 import { adminAuth } from './admin-auth.ts'
 import crypto from 'node:crypto'
-import { spectators } from './spectators.ts'
+import { spectators, type Waiting } from './spectators.ts'
 import { matchHistory } from './history.ts'
 import { week } from '../shared/history.ts'
 import { adminWatch, staffSender } from './admin-watch.ts'
@@ -62,6 +62,8 @@ const schema = z.strictObject({
     'spectate',
     'unwatch',
     'audience',
+    'queue',
+    'dismiss',
     'activity',
     'profile',
     'chat',
@@ -91,6 +93,11 @@ const schema = z.strictObject({
     .optional(),
   v: z.int().optional(),
   id: z.uuid().optional(),
+  quiet: z.boolean().optional(),
+  watcher: z
+    .string()
+    .regex(/^[a-f0-9]{16}$/)
+    .optional(),
   avatar: z.int().min(0).max(7).optional(),
   name: nickname.optional(),
   rules: z
@@ -137,6 +144,10 @@ export type RecordRoom = Omit<Room, 'players' | 'game'> & {
   expires: number
   leftMs: number
   held: string
+  // Spectators waiting for a seat, in order. Never stored.
+  queue?: Waiting[]
+  // Room-scoped marks of removed spectators.
+  removed?: string[]
 }
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 const plateSchema = z.strictObject({
@@ -154,9 +165,10 @@ const locate = (r: RecordRoom, uid: string) => r.players.findIndex((p) => p?.uid
 // player restores their profile after a restart, even in a live match.
 const archivedName = (p: Guest) => (p.portrait ? 'Discord player' : p.name)
 function snapshot(r: RecordRoom) {
-  if (!r.players.some((p) => p?.portrait)) return JSON.stringify(r)
+  if (!r.queue && !r.players.some((p) => p?.portrait)) return JSON.stringify(r)
   return JSON.stringify({
     ...r,
+    queue: undefined,
     players: r.players.map((p) => (p?.portrait ? { ...p, name: archivedName(p), portrait: undefined } : p)),
   })
 }
@@ -233,6 +245,7 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     noSpectators: r.noSpectators || undefined,
     viewingLocked: r.viewingLocked || undefined,
     quietAudience: r.quietAudience || undefined,
+    quietLocked: r.quietLocked || undefined,
     game: publicGame(game),
     me: locate(r, uid),
     activityRoom: instance ? r.instance === instance : undefined,
@@ -253,6 +266,45 @@ function view(r: RecordRoom, uid: string, photo: (path: string) => string, insta
     ),
   }
 }
+// Free seats go to waiting spectators in the order they asked, never to someone already seated.
+function seatWaiting(r: RecordRoom, now: number) {
+  r.queue = r.queue?.filter((w) => !w.away || w.away > now)
+  while (!r.locked) {
+    const free = seats.filter((i) => !r.players[i])
+    const next = r.queue?.find((w) => !w.away)
+    if (!free.length || !next) return
+    r.queue = r.queue!.filter((w) => w !== next)
+    if (r.players.some((p) => p?.uid === next.uid)) continue
+    const first = r.players.findIndex(Boolean)
+    const across = (first + 2) % 4
+    const i = first >= 0 && free.includes(across) ? across : free.at(-1)!
+    r.players[i] = {
+      uid: next.uid,
+      name: next.name,
+      avatar: next.avatar,
+      portrait: next.portrait,
+      arrival: next.arrival && { ...next.arrival, joinedAt: now },
+      host: false,
+      vote: false,
+      online: true,
+      left: false,
+      since: r.v + 1,
+      until: 0,
+    }
+  }
+}
+function toLobby(r: RecordRoom) {
+  r.game = null
+  delete r.stats
+  delete r.partialStats
+  r.held = ''
+  delete r.adminPause
+  r.paused = 0
+  r.autoAt = 0
+  r.players.forEach((p) => {
+    if (p) p.vote = false
+  })
+}
 function reconcile(r: RecordRoom, now: number, retention: number) {
   const g = r.game
   const due = r.autoAt || 0
@@ -266,6 +318,14 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
         p.host = false
       }
     }
+  }
+  if (r.queue?.some((w) => !w.away)) {
+    // Everyone left a finished match: the waiting spectators keep the room.
+    if (r.game?.phase === 'finished' && !present(r, now).length) {
+      r.players = [null, null, null, null]
+      toLobby(r)
+    }
+    if (!r.game) seatWaiting(r, now)
   }
   const connected = active(r)
   if (!r.players.some((p) => p?.host) && connected.length)
@@ -285,7 +345,7 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
     }
     r.expires = 0
   }
-  if (!g) return
+  if (!g || !r.game) return
   if (g.phase === 'finished') return rematch(r, now)
   const current = r.players[g.turn]!
   if (r.adminPause) {
@@ -314,31 +374,27 @@ function reconcile(r: RecordRoom, now: number, retention: number) {
 // reconnect window, gives up the seat so the others are never stuck waiting for them. With enough
 // players for the mode a new match starts; otherwise the room returns to its lobby, where the same
 // link admits new players and the host can change the mode.
-function rematch(r: RecordRoom, now: number) {
-  const present = seats.filter((i) => {
+function present(r: RecordRoom, now: number) {
+  return seats.filter((i) => {
     const p = r.players[i]
     return p && !p.left && (p.online || p.until > now)
   })
-  if (!present.length || present.some((i) => !r.players[i]!.online || !r.players[i]!.vote)) return
-  for (const i of seats) if (!present.includes(i)) r.players[i] = null
-  if (r.mode === 'teams' ? present.length === 4 : present.length >= 2) {
+}
+function rematch(r: RecordRoom, now: number) {
+  const staying = present(r, now)
+  if (!staying.length || staying.some((i) => !r.players[i]!.online || !r.players[i]!.vote)) return
+  for (const i of seats) if (!staying.includes(i)) r.players[i] = null
+  seatWaiting(r, now)
+  const playing = active(r)
+  if (r.mode === 'teams' ? playing.length === 4 : playing.length >= 2) {
     // Two players always sit opposite each other, as at the first start.
-    if (present.length === 2 && present[1] - present[0] !== 2) {
-      r.players[(present[0] + 2) % 4] = r.players[present[1]]
-      r.players[present[1]] = null
+    if (playing.length === 2 && playing[1] - playing[0] !== 2) {
+      r.players[(playing[0] + 2) % 4] = r.players[playing[1]]
+      r.players[playing[1]] = null
     }
     return begin(r, now)
   }
-  r.game = null
-  delete r.stats
-  delete r.partialStats
-  r.held = ''
-  delete r.adminPause
-  r.paused = 0
-  r.autoAt = 0
-  r.players.forEach((p) => {
-    if (p) p.vote = false
-  })
+  toLobby(r)
 }
 function begin(r: RecordRoom, now: number) {
   const order = active(r)
@@ -366,9 +422,12 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
   if ((versioned && q.v !== r.v) || (g && q.cmd !== 'leave' && q.id !== g.id)) fail('stale')
   if (q.cmd === 'audience') {
     if (!r.players[i]!.host) fail('host')
-    if (r.viewingLocked) fail('private')
-    if (q.open === undefined || r.locked) fail('invalid')
-    r.noSpectators = !q.open
+    if (r.viewingLocked && q.quiet === undefined) fail('private')
+    if (r.locked || (q.open === undefined) === (q.quiet === undefined)) fail('invalid')
+    if (q.quiet !== undefined) {
+      if (r.quietLocked) fail('private')
+      r.quietAudience = q.quiet
+    } else r.noSpectators = !q.open
     return
   }
   if (q.cmd === 'leave') {
@@ -629,7 +688,15 @@ export function service(
       )
     },
   })
-  const audience = spectators(io, clock, (r) => view(r, '', discord.photo))
+  const audience = spectators(
+    io,
+    clock,
+    (r) => view(r, '', discord.photo),
+    (code) => rooms.get(code),
+    hash,
+    discord.photo,
+    (r) => watch.push(r),
+  )
   const seatedView = (r: RecordRoom, uid: string, instance?: string): View => ({
     ...view(r, uid, discord.photo, instance),
     viewers: audience.count(r.code),
@@ -749,6 +816,7 @@ export function service(
       links: r.players.map((p) => (p?.online && !p.left ? metrics.seat(r.code, p.uid) : null)),
       subjects: r.players.map((p) => (p ? subject(p.uid) : null)),
       ...seatedView(r, ''),
+      audience: audience.people(r),
       game: r.game,
       stats: r.stats,
       partialStats: r.partialStats,
@@ -990,6 +1058,7 @@ export function service(
           'disableSpectators',
           'quietAudience',
           'allowAudience',
+          'dismiss',
           'close',
           'start',
           'pause',
@@ -1009,6 +1078,7 @@ export function service(
           'shuffle',
         ]),
         match: z.uuid().optional(),
+        watcher: schema.shape.watcher,
         muted: z.boolean().optional(),
         swaps: z.int().nonnegative().optional(),
         rules: schema.shape.rules,
@@ -1029,9 +1099,18 @@ export function service(
       (cmd === 'clear' ||
         cmd === 'quietAudience' ||
         cmd === 'allowAudience' ||
+        cmd === 'dismiss' ||
         (cmd === 'mute' && result.data.muted === !!r.players[a]?.muted))
     if (result.data.match && result.data.match !== r.game?.id) return res.sendStatus(409)
     if (r.v !== v && !liveChat) return res.sendStatus(409)
+    if (cmd === 'dismiss') {
+      const live = rooms.get(code)!
+      const target = audience.people(live).find((p) => p.id === result.data.watcher)
+      if (!target || !audience.dismiss(live, target.id)) return res.sendStatus(409)
+      upsert.run(code, snapshot(live))
+      adminEvent(code, 'dismiss spectator')
+      return res.json({ ok: true })
+    }
     const targetName = r.players[a] ? archivedName(r.players[a]!) : undefined
     if (cmd === 'enableSpectators' || cmd === 'disableSpectators') {
       if (r.locked) return res.sendStatus(409)
@@ -1040,6 +1119,7 @@ export function service(
       commit(r)
     } else if (cmd === 'quietAudience' || cmd === 'allowAudience') {
       r.quietAudience = cmd === 'quietAudience'
+      r.quietLocked = r.quietAudience
       commit(r)
     } else if (cmd === 'start') {
       const host = r.players.findIndex((p) => p?.online && p.host)
@@ -1134,9 +1214,9 @@ export function service(
     )
     res.json({ ok: true })
   })
-  function cheer(r: RecordRoom, from: Cheer['from'], emoji: number, now: number) {
-    watch.push(r, { kind: 'cheer', from, emoji, at: now })
-    audience.cheer(r.code, { from, emoji, at: now + 150 })
+  function cheer(r: RecordRoom, from: Cheer['from'], emoji: number, now: number, name?: string) {
+    watch.push(r, { kind: 'cheer', from, emoji, name, at: now })
+    audience.cheer(r.code, { from, emoji, name, at: now + 150 })
   }
   // The viewer names the exact room it is showing. A reused code never receives
   // words meant for an earlier table.
@@ -1296,10 +1376,23 @@ export function service(
     }
     publish(r)
   }
+  // A lobby, or a finished match everyone left, has a seat for the line right now.
+  function seatNow(live: RecordRoom, now: number) {
+    if (live.game && !(live.game.phase === 'finished' && !present(live, now).length)) return
+    const r = structuredClone(live)
+    const taken = () => r.players.filter(Boolean).map((p) => p!.uid)
+    const before = taken()
+    reconcile(r, now, retention)
+    if (taken().some((uid) => !before.includes(uid))) {
+      commit(r)
+      return r.code
+    }
+  }
   function publish(r: RecordRoom) {
     if (r.instance) instances.set(r.instance, r.code)
     rooms.set(r.code, r)
     schedule(r)
+    const seated = audience.seat(r)
     audience.publish(r)
     watch.push(r)
     for (const id of io.sockets.adapter.rooms.get(r.code) || []) {
@@ -1328,6 +1421,8 @@ export function service(
         })
       }
     }
+    // After the new seats, so a new player still learns who watches.
+    if (seated) audience.notify(r.code)
     if (!r.players.some((p) => p && !p.left) && (!r.game || r.game.phase === 'finished')) remove(r.code)
   }
   function tick(code: string, now = clock()) {
@@ -1491,13 +1586,16 @@ export function service(
     s.on('command', (data: unknown, ack: (r: Reply) => void) => {
       if (typeof ack !== 'function') return
       let code = ''
+      const entering =
+        typeof data === 'object' &&
+        !!data &&
+        'cmd' in data &&
+        ['create', 'join', 'sync', 'activity'].includes(String(data.cmd))
       const reply = (error?: string) => {
         const r = rooms.get(code)
-        ack({
-          time: clock(),
-          error,
-          state: r && locate(r, uid) >= 0 ? seatedView(r, uid, identity?.instance) : undefined,
-        })
+        const state = r && locate(r, uid) >= 0 ? seatedView(r, uid, identity?.instance) : undefined
+        if (state && entering) state.audience = audience.people(r!)
+        ack({ time: clock(), error, state })
       }
       if (!allow('cmd' + uid, 30, 5000) || !allow('ip' + ip, 1200)) return reply('slow')
       if (identity ? identity.expires <= clock() : !getGuest.get(uid, clock())) {
@@ -1553,9 +1651,17 @@ export function service(
               }
             } else s.leave(source.code)
           }
-          const state = audience.enter(s, r)
+          const state = audience.enter(s, r, {
+            uid,
+            name: identity?.name ?? q.name ?? 'Guest',
+            avatar: identity ? parseInt(uid.slice(0, 2), 16) % 8 : (q.avatar ?? 0),
+            portrait: identity?.portrait,
+          })
           if (identity) state.activitySeat = activitySeat(r, uid, identity.instance)
-          return ack({ time: clock(), state })
+          ack({ time: clock(), state })
+          // Somebody in line came back after a seat became free.
+          if (r.queue?.some((w) => w.uid === uid)) seatNow(r, now)
+          return
         }
         // Spectators can cheer. Their share of the room is capped so a full
         // audience cannot drown out the players.
@@ -1565,7 +1671,36 @@ export function service(
           if (r.quietAudience) return reply('quiet')
           if (!allow('emoji' + uid, 3, 4000)) return reply('slow')
           if (!allow('cheer' + r.channel, 8, 4000)) return reply('crowd')
-          cheer(r, 'audience', q.emoji, now)
+          cheer(r, 'audience', q.emoji, now, s.data.visitor.name)
+          return reply()
+        }
+        // Ask for a seat in the next match, or give the place up. The match being
+        // watched keeps its version, so nobody's move is refused because of this.
+        if (q.cmd === 'queue' && s.data.spectating && q.code === s.data.spectating) {
+          if (!allow('queue' + uid, 12)) return reply('slow')
+          const live = rooms.get(s.data.spectating)
+          if (!live) return reply('expired')
+          const others = (live.queue ?? []).filter((w) => w.uid !== uid)
+          if (q.open === false) {
+            live.queue = others
+            audience.notify(live.code)
+            return reply()
+          }
+          if (!live.queue?.some((w) => w.uid === uid)) {
+            live.queue = [
+              ...others,
+              {
+                ...s.data.visitor,
+                arrival: {
+                  ...(identity ? { source: 'Discord' as const, method: 'activity' as const } : source),
+                  joinedAt: now,
+                  entry: 'join' as const,
+                },
+              },
+            ]
+            audience.notify(live.code)
+          }
+          code = seatNow(live, now) ?? code
           return reply()
         }
         if (s.data.spectating) return reply('observer')
@@ -1711,6 +1846,10 @@ export function service(
           return reply('expired')
         }
         let i = locate(r, uid)
+        if (i < 0 && r.removed?.includes(audience.badge(r, uid))) {
+          code = ''
+          return reply('removed')
+        }
         if (i >= 0 && !r.game && !r.players[i]?.online && r.players[i]!.until <= now) {
           reconcile(r, now, retention)
           commit(r)
@@ -1804,6 +1943,14 @@ export function service(
                 })
                 .reverse() as unknown as Reply['messages'],
             })
+          }
+          if (q.cmd === 'dismiss') {
+            if (!r.players[i]!.host) return reply('host')
+            if (!q.watcher) return reply('invalid')
+            // Like a chat message, this never changes the version of the match.
+            const live = rooms.get(code)!
+            if (audience.dismiss(live, q.watcher)) upsert.run(code, snapshot(live))
+            return reply()
           }
           if (r.players[i]?.muted && (q.cmd === 'chat' || q.cmd === 'react')) return reply('muted')
           if (q.cmd === 'chat') {
@@ -1930,7 +2077,7 @@ export function service(
       }
     })
     s.on('disconnecting', () => {
-      audience.leave(s)
+      audience.leave(s, true)
       for (const code of s.rooms) {
         const r = structuredClone(rooms.get(code))
         if (!r || anotherTab(code)) continue

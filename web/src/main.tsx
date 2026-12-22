@@ -1,7 +1,8 @@
 import { Leaderboard } from './standings.tsx'
 import { shownPlace } from './home-labels.tsx'
 import { Medal } from './medal.tsx'
-import { NameSwitch } from './nameplate.tsx'
+import { AudienceList, inLine, LineNote, NextSeat } from './audience.tsx'
+import { NameSwitch, type Face } from './nameplate.tsx'
 import { Champions, OtherPlaces } from './results.tsx'
 import { divisionFor, placeLabel } from '../../shared/standings.ts'
 import { ResultShare } from './result-share.tsx'
@@ -83,6 +84,7 @@ import {
   reactions,
   staffName,
   type Cheer,
+  type Watcher,
   type ResumeMatch,
   type Request,
   type Reply,
@@ -196,6 +198,7 @@ const errors: Record<string, string> = {
   viewEnded: 'Viewing has ended',
   observer: 'Spectators can only watch',
   quiet: 'Spectator reactions are off in this room',
+  removed: 'You were removed from this room',
   crowd: 'Lots of reactions right now. Try again in a moment.',
   audienceFull: 'The spectator area is full',
   private: 'Spectators are disabled in this room',
@@ -370,8 +373,31 @@ function App() {
     [online, setOnline] = useState(false),
     [busy, setBusy] = useState(false)
   // A spectator's viewpoint must never change their seat, turn or legal moves.
-  const [angle, setAngle] = useState<{ game: string; seat: number }>()
-  const [viewers, showViewers] = useState(0)
+  // It is kept for this tab, so a reload or a new connection shows the same side.
+  const [angle, saveAngle] = useState<{ code: string; seat: number } | undefined>(() => {
+    try {
+      return JSON.parse(sessionStorage.watchAngle ?? 'null') ?? undefined
+    } catch {
+      return undefined
+    }
+  })
+  const setAngle = (next?: { code: string; seat: number }) => {
+    saveAngle(next)
+    try {
+      if (next) sessionStorage.watchAngle = JSON.stringify(next)
+      else sessionStorage.removeItem('watchAngle')
+    } catch {
+      // Private windows may refuse storage.
+    }
+  }
+  const [watchers, setWatchers] = useState<Watcher[]>([])
+  const [watchId, setWatchId] = useState<string>()
+  const [removing, askRemove] = useState<Watcher>()
+  const viewers = watchers.length
+  const place = watchers.find((p) => p.id === watchId)?.next
+  const inQueue = useRef(false)
+  // The name a spectator is shown with, for connections that outlive a render.
+  const self = useRef<Face>(undefined)
   const watching = !!r?.spectating
   const { plan, best } = useQuality(opt.graphics, opt.fps)
   const [activityStatus, setActivityStatus] = useState(embedded ? 'loading' : '')
@@ -408,7 +434,9 @@ function App() {
     peekTimers = useRef(new Map<number, number>()),
     sentReactions = useRef<number[]>([])
   // Reactions from spectators and staff. They rise from the edge of the board, never from a player's home.
-  const [cheers, setCheers] = useState<{ id: number; from: Cheer['from']; emoji: number; x: number }[]>([])
+  const [cheers, setCheers] = useState<
+    { id: number; from: Cheer['from']; emoji: number; name?: string; x: number }[]
+  >([])
   const cheerTimers = useRef(new Set<() => void>())
   const lastCheer = useRef({ id: 0, heard: 0 })
   function resetReactions() {
@@ -422,7 +450,7 @@ function App() {
     playFx([])
     setPeeks([])
   }
-  function cheer(from: Cheer['from'], emoji: number, delay: number) {
+  function cheer(from: Cheer['from'], emoji: number, name: string | undefined, delay: number) {
     const game = current.current?.game?.id
     if (!game || document.hidden) return
     const later = (run: () => void, ms: number, play?: () => void) => {
@@ -441,7 +469,7 @@ function App() {
         if (!seen()) return
         const id = ++lastCheer.current.id
         // Neighbouring cheers use different lanes, so they stay readable.
-        setCheers((old) => [...old.slice(-5), { id, from, emoji, x: 26 + ((id * 17) % 49) }])
+        setCheers((old) => [...old.slice(-5), { id, from, emoji, name, x: 26 + ((id * 17) % 49) }])
         later(() => setCheers((old) => old.filter((c) => c.id !== id)), from === 'staff' ? 2600 : 2000)
       },
       delay,
@@ -726,7 +754,8 @@ function App() {
   }
   function receive({ state, time }: Reply, sync = false) {
     if (!state || (current.current?.code === state.code && current.current.v > state.v)) return
-    if (sync) showViewers(state.viewers ?? 0)
+    if (sync || state.audience) setWatchers(state.audience ?? [])
+    if (sync) setWatchId(state.watchId)
     playback.receive(state, time, sync, document.hidden)
   }
   function presentRoom(state: View, motionClock: number, serverClock: number) {
@@ -745,7 +774,11 @@ function App() {
       setModal('')
       resetReactions()
     }
-    if (!state.spectating && state.game && old?.game?.id === state.game.id && old.me !== state.me) {
+    if (old?.code === state.code && old.spectating && !state.spectating) {
+      inQueue.current = false
+      setModal('')
+      toast('You have a seat. You are ' + colors[state.me] + '.')
+    } else if (!state.spectating && state.game && old?.game?.id === state.game.id && old.me !== state.me) {
       toast('You are now ' + colors[state.me])
     }
     if (old?.game?.id !== state.game?.id || old?.me !== state.me) {
@@ -763,7 +796,7 @@ function App() {
     setRoom(state)
     setTick(Date.now())
     if (old?.game?.last?.at !== state.game?.last?.at || old?.game?.id !== state.game?.id) select(undefined)
-    if (old?.code !== state.code) showViewers(state.viewers ?? 0)
+    if (old?.code !== state.code) setWatchers(state.audience ?? [])
     roomAddress(address(state))
   }
   async function act(cmd: Request['cmd'], args: Partial<Request> = {}) {
@@ -819,7 +852,16 @@ function App() {
       }
       return
     }
+    if (cmd === 'queue') {
+      if (res.error) toast(res.error)
+      else {
+        inQueue.current = args.open !== false
+        if (res.state) receive(res, true)
+      }
+      return
+    }
     if (cmd === 'unwatch') {
+      inQueue.current = false
       if (res.error) socket.disconnect()
       home()
       return
@@ -1002,10 +1044,22 @@ function App() {
         current.current?.spectating ||
         (!c && embedded && activity?.watching() && !activityPaused.current)
       ) {
-        const res = await send({ cmd: 'spectate', code: c, activitySeat: c ? undefined : activity?.seat() })
+        const res = await send({
+          cmd: 'spectate',
+          code: c,
+          activitySeat: c ? undefined : activity?.seat(),
+          ...self.current,
+        })
         if (!socket.connected || current.current?.code !== c) return
-        if (res.state) receive(res, true)
-        else if (res.error === 'server' || res.error === 'slow') {
+        if (res.error === 'playing') {
+          // The seat came while this tab was offline.
+          const seated = await send({ cmd: 'sync', code: c })
+          if (current.current?.code === c && seated.state) receive(seated, true)
+        } else if (res.state) {
+          receive(res, true)
+          // The place in line ended with the old connection. Ask again.
+          if (inQueue.current) void send({ cmd: 'queue', code: res.state.code, open: true })
+        } else if (res.error === 'server' || res.error === 'slow') {
           setOnline(false)
           retrySync = window.setTimeout(sync, 5000)
           return
@@ -1025,7 +1079,7 @@ function App() {
       }
       if (!c && !pending && openWatch && watchInvite(location.search)) {
         openWatch = false
-        await act('spectate', { code: initial })
+        await act('spectate', { code: initial, ...self.current })
       } else if (!c && pending && location.pathname.startsWith('/r/')) {
         const code = pending
         pending = ''
@@ -1095,16 +1149,17 @@ function App() {
       .on('state', (res) => {
         if (current.current?.code === res.state.code) receive(res)
       })
-      .on('audience', ({ code, count }) => {
-        if (current.current?.code === code) showViewers(count)
+      .on('audience', ({ code, people }: { code: string; people: Watcher[] }) => {
+        if (current.current?.code === code) setWatchers(people)
       })
-      .on('gone', (c) => {
+      .on('gone', (c, reason?: string) => {
         if (c === current.current?.code) {
           const watching = current.current?.spectating
           home()
           if (watching) {
-            if (embedded) setActivityStatus('viewEnded')
-            else toast('Viewing ended')
+            inQueue.current = false
+            if (embedded) setActivityStatus(reason === 'removed' ? 'removed' : 'viewEnded')
+            else toast(reason === 'removed' ? 'removed' : 'Viewing ended')
           }
         }
       })
@@ -1137,9 +1192,9 @@ function App() {
         if (current.current?.code !== code || document.hidden) return
         react(i, emoji, Math.min(200, Math.max(0, at - Date.now() - serverOffset.current)))
       })
-      .on('cheer', ({ code, from, emoji, at }: Cheer & { code: string }) => {
+      .on('cheer', ({ code, from, emoji, name, at }: Cheer & { code: string }) => {
         if (current.current?.code !== code || document.hidden) return
-        cheer(from, emoji, Math.min(200, Math.max(0, at - Date.now() - serverOffset.current)))
+        cheer(from, emoji, name, Math.min(200, Math.max(0, at - Date.now() - serverOffset.current)))
       })
     const restore = () => {
       const next = loadLocal()
@@ -1369,6 +1424,7 @@ function App() {
     )
   }
   const face = { name: nick.trim() || guest, avatar }
+  self.current = face
   const leagueTitle = 'Leaderboard'
   const leagueButton = (
     <button
@@ -1526,7 +1582,8 @@ function App() {
   }, [plan.why, g?.id, flat])
   const fixed = local && !solo
   const displayed = (animating || (fixed && !ready)) && last ? last.by : (g?.turn ?? me)
-  const perspective = watching && angle && angle.game === g?.id ? angle.seat : undefined
+  const perspective =
+    watching && angle && angle.code === r?.code && g?.order.includes(angle.seat) ? angle.seat : undefined
   const corner = (i: number) => boardCorner(i, perspective ?? seat, fixed)
   ear.current = (i) => ([1, 2].includes(corner(i)) ? 0.42 : -0.42)
   // Map the clockwise seat indices to the two rows of the board as seen by this player.
@@ -1599,7 +1656,7 @@ function App() {
                 className="watchAngle"
                 aria-pressed={perspective === i}
                 aria-label={'View from ' + name(i) + ' · ' + color(i)}
-                onClick={() => setAngle(perspective === i ? undefined : { game: g.id, seat: i })}
+                onClick={() => setAngle(perspective === i ? undefined : { code: r.code, seat: i })}
               >
                 {perspective === i && <Eye size={14} aria-hidden="true" />}
               </button>
@@ -1695,6 +1752,7 @@ function App() {
   const vote = r?.players[me]?.vote
   // Players still at the table after a match. Those who left or did not come back are not waited for.
   const present = seats.filter((i) => r?.players[i] && !r.players[i]!.left && r.players[i]!.online)
+  const nextPlayers = Math.min(4, present.length + inLine(watchers).length)
   // Says what to do next, in words, right beside whose turn it is.
   const prompt =
     !g || !mine || animating || !ready || r?.paused || (!local && !online)
@@ -1742,24 +1800,33 @@ function App() {
       {canRoll && !away && <ChevronsLeft />}
     </button>
   )
+  // A spectator reads the last roll and move in one line. It stays until the next one lands.
+  const told = last
+    ? name(last.by) +
+      (last.kind === 'move' ? ' moved ' + last.die : ' rolled ' + last.die) +
+      (hint && !hint.startsWith('Moved') && hint !== 'Six!' ? ' · ' + hint : '')
+    : ''
+  const lastTold = useRef('')
+  if (watching && !animating) lastTold.current = told
   const moveHint = g && (
-    <div className="hint" role="status">
-      {animating
-        ? ''
-        : last?.kind === 'move' && last.to === 56 && g.ranks.includes(last.color)
+    <div className={'hint' + (watching ? ' follow' : '')} role="status">
+      {watching
+        ? lastTold.current ||
+          (perspective === undefined
+            ? 'Tap a player to turn the board to their side'
+            : 'Waiting for the first roll')
+        : animating
           ? ''
-          : chosen
-            ? 'Piece #' + (sel! + 1) + ' · ' + 'Move ' + g.die
-            : mine && ready && choices.length && !(last?.die === 6 && g.sixes === 2 && g.rules.penalty)
-              ? ''
-              : last && hint
-                ? name(last.by) + ' · ' + last.die + ' · ' + hint + (last.auto ? ' · Auto' : '')
-                : g.previous
-                  ? name(g.previous.by) + ' · ' + 'moved #' + (g.previous.token! + 1)
-                  : watching
-                    ? perspective === undefined
-                      ? 'Tap a player to rotate the board'
-                      : 'Viewing from ' + name(perspective) + ' · ' + color(perspective)
+          : last?.kind === 'move' && last.to === 56 && g.ranks.includes(last.color)
+            ? ''
+            : chosen
+              ? 'Piece #' + (sel! + 1) + ' · ' + 'Move ' + g.die
+              : mine && ready && choices.length && !(last?.die === 6 && g.sixes === 2 && g.rules.penalty)
+                ? ''
+                : last && hint
+                  ? name(last.by) + ' · ' + last.die + ' · ' + hint + (last.auto ? ' · Auto' : '')
+                  : g.previous
+                    ? name(g.previous.by) + ' · ' + 'moved #' + (g.previous.token! + 1)
                     : ''}
     </div>
   )
@@ -1784,6 +1851,16 @@ function App() {
         )
       })}
     </nav>
+  )
+  const seatFree = !!r && !g && r.players.some((p) => !p)
+  const nextSeat = (small = false) => (
+    <NextSeat
+      small={small}
+      place={place}
+      free={seatFree}
+      disabled={disabled}
+      ask={(open) => void act('queue', { open })}
+    />
   )
   const seatTools = r && !g && (
     <div className="seatTools" aria-live="polite">
@@ -1811,7 +1888,7 @@ function App() {
       update={(rules) => act('rules', { rules })}
     />
   )
-  const spectate = (target?: string) => void act('spectate', { code: target, fromCode: r?.code })
+  const spectate = (target?: string) => void act('spectate', { code: target, fromCode: r?.code, ...face })
   const watchLabel = 'Watch match'
   const audienceLabel = 'Spectators'
   const joinLabel = 'Join by code'
@@ -2268,7 +2345,7 @@ function App() {
               {watching ? (
                 <div className="observerLine">
                   <Eye size={18} />
-                  Watching · Waiting for the host
+                  {place ? 'You join as soon as a seat is free' : 'Watching · Waiting for the host'}
                 </div>
               ) : embedded ? (
                 <div className="activityActions">
@@ -2390,21 +2467,23 @@ function App() {
                 Rules
               </button>
             )}
-            <button
-              className="gold"
-              disabled={!host || need > 0 || wait || disabled}
-              onClick={() => act('start')}
-            >
-              {watching
-                ? 'Watching lobby'
-                : need > 0
+            {watching ? (
+              nextSeat()
+            ) : (
+              <button
+                className="gold"
+                disabled={!host || need > 0 || wait || disabled}
+                onClick={() => act('start')}
+              >
+                {need > 0
                   ? 'Waiting for ' + need + ' more'
                   : wait
                     ? 'Waiting for reconnection'
                     : host
                       ? 'Start game · ' + countOnline + ' players'
                       : 'Waiting for host'}
-            </button>
+              </button>
+            )}
           </main>
         ) : (
           <main className="match">
@@ -2433,7 +2512,7 @@ function App() {
                           <span dir="auto">{text}</span>
                         </div>
                       ))}
-                      {cheers.map(({ id, from, emoji, x }) => (
+                      {cheers.map(({ id, from, emoji, name, x }) => (
                         <div
                           key={'c' + id}
                           className={'cheer ' + from + (opt.reduce ? ' still' : '')}
@@ -2448,7 +2527,7 @@ function App() {
                             ) : (
                               <Eye aria-hidden="true" />
                             )}
-                            {from === 'staff' ? staffName : 'Spectator'}
+                            <bdi>{from === 'staff' ? staffName : (name ?? 'Spectator')}</bdi>
                           </b>
                         </div>
                       ))}
@@ -2547,9 +2626,9 @@ function App() {
                       })}
                   </div>
                   <div className={'controls c' + displayed}>
-                    <div className="sideTool">
+                    <div className={'sideTool' + (watching ? ' joinTool' : '')}>
                       {watching
-                        ? icon('Share spectator link', <Share2 />, () => setModal('audience'))
+                        ? nextSeat(true)
                         : local
                           ? icon('Dice style', <Dices />, () => setModal('diceStyle'))
                           : chat}
@@ -2626,11 +2705,15 @@ function App() {
               {Math.floor(Math.max(0, g.ended - g.started) / 1000) % 60}s
             </p>
             <OtherPlaces game={g} players={r.players} name={name} you={you} />
+            {!watching && <LineNote people={watchers} free={4 - present.length} />}
             {watching ? (
-              <div className="observerLine">
-                <Eye size={18} />
-                Watching · Waiting for a rematch
-              </div>
+              <>
+                {nextSeat()}
+                <div className="observerLine">
+                  <Eye size={18} />
+                  {place ? 'You join as soon as a seat is free' : 'Watching · The players can start again'}
+                </div>
+              </>
             ) : (
               <button className="gold" disabled={disabled} onClick={() => act('rematch', { open: !vote })}>
                 <RefreshCw />
@@ -2638,7 +2721,7 @@ function App() {
                   ? 'Rematch'
                   : vote
                     ? 'Cancel vote'
-                    : (team ? present.length < 4 : present.length < 2)
+                    : nextPlayers < (team ? 4 : 2)
                       ? 'Back to lobby'
                       : 'Rematch' +
                         ' · ' +
@@ -2705,9 +2788,33 @@ function App() {
                     <Eye size={18} />
                     {viewers} / 32 watching
                   </div>
-                  <p>
-                    Friends with the code can watch the board and reactions. Spectators cannot see room chat.
-                  </p>
+                  {removing ? (
+                    <div className="removeAsk" role="alertdialog" aria-label="Remove spectator">
+                      <p>
+                        Remove <b dir="auto">{removing.name}</b>? They cannot come back to this room.
+                      </p>
+                      <div>
+                        <button type="button" className="back" onClick={() => askRemove(undefined)}>
+                          Keep
+                        </button>
+                        <button
+                          type="button"
+                          className="back danger"
+                          disabled={disabled}
+                          onClick={() => {
+                            void act('dismiss', { watcher: removing.id })
+                            askRemove(undefined)
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <AudienceList people={watchers} self={watchId} remove={host ? askRemove : undefined} />
+                  )}
+                  {watching && nextSeat()}
+                  <p>Friends with the code can watch and send emojis. Spectators cannot see room chat.</p>
                   {watching && g && (
                     <p className="angleHelp">
                       Tap a player card to bring their pieces to your side. Tap it again to reset the board.
@@ -2722,6 +2829,17 @@ function App() {
                         onChange={(e) => act('audience', { open: e.target.checked })}
                       />
                       Allow spectators
+                    </label>
+                  )}
+                  {host && !r.locked && !r.noSpectators && !r.quietLocked && (
+                    <label className="observerToggle">
+                      <input
+                        type="checkbox"
+                        checked={!r.quietAudience}
+                        disabled={disabled}
+                        onChange={(e) => act('audience', { quiet: !e.target.checked })}
+                      />
+                      Allow spectator emojis
                     </label>
                   )}
                 </>

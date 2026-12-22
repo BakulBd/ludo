@@ -36,7 +36,8 @@ import { chance, totalWeight, weightInput, weightPayload } from '../../shared/od
 import { useEffect, useState, useRef } from 'react'
 import { Sky } from './sky.tsx'
 import { Avatar } from './avatar.tsx'
-import type { Report, AdminRoom, PlayerStats } from '../../shared/protocol.ts'
+import { AudienceList } from './audience.tsx'
+import type { Report, AdminRoom, PlayerStats, Watcher } from '../../shared/protocol.ts'
 import { colors, count, seats, defaults, type Rules } from '../../shared/game.ts'
 function platforms(room: AdminRoom) {
   const sources = room.arrivals.map(
@@ -587,6 +588,7 @@ export default function Admin() {
     pause: 'Pause for up to one minute',
     resume: 'Resume play',
     resetClock: 'Restart the current decision timer',
+    dismiss: 'Remove this spectator from the room for good',
     quietAudience: 'Stop spectator emojis',
     allowAudience: 'Allow spectator emojis',
     muteAll: 'Mute all occupied seats',
@@ -601,7 +603,7 @@ export default function Admin() {
     shuffle: 'Shuffle teams',
     rules: 'Update lobby rules',
   }
-  async function manage(r: AdminRoom, cmd: string, a = 0, b = 0, rules?: Rules) {
+  async function manage(r: AdminRoom, cmd: string, a = 0, b = 0, rules?: Rules, watcher?: Watcher) {
     const description =
       cmd === 'mute'
         ? r.players[a]?.muted
@@ -619,6 +621,7 @@ export default function Admin() {
           ' · ' +
           description +
           (['remove', 'revoke', 'mute', 'host'].includes(cmd) ? ' · ' + r.players[a]?.name : '') +
+          (watcher ? ' · ' + watcher.name : '') +
           '?',
       )
     )
@@ -633,6 +636,7 @@ export default function Admin() {
       b,
       rules,
       match: r.game?.id,
+      watcher: watcher?.id,
       muted: !!r.players[a]?.muted,
       swaps: r.game?.controls?.swaps ?? 0,
     })
@@ -1234,6 +1238,15 @@ export default function Admin() {
                         update={receiveRoom}
                         mute={(seat) => manage(r, 'mute', seat)}
                       />
+                    )}
+                    {!!r.audience?.length && (
+                      <div className="roomAudience">
+                        <h4>Watching</h4>
+                        <AudienceList
+                          people={r.audience}
+                          remove={(p) => void manage(r, 'dismiss', 0, 0, undefined, p)}
+                        />
+                      </div>
                     )}
                     {!!r.paused && (
                       <p>

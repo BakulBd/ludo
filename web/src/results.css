@@ -132,6 +132,14 @@
     margin-top: 15px;
     font-size: 14px;
   }
+  /* The main button keeps its place under the winner. */
+  .scrim .result:has(.lineNote) .ranking {
+    grid-row: 1 / span 3;
+  }
+  .scrim .result .lineNote {
+    grid-area: 4 / 2 / span 2 / 3;
+    margin: 0;
+  }
   .champions {
     margin-bottom: 4px;
   }
@@ -145,6 +153,64 @@
   }
   .champions {
     margin-bottom: 4px;
+  }
+}
+/* A small square window, such as a Discord panel: the main button stays in view. */
+@media (max-width: 529px) and (max-height: 430px) {
+  .scrim .result {
+    padding: 10px 12px;
+  }
+  .result .champions {
+    float: left;
+    margin: 0 10px 0 2px;
+  }
+  .result .champions.pair {
+    float: none;
+    margin: 0;
+  }
+  .result .champions::before {
+    display: none;
+  }
+  .championPhoto,
+  .pair .championPhoto {
+    --photo: 52px;
+  }
+  .pair > .finishPlace {
+    margin-top: 16px;
+    font-size: 14px;
+  }
+  .champion .finishPlace {
+    font-size: 14px;
+  }
+  .champions:not(.pair) .champion small {
+    display: none;
+  }
+  .result h2 {
+    margin: 2px 0;
+    font-size: 21px;
+  }
+  .result p {
+    margin: 0 0 6px;
+    font-size: 13px;
+  }
+  .result .ranking {
+    clear: both;
+    gap: 4px;
+    margin: 6px 0;
+  }
+  .result .ranking .score {
+    min-height: 40px;
+    padding-block: 3px;
+  }
+  .result .lineNote {
+    margin: 0 0 6px;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+  .result > .gold {
+    min-height: 44px;
+    padding-block: 6px;
+    font-size: 18px;
   }
 }
 @media (max-width: 300px) {

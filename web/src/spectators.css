@@ -129,9 +129,6 @@ dialog section:has(.inviteLink) :is(h2, h3) {
 }
 .inviteSheet .observerToggle input {
   flex: none;
-  accent-color: var(--gold);
-  width: 20px;
-  height: 20px;
 }
 .inviteLink label {
   display: grid;
@@ -352,4 +349,193 @@ dialog button > svg:not(.avatar) {
   .app.waiting header:has(> .audienceButton) :is(.goHome span) {
     display: none;
   }
+}
+
+/* People watching, and the line for the next match. */
+.audienceList {
+  display: grid;
+  gap: 6px;
+  max-height: min(38dvh, 300px);
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.audienceList li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 4px 4px 8px;
+  border: 1px solid #bcbfff21;
+  border-radius: 13px;
+  background: #13152f;
+}
+.audienceList .avatar,
+.lineFaces .avatar {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.audienceList li > span {
+  flex: 1;
+  min-width: 0;
+}
+.audienceList b {
+  overflow-wrap: anywhere;
+}
+.audienceList em {
+  color: var(--gold);
+  font-size: 0.82em;
+  font-style: normal;
+  font-weight: 800;
+}
+.audienceList small {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #93f5d3;
+  font-size: 12.5px;
+}
+.audienceList small svg {
+  width: 13px;
+  height: 13px;
+}
+.audienceList .icon {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  flex: none;
+  color: #ffb3a8;
+}
+.inviteSheet .noAudience {
+  margin: 4px 0 10px;
+}
+.removeAsk {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #ff9f8f66;
+  border-radius: 14px;
+  background: #3a1d2f;
+}
+.inviteSheet .removeAsk p {
+  margin: 0;
+}
+.removeAsk > div {
+  display: flex;
+  gap: 8px;
+}
+.removeAsk .back {
+  flex: 1;
+  margin: 0;
+}
+.nextSeat {
+  gap: 7px;
+}
+.nextSeat.gold.waiting,
+.nextSeat.small {
+  color: #aaffe4;
+  background: linear-gradient(140deg, #1c4a50, #1c2c50);
+  border: 1px solid #6de6ce77;
+  box-shadow: none;
+  text-shadow: none;
+}
+.nextSeat.small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 99px;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.nextSeat.small.waiting {
+  color: #10342d;
+  background: linear-gradient(#a4ffe3, #55dcb9);
+}
+.nextSeat.small svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.lineNote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: -6px 0 12px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  color: #c9f9ea;
+  background: #17404466;
+  border: 1px solid #67edc33d;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: left;
+}
+.lineNote > svg {
+  flex: none;
+  opacity: 0.75;
+}
+.lineFaces {
+  display: flex;
+  flex: none;
+}
+.lineFaces .avatar {
+  width: 26px;
+  height: 26px;
+  box-shadow: 0 0 0 2px #18223c;
+}
+.lineFaces .avatar + .avatar {
+  margin-left: -8px;
+}
+.cheer b bdi {
+  max-width: 24cqw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Spectators never choose a piece, so that row holds the last move and leaves the
+   whole control row free for the seat button. */
+.app.playing .hint.follow {
+  grid-area: pick;
+  font-size: calc(var(--text) * 0.94);
+}
+/* Portrait has no such row, so the line sits beside the button. */
+.app.playing[data-layout='tall'] .hint.follow {
+  grid-area: mid;
+  margin-left: 84px;
+}
+.playing[data-layout='tall'] .joinTool .nextSeat {
+  width: 128px;
+  padding: 0 6px;
+}
+.playing .joinTool {
+  grid-area: left / left / mid / mid;
+  justify-self: start;
+  z-index: 2;
+}
+.playing:is([data-layout='side slim'], [data-layout^='compact']) .joinTool {
+  grid-area: left;
+}
+.playing:is([data-layout='side slim'], [data-layout^='compact']) .nextSeat.small {
+  width: var(--icon);
+  height: var(--icon);
+  min-height: 0;
+  padding: 0;
+}
+.playing:is([data-layout='side slim'], [data-layout^='compact']) .nextSeat.small > span,
+.playing:is([data-layout='side slim'], [data-layout^='compact']) .nextSeat.small.waiting > svg {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

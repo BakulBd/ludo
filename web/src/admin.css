@@ -1611,3 +1611,11 @@
   padding: 5px 9px;
   border-radius: 10px;
 }
+.admin .roomAudience h4 {
+  margin: 14px 0 7px;
+}
+.admin .roomAudience .audienceList {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  max-height: 260px;
+  margin-bottom: 14px;
+}

@@ -63,7 +63,7 @@ jobs:
       - name: Playwright — ${{ matrix.suite }}
         run: |
           case "${{ matrix.suite }}" in
-            online) npm run flow && npm run test:recovery && npm run test:standings ;;
+            online) npm run flow && npm run test:recovery && npm run test:standings && npm run test:audience ;;
             discord) npm run test:discord ;;
             local) npm run test:local && npm run test:sprint && npm run test:views && npm run test:finish ;;
             chat) npm run test:chat && npm run test:feedback && npm run test:sound ;;
