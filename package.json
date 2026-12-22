@@ -19,6 +19,7 @@
     "soak": "rolldown tests/soak.mjs --platform node --format esm --minify --external socket.io-client -o dist/soak.mjs && node dist/soak.mjs",
     "pace": "node tests/pace.mjs",
     "flow": "node tests/flow.ts",
+    "discord:setup": "node scripts/discord-server.ts",
     "test:local": "node tests/local-browser.ts",
     "test:views": "node tests/views-browser.ts",
     "test:standings": "node tests/standings-browser.ts",

@@ -35,7 +35,22 @@ Direct HTTPS, WSS upgrades from both origins, and the page and Engine.IO connect
 
 ## Support server
 
-Read the rules in **#rules**. Regular members can only read that channel. Start a game from **#play-ludo** and use **#support** for general help. For private reports or data removal, use the [contact form](https://www.bakul.tech/contact). Do not post personal information or room links in chat.
+Read the rules in **#rules**. Regular members can only read that channel. Start a game from **#play-ludo**, look for players in **#find-players** and use **#support** for general help. For private reports or data removal, use the [contact form](https://www.bakul.tech/contact). Do not post personal information or room links in chat.
+
+### Set up the support server
+
+`npm run discord:setup` prepares the server: the channels Start here, Play, Community and a private Staff area, a Moderator role, five AutoMod rules, stricter defaults for new members, the welcome screen, starter posts with buttons, and the webhook for game alerts. It only adds what is missing. Your own channels, topics, posts and rules stay, nothing is ever deleted, and a second run changes nothing.
+
+1. In the Portal, open [Bot](https://discord.com/developers/applications/1583509243405795360/bot) and choose **Reset Token**. The game does not use this token unless `DISCORD_BOT_TOKEN` is set on the server.
+2. Save it in a private file on your own computer. Nothing appears while you paste.
+   ```sh
+   mkdir -p ~/.config/orbit-ludo && (umask 077; read -rsp 'Bot token: ' t && printf '%s' "$t" > ~/.config/orbit-ludo/bot-token)
+   ```
+3. Run `npm run discord:setup`. If the bot is not in the server yet, open the [invitation for the setup](https://discord.com/oauth2/authorize?client_id=1583509243405795360&scope=bot&permissions=2045234113779&guild_id=1583552459740020831&disable_guild_select=true). It never asks for Administrator. Read the plan.
+4. Run `npm run discord:setup -- --apply`. The alert webhook is saved in `~/.config/orbit-ludo/alert-webhook`. Put it into `ADMIN_ALERT_WEBHOOK` as described in the [VPS guide](VPS.md).
+5. Delete the token file and choose **Reset Token** once more, so the token that was used no longer works.
+
+Give trusted people the Moderator role in Discord. They can remove messages, time out and kick members, and read the Staff area. AutoMod does not check them.
 
 ## Discovery profile
 
