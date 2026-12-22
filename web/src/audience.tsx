@@ -58,7 +58,7 @@ export function AudienceList({
 }) {
   if (!people.length) return <p className="noAudience">Nobody is watching yet.</p>
   return (
-    <ul className="audienceList" aria-label="People watching">
+    <ul className="audienceList" aria-label="People watching" tabIndex={0}>
       {people.map((p) => (
         <li key={p.id}>
           <Avatar i={p.avatar} photo={p.photo} />

@@ -41,6 +41,8 @@ export type Watcher = {
   // Place in line for a free seat in the next match, from 1.
   next?: number
 }
+// How many spectators watch this match from each player's side. Numbers only, never who.
+export type Fans = { match: string; seats: number[] }
 export type ResumeMatch = {
   resumeId?: string
   code: string
@@ -56,6 +58,7 @@ export type View = Room & {
   viewers?: number
   // Sent when somebody enters. Later changes arrive as their own event.
   audience?: Watcher[]
+  fans?: Fans
   watchId?: string
   activityRoom?: boolean
   activitySeat?: string
@@ -79,6 +82,7 @@ export type Cmd =
   | 'unwatch'
   | 'audience'
   | 'queue'
+  | 'support'
   | 'computer'
   | 'dismiss'
   | 'report'

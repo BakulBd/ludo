@@ -90,15 +90,30 @@ export async function inspect(page: Page | Frame): Promise<string[]> {
         if (!c || (y > c.top && y < c.bottom)) issues.push('covered ' + label(el) + ' by ' + label(hit))
       }
     }
+    // The part of a control that its own scrolling list shows.
+    const shown = (el: Element) => {
+      const b = el.getBoundingClientRect()
+      let { left, right, top, bottom } = b
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const s = getComputedStyle(p)
+        if (!/auto|scroll/.test(s.overflowX + s.overflowY)) continue
+        const c = p.getBoundingClientRect()
+        left = Math.max(left, c.left)
+        right = Math.min(right, c.right)
+        top = Math.max(top, c.top)
+        bottom = Math.min(bottom, c.bottom)
+      }
+      return { left, right, top, bottom }
+    }
     // The whole card of a player is a button with other things on top.
     const solid = controls.filter(
       (el) => !el.matches('.cardMenu, .watchAngle, input') && !el.closest('label'),
     )
     solid.forEach((el, i) => {
-      const a = el.getBoundingClientRect()
+      const a = shown(el)
       for (const other of solid.slice(i + 1)) {
         if (el.contains(other) || other.contains(el)) continue
-        const b = other.getBoundingClientRect()
+        const b = shown(other)
         const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
         const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
         const floats = [el, other].some((e) => {
@@ -110,6 +125,20 @@ export async function inspect(page: Page | Frame): Promise<string[]> {
           issues.push('overlap ' + label(el) + ' and ' + label(other))
       }
     })
+    // A player's card is no button for its owner, but nothing may lie on it either.
+    for (const card of [...root.querySelectorAll('.playing .score')].filter(visible)) {
+      const a = card.getBoundingClientRect()
+      if (a.left < -1 || a.right > innerWidth + 1) issues.push('outside the screen ' + label(card))
+      for (const el of solid) {
+        if (card.contains(el) || el.matches('.seatDie')) continue
+        const b = el.getBoundingClientRect()
+        if (
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
+        )
+          issues.push('overlap ' + label(card) + ' and ' + label(el))
+      }
+    }
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     const seen = new Set<Element>()
     while (walker.nextNode()) {

@@ -90,6 +90,7 @@ import {
   reactions,
   staffName,
   type Cheer,
+  type Fans,
   type Watcher,
   type ResumeMatch,
   type Request,
@@ -428,6 +429,7 @@ function App() {
     }
   }
   const [watchers, setWatchers] = useState<Watcher[]>([])
+  const [fans, setFans] = useState<Fans>()
   const [watchId, setWatchId] = useState<string>()
   const [removing, askRemove] = useState<Watcher>()
   const viewers = watchers.length
@@ -815,7 +817,10 @@ function App() {
   }
   function receive({ state, time }: Reply, sync = false) {
     if (!state || (current.current?.code === state.code && current.current.v > state.v)) return
-    if (sync || state.audience) setWatchers(state.audience ?? [])
+    if (sync || state.audience) {
+      setWatchers(state.audience ?? [])
+      setFans(state.fans)
+    }
     if (sync) setWatchId(state.watchId)
     playback.receive(state, time, sync, document.hidden)
   }
@@ -857,7 +862,10 @@ function App() {
     setRoom(state)
     setTick(Date.now())
     if (old?.game?.last?.at !== state.game?.last?.at || old?.game?.id !== state.game?.id) select(undefined)
-    if (old?.code !== state.code) setWatchers(state.audience ?? [])
+    if (old?.code !== state.code) {
+      setWatchers(state.audience ?? [])
+      setFans(state.fans)
+    }
     roomAddress(address(state))
   }
   const [tapped, setTapped] = useState(0)
@@ -1237,8 +1245,13 @@ function App() {
       .on('state', (res) => {
         if (current.current?.code === res.state.code) receive(res)
       })
-      .on('audience', ({ code, people }: { code: string; people: Watcher[] }) => {
-        if (current.current?.code === code) setWatchers(people)
+      .on('audience', ({ code, people, fans }: { code: string; people: Watcher[]; fans?: Fans }) => {
+        if (current.current?.code !== code) return
+        setWatchers(people)
+        setFans(fans)
+      })
+      .on('fans', ({ code, fans }: { code: string; fans: Fans }) => {
+        if (current.current?.code === code) setFans(fans)
       })
       .on('gone', (c, reason?: string) => {
         if (c === current.current?.code) {
@@ -1717,6 +1730,22 @@ function App() {
   const displayed = (animating || (fixed && !ready)) && last ? last.by : (g?.turn ?? me)
   const perspective =
     watching && angle && angle.match === g?.id && g?.order.includes(angle.seat) ? angle.seat : undefined
+  // The server forgets a spectator's side with the connection, so it is told again after a new one.
+  const supported = useRef<number>(undefined)
+  useEffect(() => {
+    if (!watching || !online || !g) {
+      supported.current = undefined
+      return
+    }
+    if (supported.current === perspective) return
+    const timer = window.setTimeout(() => {
+      supported.current = perspective
+      void send({ cmd: 'support', code: r!.code, id: g.id, a: perspective })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [watching, online, g?.id, perspective])
+  const supporters = (i: number) =>
+    Math.max((fans && fans.match === g?.id && fans.seats[i]) || 0, perspective === i ? 1 : 0)
   const corner = (i: number) => boardCorner(i, perspective ?? seat, fixed)
   ear.current = (i) => ([1, 2].includes(corner(i)) ? 0.42 : -0.42)
   // Map the clockwise seat indices to the two rows of the board as seen by this player.
@@ -1799,9 +1828,7 @@ function App() {
                 aria-pressed={perspective === i}
                 aria-label={'View from ' + name(i) + ' · ' + color(i)}
                 onClick={() => setAngle(perspective === i ? undefined : { match: g.id, seat: i })}
-              >
-                {perspective === i && <Eye size={14} aria-hidden="true" />}
-              </button>
+              />
             )}
             <span
               className={'portrait' + (active && !local ? ' timed' : '')}
@@ -1835,6 +1862,18 @@ function App() {
                   <span className="tallyWord">Home </span>
                   {count(g, i)}/{goal(g.rules)}
                 </span>
+                {supporters(i) > 0 && (
+                  <span
+                    className={'fans' + (perspective === i ? ' own' : '')}
+                    role="img"
+                    aria-label={
+                      supporters(i) + (supporters(i) === 1 ? ' spectator' : ' spectators') + ' on this side'
+                    }
+                  >
+                    <Eye />
+                    {supporters(i)}
+                  </span>
+                )}
                 {status && !place && <span className="statusDetail">{status}</span>}
               </small>
             </div>
@@ -1958,17 +1997,28 @@ function App() {
     </button>
   )
   // A spectator reads the last roll and move in one line. It stays until the next one lands.
-  const told = last
-    ? name(last.by) +
-      (last.kind === 'move' ? ' moved ' + last.die : ' rolled ' + last.die) +
-      (hint && !hint.startsWith('Moved') && hint !== 'Six!' ? ' · ' + hint : '')
-    : ''
-  const lastTold = useRef('')
-  if (watching && !animating) lastTold.current = told
+  const lastTold = useRef<{ by: number; what: string }>(undefined)
+  if (watching && !animating)
+    lastTold.current = last && {
+      by: last.by,
+      what:
+        (last.kind === 'move' ? 'moved ' : 'rolled ') +
+        last.die +
+        (hint && !hint.startsWith('Moved') && hint !== 'Six!' ? ' · ' + hint : ''),
+    }
+  // The line above already has the name of the player whose turn it is.
+  const told = lastTold.current && (
+    <>
+      <bdi className={'who' + (lastTold.current.by === displayed ? ' srOnly' : '')} data-name>
+        {name(lastTold.current.by)}
+      </bdi>{' '}
+      <span className="what">{lastTold.current.what}</span>
+    </>
+  )
   const moveHint = g && (
     <div className={'hint' + (watching ? ' follow' : '')} role="status">
       {watching
-        ? lastTold.current ||
+        ? told ||
           (perspective === undefined ? 'Tap a player to see their side' : 'Waiting for the first roll')
         : animating
           ? ''
@@ -2831,7 +2881,7 @@ function App() {
                     {/* Small windows have no line of their own for the last roll and move. */}
                     {watching && (
                       <em className="told" data-name aria-hidden="true">
-                        {lastTold.current}
+                        {told}
                       </em>
                     )}
                     {!local && <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>}

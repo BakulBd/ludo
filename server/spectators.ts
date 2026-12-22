@@ -1,5 +1,5 @@
 import type { Server, Socket } from 'socket.io'
-import type { Cheer, View, Watcher } from '../shared/protocol.ts'
+import type { Cheer, Fans, View, Watcher } from '../shared/protocol.ts'
 import type { RecordRoom } from './service.ts'
 
 // Who is watching, as a player in the room may see them.
@@ -10,6 +10,9 @@ export type Waiting = Visitor & {
   arrival: NonNullable<RecordRoom['players'][number]>['arrival']
   away?: number
 }
+
+// The player a spectator watches from, in one match. It ends with the connection.
+type Side = { match: string; seat: number; at: number }
 
 // Separate transport room: no player messages, chat history, receipts,
 // admin events or reconnect rights are ever broadcast to this audience.
@@ -50,15 +53,32 @@ export function spectators(
       }
     })
   }
+  // Several tabs of one person count once, for the side chosen last.
+  function fans(r: RecordRoom): Fans {
+    const match = r.game?.id ?? ''
+    const sides = new Map<string, Side>()
+    for (const s of sockets(r.code)) {
+      const side = s.data.side as Side | undefined
+      if (side?.match !== match) continue
+      const old = sides.get(s.data.uid)
+      if (!old || old.at <= side.at) sides.set(s.data.uid, side)
+    }
+    const seats = [0, 0, 0, 0]
+    for (const side of sides.values()) seats[side.seat]++
+    return { match, seats }
+  }
   function notify(code: string) {
     const r = find(code)
     if (!r) return
     const list = people(r)
-    io.to(code).to(key(code)).emit('audience', { code, count: list.length, people: list })
+    io.to(code)
+      .to(key(code))
+      .emit('audience', { code, count: list.length, people: list, fans: fans(r) })
     changed(r)
   }
   function detach(s: Socket, code: string) {
     delete s.data.spectating
+    delete s.data.side
     s.leave(key(code))
   }
   function leave(s: Socket, lost = false) {
@@ -94,6 +114,7 @@ export function spectators(
   return {
     count,
     people,
+    fans,
     badge,
     leave,
     close,
@@ -120,7 +141,17 @@ export function spectators(
         )
         notify(r.code)
       } else if (renamed) notify(r.code)
-      return { ...state(r), audience: people(r), watchId: badge(r, visitor.uid) }
+      return { ...state(r), audience: people(r), fans: fans(r), watchId: badge(r, visitor.uid) }
+    },
+    // Turning the board to a player's side supports that player. No seat means nobody's side.
+    support(s: Socket, r: RecordRoom, match?: string, seat?: number) {
+      if (seat !== undefined && (!r.game || match !== r.game.id || !r.game.order.includes(seat))) return false
+      const before = fans(r).seats.join()
+      if (seat === undefined) delete s.data.side
+      else s.data.side = { match, seat, at: clock() }
+      const now = fans(r)
+      if (now.seats.join() !== before) io.to(r.code).to(key(r.code)).emit('fans', { code: r.code, fans: now })
+      return true
     },
     // Move spectators who just received a seat to the players' side.
     seat(r: RecordRoom) {

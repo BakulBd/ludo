@@ -71,6 +71,7 @@ const schema = z.strictObject({
     'unwatch',
     'audience',
     'queue',
+    'support',
     'computer',
     'dismiss',
     'report',
@@ -1906,7 +1907,8 @@ export function service(
       const reply = (error?: string) => {
         const r = rooms.get(code)
         const state = r && locate(r, uid) >= 0 ? seatedView(r, uid, identity?.instance) : undefined
-        if (state && entering) state.audience = audience.people(r!)
+        if (state && entering)
+          Object.assign(state, { audience: audience.people(r!), fans: audience.fans(r!) })
         ack({ time: clock(), error, state })
       }
       if (!allow('cmd' + uid, 30, 5000) || !allow('ip' + ip, 1200)) return reply('slow')
@@ -1985,6 +1987,12 @@ export function service(
           if (!allow('cheer' + r.channel, 8, 4000)) return reply('crowd')
           cheer(r, 'audience', q.emoji, now, s.data.visitor.name)
           return reply()
+        }
+        // Which player's side a spectator watches from. The players only learn how many do.
+        if (q.cmd === 'support' && s.data.spectating && q.code === s.data.spectating) {
+          if (!allow('support' + uid, 40)) return reply('slow')
+          const live = rooms.get(s.data.spectating)
+          return reply(live && audience.support(s, live, q.id, q.a) ? undefined : 'stale')
         }
         // Ask for a seat in the next match, or give the place up. The match being
         // watched keeps its version, so nobody's move is refused because of this.

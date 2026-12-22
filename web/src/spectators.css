@@ -534,6 +534,23 @@ dialog[open] section:has(.inviteLink) .nextSeat + h3 {
   width: 128px;
   padding: 0 6px;
 }
+/* The narrowest phones: the button keeps its picture and the last move gets the room. */
+@media (max-width: 300px) {
+  .playing[data-layout='tall'] .joinTool .nextSeat {
+    width: 48px;
+    padding: 0;
+  }
+  .playing[data-layout='tall'] .joinTool .nextSeat > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .app.playing[data-layout='tall'] .hint.follow {
+    margin-left: 8px;
+  }
+}
 .playing .joinTool {
   grid-area: left / left / mid / mid;
   justify-self: start;
@@ -779,6 +796,12 @@ label > span > small {
 }
 @media (orientation: landscape) and (max-width: 640px) {
   .lengths button > svg {
+    display: none;
+  }
+}
+/* The minutes already say which one is shorter. */
+@media (orientation: landscape) and (max-width: 520px) {
+  .lengths em {
     display: none;
   }
 }

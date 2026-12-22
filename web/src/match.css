@@ -204,6 +204,28 @@
   width: 88%;
   height: 88%;
 }
+/* How many spectators watch from this player's side */
+.playing .fans {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #a9dcff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.playing .fans svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+/* The side this spectator chose */
+.playing .fans.own {
+  padding: 0 0.4em 0 0.3em;
+  color: #10233a;
+  background: #a9dcff;
+  border-radius: 99px;
+}
 .playing .score .identity {
   flex: 1 1 0;
   min-width: 0;
@@ -248,11 +270,7 @@
   position: absolute;
   inset: 0;
   z-index: 3;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
   padding: 0;
-  color: #d4ecff;
   background: transparent;
   border-radius: inherit;
   cursor: pointer;
@@ -490,6 +508,24 @@
   display: none;
 }
 
+/* The last roll or move for spectators. A long name gets shorter, never what happened. */
+.playing :is(.told, .follow) .who:not(.srOnly) {
+  display: inline-block;
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.playing[data-layout='side slim'] .follow .who:not(.srOnly) {
+  max-width: 100%;
+}
+.playing .who.srOnly + .what {
+  display: inline-block;
+}
+.playing .who.srOnly + .what::first-letter {
+  text-transform: uppercase;
+}
 /* What the spectators see of the last roll, where a window has no line for it. */
 .playing .turn > .told {
   display: none;
@@ -560,7 +596,7 @@
 }
 /* Beside the die, a name says more than the small photo. */
 @media (max-width: 300px) {
-  .playing[data-layout='tall'] .score:is(.hasDie, .active[data-corner='3']) .avatar {
+  .playing[data-layout='tall'] .score:is(.hasDie, .active[data-corner='3']) .portrait {
     display: none;
   }
 }
@@ -579,6 +615,10 @@
 }
 .playing[data-layout='side'] .score.hasDie {
   gap: 6px;
+}
+/* The die takes the room of the word. */
+.playing .score.hasDie:has(.fans) .tallyWord {
+  display: none;
 }
 /* The badge on the picture already shows a computer or an offline player. */
 .playing[data-layout='tall'] .statusDetail,
@@ -653,6 +693,15 @@
 .playing[data-layout^='side'] .turn > strong {
   grid-column: 3;
 }
+/* A long name takes the free second line instead of being cut. */
+.playing[data-layout^='side'] .turn:not(.finalTurn, :has(> em:not(.told))) > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.1;
+}
 .playing[data-layout^='side'] .actions:has(.choices button) .turn > em {
   grid-row: 1 / 3;
 }
@@ -722,6 +771,15 @@
   }
   .playing[data-layout='side slim'] .score small {
     margin-right: auto;
+  }
+  .playing[data-layout='side slim'] .score small:has(.fans) {
+    display: grid;
+    grid-auto-flow: column;
+    gap: 0 5px;
+    line-height: 1.12;
+  }
+  .playing[data-layout='side slim'] .score .fans {
+    grid-area: 2 / 1 / 3 / -1;
   }
   .playing[data-layout='side slim'] .score .seatName {
     order: 3;
@@ -846,7 +904,7 @@
 
 /* Compact: small and square windows, such as a Discord panel */
 .playing[data-layout^='compact'] {
-  --icon: clamp(26px, max(9.4vmin, min(32px, 10vw)), 36px);
+  --icon: clamp(26px, max(9.4vmin, min(32px, 10.7vw)), 36px);
   --card: var(--icon);
   --line: var(--ctl);
   --ctl: clamp(34px, 13vmin, 54px);
@@ -903,6 +961,41 @@
 }
 .playing[data-layout^='compact'] .score small {
   font-size: max(11px, 0.76em);
+}
+.playing[data-layout^='compact'] .score small:has(.fans) {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 0 5px;
+  line-height: 1.12;
+}
+.playing[data-layout^='compact'] .score .fans {
+  grid-area: 2 / 1 / 3 / -1;
+  gap: 1px;
+  font-size: 11px;
+}
+.playing[data-layout^='compact'] .fans svg {
+  width: 1em;
+  height: 1em;
+}
+.playing[data-layout^='compact'] .fans.own {
+  padding: 0 2px;
+}
+/* Four players share the line with the buttons. */
+.playing[data-layout^='compact'] .scores:has(.score:nth-child(4)) .avatar {
+  width: calc(var(--card) - 12px);
+}
+@media (max-width: 345px) {
+  .playing[data-layout^='compact'] .scores:has(.score:nth-child(4)) {
+    gap: 3px;
+  }
+  .playing[data-layout^='compact'] .scores:has(.score:nth-child(4)) .score {
+    gap: 2px;
+    padding: 0 3px 0 2px;
+  }
+  /* The line below the sentence still shows the time. */
+  .playing[data-layout^='compact'] .turn > strong:not(.urgent) {
+    display: none;
+  }
 }
 .playing[data-layout^='compact'] .rollPad:is(.ownDie, .seatDie) {
   --die: calc(var(--ctl) - 4px);
@@ -963,7 +1056,7 @@
   align-self: center;
   gap: 12px;
 }
-@media (max-width: 419px) {
+@media (max-width: 435px) {
   /* Sound is also in Settings. */
   .playing[data-layout^='compact'] header .tools .icon:not(:last-child) {
     display: none;

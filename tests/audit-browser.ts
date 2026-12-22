@@ -101,6 +101,14 @@ async function table(names: string[]) {
   await all[0].cmd('sync')
   return all
 }
+// One spectator on every player's side, so each card shows its number.
+async function supporters(all: Guest[]) {
+  for (const seat of all[0].v.game!.order) {
+    const fan = await guest('Fan ' + (seat + 1))
+    await fan.cmd('spectate', { code: all[0].v.code, name: fan.name })
+    await fan.cmd('support', { a: seat })
+  }
+}
 async function play(all: Guest[], until: (v: View) => boolean) {
   while (!until(all[0].v)) {
     const g = all[0].v.game!
@@ -516,6 +524,7 @@ async function online() {
   const all = await table(['Aria', 'Kai', 'Nova with a long name', 'Zed'])
   await all[1].cmd('chat', { body: 'Good luck!' })
   await all[0].cmd('start')
+  await supporters(all)
   await play(all, (v) => v.game!.turn === v.me && v.game!.phase === 'roll')
   const keep = setInterval(() => {
     // The clock of the server stands still, so the same turn lasts for the whole run.
@@ -608,8 +617,12 @@ async function online() {
   ])
 }
 async function watch() {
-  const all = await table(['Kai', 'Nova'])
+  const all = await table(['Kai', 'Nova with a long name', 'Zed', 'Mira'])
   await all[0].cmd('start')
+  await supporters(all)
+  // The longest line: a long name whose last move is still told while the next player thinks.
+  const long = all[1].v.me
+  await play(all, (v) => v.game!.turn === long && v.game!.last?.kind === 'move')
   const w = await guest('Aria')
   const enter = async (p: Page) => {
     await p.goto(url + '/r/' + all[0].v.code + '?watch=1')
@@ -619,6 +632,17 @@ async function watch() {
   const leaving = /home|Stop/i
   await run(c, [
     { name: 'watch-match', enter, skip: leaving },
+    {
+      name: 'watch-side',
+      within: '.scores',
+      enter: async (p) => {
+        await enter(p)
+        // A reload keeps the side, and a second press would leave it.
+        const side = p.getByRole('button', { name: /View from Nova/ })
+        if ((await side.getAttribute('aria-pressed')) !== 'true') await side.click()
+        await settle(p, '.score[data-corner="3"] .fans.own')
+      },
+    },
     {
       name: 'watch-people',
       enter: async (p) => {

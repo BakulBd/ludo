@@ -1,11 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { choose } from '../server/bot.ts'
 import { defaults } from '../shared/game.ts'
-import type { Watcher } from '../shared/protocol.ts'
+import type { Fans, Watcher } from '../shared/protocol.ts'
 import { boot, client, group, wait, type Client } from './client.ts'
 
-type News = { code: string; count: number; people: Watcher[] }
+type News = { code: string; count: number; people: Watcher[]; fans: Fans }
 async function table(t: TestContext, n: number, teams = false) {
   let now = Date.now()
   const app = await boot(':memory:', undefined, () => now)
@@ -195,6 +196,76 @@ test('the host removes a spectator for good and quiets their emojis, unless staf
   assert.equal((await again.cmd('join', { code: f.code, name: 'Other name' })).error, 'removed')
   // Everybody else can still watch.
   await f.watch('Kai')
+})
+
+test('players see how many spectators are on their side, and never who', async (t) => {
+  const f = await table(t, 2)
+  const [h, p] = f.players
+  await h.cmd('start')
+  const [a, b] = [await f.watch('Aria'), await f.watch('Luna')]
+  const [mine, other] = [h.v.me, p.v.me]
+  let last: Fans | undefined
+  const events: string[] = []
+  p.s.on('fans', (e: { fans: Fans }) => {
+    last = e.fans
+    events.push(JSON.stringify(e))
+  })
+  p.s.on('audience', (e: News) => (last = e.fans))
+  const count = async () => {
+    await wait()
+    assert.equal(last?.match, h.v.game!.id)
+    return [last!.seats[mine], last!.seats[other]]
+  }
+  const v = h.v.v
+  assert.equal((await a.cmd('support', { a: mine })).error, undefined)
+  await b.cmd('support', { a: mine })
+  assert.deepEqual(await count(), [2, 0])
+  await b.cmd('support', { a: other })
+  assert.deepEqual(await count(), [1, 1], 'a switch moves the supporter')
+  const heard = events.length
+  await b.cmd('support', { a: other })
+  await wait()
+  assert.equal(events.length, heard, 'the same side again is no news')
+  assert.doesNotMatch(events.join(), /Aria|Luna|watcher|name|uid/)
+  assert.equal(h.v.v, v, 'supporting never refuses somebody’s move')
+
+  // Two windows of one person are one supporter, on the side chosen last.
+  const tab = await client(f.url, b.cookie)
+  await tab.cmd('spectate', { code: f.code, name: 'Luna', avatar: 1 })
+  f.advance(1000)
+  await tab.cmd('support', { a: mine })
+  assert.deepEqual(await count(), [2, 0])
+  tab.s.disconnect()
+  assert.deepEqual(await count(), [1, 1])
+
+  // The side ends with the connection. The page tells it again after a new one.
+  b.s.disconnect()
+  assert.deepEqual(await count(), [1, 0])
+  const back = await client(f.url, b.cookie)
+  const seen = await back.cmd('spectate', { code: f.code, name: 'Luna', avatar: 1 })
+  assert.equal(seen.state!.fans!.seats[mine], 1, 'a spectator who enters sees the numbers at once')
+  await back.cmd('support', { a: other })
+  assert.deepEqual(await count(), [1, 1])
+  assert.deepEqual((await h.cmd('sync')).state!.fans!.seats, last!.seats)
+  await back.cmd('support')
+  assert.deepEqual(await count(), [1, 0], 'nobody’s side')
+
+  // Only a seat of this match counts, and players cannot support anybody.
+  const empty = [0, 1, 2, 3].find((i) => i !== mine && i !== other)!
+  assert.equal((await back.cmd('support', { a: empty })).error, 'stale')
+  assert.equal((await back.cmd('support', { a: mine, id: randomUUID() })).error, 'stale')
+  assert((await h.cmd('support', { a: mine })).error)
+  assert.deepEqual(await count(), [1, 0])
+  await a.cmd('unwatch', { code: f.code })
+  assert.deepEqual(await count(), [0, 0])
+
+  // The next match starts without sides.
+  await back.cmd('support', { a: mine })
+  await f.finish()
+  await h.cmd('rematch')
+  await p.cmd('rematch')
+  await wait()
+  assert.deepEqual((await h.cmd('sync')).state!.fans, { match: h.v.game!.id, seats: [0, 0, 0, 0] })
 })
 
 test('a short loss of connection keeps the place in line, a long one or leaving does not', async (t) => {

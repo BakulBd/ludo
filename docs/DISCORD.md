@@ -16,7 +16,7 @@ Under **Join another room**, enter a code or link and choose **Watch match** to 
 
 Spectators can send reactions. These rise from the edge of the board with an eye badge, so they never look like a player's own. Up to three per person every four seconds and eight per room every four seconds are shown. Room chat stays with the players and moderators.
 
-Tap a player's card to see the board from their side. Tap again to go back. The eye button has the spectator link. **Share** offers the private link. **Copy link** follows browser permissions. Without permission, select the text to copy it, or open it in a browser. **Invite Friends** uses Discord's own invitation window. After joining a different web room, it shows that room's link.
+Tap a player's card to see the board from their side. Tap again to go back. Everybody sees how many spectators chose that player, without names. The eye button has the spectator link. **Share** offers the private link. **Copy link** follows browser permissions. Without permission, select the text to copy it, or open it in a browser. **Invite Friends** uses Discord's own invitation window. After joining a different web room, it shows that room's link.
 
 ## Production settings
 

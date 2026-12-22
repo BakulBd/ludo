@@ -89,6 +89,27 @@ try {
   await side.waitFor()
   assert.match((await side.getAttribute('aria-label'))!, /Kai/)
 
+  // Players see how many spectators are on their side, also after that reload.
+  const fans = (page: Page, player: string) =>
+    page.locator('.score').filter({ hasText: player }).locator('.fans')
+  const one = (page: Page, player: string, n: number) =>
+    fans(page, player)
+      .and(page.locator(`[aria-label^="${n} spectator"]`))
+      .waitFor()
+  await one(table, 'Kai', 1)
+  await troll.getByRole('button', { name: /View from Kai/ }).tap()
+  await Promise.all([one(table, 'Kai', 2), one(luna, 'Kai', 2), one(troll, 'Kai', 2)])
+  await troll.getByRole('button', { name: /View from Bakul/ }).tap()
+  await Promise.all([one(table, 'Bakul', 1), one(table, 'Kai', 1), one(luna, 'Bakul', 1)])
+  // A lost connection takes the supporter away. It comes back with the page.
+  await luna.context().setOffline(true)
+  await fans(table, 'Kai').waitFor({ state: 'detached', timeout: 60000 })
+  await luna.context().setOffline(false)
+  await fans(table, 'Kai').waitFor({ timeout: 30000 })
+  // A second tap on the same player gives the usual view back.
+  await troll.getByRole('button', { name: /View from Bakul/ }).tap()
+  await fans(table, 'Bakul').waitFor({ state: 'detached' })
+
   // Everybody sees who is watching. Only the host can remove somebody.
   await table.locator('.audienceButton').tap()
   await row(table, 'Luna').waitFor()

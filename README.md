@@ -36,7 +36,7 @@ Launch from Discord to join the shared Activity table. **Join another room** sit
 
 On the website, tap the home board to replay its opening capture. The preview uses the game renderer and pauses after one move. Reduced motion, Battery saver and data saver keep the preview still.
 
-During a match, tap **Change view** (layers) to cycle through **Angled 3D**, **Top view** and **2D board**. You can also select a view directly in Settings. This preference stays on your device. Spectators can tap a player card to rotate the board and tap it again to reset. They can also send reactions, which rise from the edge of the board with an eye badge. Devices without WebGL and offline installations with only 2D assets keep the board and die playable in 2D.
+During a match, tap **Change view** (layers) to cycle through **Angled 3D**, **Top view** and **2D board**. You can also select a view directly in Settings. This preference stays on your device. Spectators can tap a player card to rotate the board and tap it again to reset. The card then shows a small eye with the number of spectators on that side. Players see only the number, never who it is. They can also send reactions, which rise from the edge of the board with an eye badge. Devices without WebGL and offline installations with only 2D assets keep the board and die playable in 2D.
 
 Regular web play still uses guest sessions. Rich Presence runs inside the Activity. The optional Discord integration requires a server-side secret and verified proxy requests or instance membership. The public pages are available at `/privacy`, `/terms` and `/discord`. Run `npm run test:discord` after building to exercise the official SDK against a simulated client and a local TLS proxy.
 
