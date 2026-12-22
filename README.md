@@ -1,6 +1,6 @@
 # Orbit Ludo
 
-[Play online](https://ludo.cloudclone.io/) · [Launch on Discord](https://discord.com/activities/1583509243405795360) · [Game rules](docs/RULES.md)
+[Play online](https://ludo.cloudclone.io/) · [Launch on Discord](https://discord.com/activities/1583509243405795360) · [Join the Discord server](https://discord.gg/QK9hkfrUhS) · [Game rules](docs/RULES.md)
 
 [![Orbit Ludo gameplay with a rolling die and a capture on the four-colour board](docs/discord/preview.gif)](https://ludo.cloudclone.io/)
 

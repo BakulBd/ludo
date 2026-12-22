@@ -364,7 +364,9 @@ test('Public terms, privacy and installation are readable without a session', as
       const html = await response.text()
       assert(html.includes('<html lang="en">'))
       assert(html.includes('https://ludo.cloudclone.io' + path))
-      assert(!html.includes('<script'))
+      // Data for search engines is allowed there, a script that runs is not.
+      const data = path === '/discord' ? '<script type="application/ld+json">' : '<none>'
+      assert(!html.replace(data, '').includes('<script'))
       if (path === '/discord')
         assert(html.includes('https://discord.com/oauth2/authorize?client_id=1583509243405795360'))
       else {

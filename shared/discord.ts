@@ -12,4 +12,6 @@ export type ActivityAccess = {
 }
 export const launchLink = 'https://discord.com/activities/' + applicationId
 export const installLink = 'https://discord.com/oauth2/authorize?client_id=' + applicationId
+// The support server. This invitation never expires.
+export const communityLink = 'https://discord.gg/QK9hkfrUhS'
 export const website = 'https://ludo.cloudclone.io'

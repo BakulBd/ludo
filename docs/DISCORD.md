@@ -35,11 +35,11 @@ Direct HTTPS, WSS upgrades from both origins, and the page and Engine.IO connect
 
 ## Support server
 
-Read the rules in **#rules**. Regular members can only read that channel. Start a game from **#play-ludo**, look for players in **#find-players** and use **#support** for general help. For private reports or data removal, use the [contact form](https://www.bakul.tech/contact). Do not post personal information or room links in chat.
+[Join the Orbit Ludo server](https://discord.gg/QK9hkfrUhS). Read the rules in **#rules**. Regular members can only read that channel. Start a game from **#play-ludo**, look for players in **#find-players** and use **#support** for general help. For private reports or data removal, use the [contact form](https://www.bakul.tech/contact). Do not post personal information or room links in chat.
 
 ### Set up the support server
 
-`npm run discord:setup` prepares the server: the channels Start here, Play, Community and a private Staff area, a Moderator role, five AutoMod rules, stricter defaults for new members, the welcome screen, starter posts with buttons, and the webhook for game alerts. It only adds what is missing. Your own channels, topics, posts and rules stay, nothing is ever deleted, and a second run changes nothing.
+`npm run discord:setup` prepares the server: the channels Start here, Play, Community and a private Staff area, a Moderator role, five AutoMod rules, stricter defaults for new members, the welcome screen, starter posts with buttons, and the webhook for game alerts. It only adds what is missing. Your own channels, topics, posts and rules stay, nothing is ever deleted, and a second run changes nothing. The default categories of a new server get new names, the channels are put in order, and a topic in Bangla is replaced because the game is in English only.
 
 1. In the Portal, open [Bot](https://discord.com/developers/applications/1583509243405795360/bot) and choose **Reset Token**. The game does not use this token unless `DISCORD_BOT_TOKEN` is set on the server.
 2. Save it in a private file on your own computer. Nothing appears while you paste.
@@ -95,6 +95,7 @@ Review these values on the [General Information](https://discord.com/developers/
 | Help for starting Discord from the web | https://ludo.cloudclone.io/discord |
 | Icon and Rich Presence asset | [orbit_ludo.png](discord/orbit_ludo.png) · 1024 × 1024 · asset key `orbit_ludo` |
 | Activities → Art Assets | [Cover](discord/cover.png) and [Background](discord/background.png) · 1600 × 900 |
+| Profile banner | [banner.gif](discord/banner.gif), animated, 1360 × 480. [banner.png](discord/banner.png) is the still version. A server banner needs boosts |
 | Video Preview | [preview.mp4](discord/preview.mp4) · 640 × 360 · under 10 seconds |
 
 The Privacy and Terms pages cover the web game and the Activity, profiles, chat, admin powers, data removal and reporting abuse. Reports and removal requests go to the [private contact form](https://www.bakul.tech/contact). Before publishing, check the operator, contact form, dates, retention periods and applicable law. Add the two public links to the Portal once they return 200 over HTTPS without signing in.

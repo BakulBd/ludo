@@ -64,6 +64,16 @@ Run `EXPECT_REVISION=$(git rev-parse HEAD) node deploy/verify-discord.mjs` from 
 
 Weekly rebuilds pick up Alpine and Node patches. Dependabot proposes action, npm and base-image updates.
 
+### Tell search engines about new pages
+
+Bing, Yandex, Naver and Seznam accept a notice after a deploy that changes public pages. The key is public and must match the text file at the root of the site. Change `lastmod` in `web/public/sitemap.xml` in the same release. Google does not take part. It reads the sitemap that is submitted once in [Search Console](https://search.google.com/search-console).
+
+```bash
+curl -fsS -H 'Content-Type: application/json' https://api.indexnow.org/indexnow -d '{
+  "host": "ludo.cloudclone.io", "key": "d008edc019a282e2d9460210f1649d1a",
+  "urlList": ["https://ludo.cloudclone.io/", "https://ludo.cloudclone.io/discord", "https://ludo.cloudclone.io/guide"]}'
+```
+
 ## Next to an app whose Nginx container owns ports 80 and 443
 
 On the current VPS, the WerTrader stack's `wertrader-nginx-1` container publishes ports 80 and 443, and the login user `deploy` (Docker group, no sudo) cannot write to `/opt`. Orbit Ludo is therefore installed in `/home/deploy/orbit-ludo` with `--proxy docker` (selected automatically when no host Caddy or Nginx runs and a container publishes port 443):

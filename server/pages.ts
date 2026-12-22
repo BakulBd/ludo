@@ -1,5 +1,5 @@
 import type { Express } from 'express'
-import { installLink, launchLink, website } from '../shared/discord.ts'
+import { communityLink, installLink, launchLink, website } from '../shared/discord.ts'
 import { steps } from '../shared/how.ts'
 import { built } from './assets.ts'
 
@@ -162,6 +162,29 @@ export function publicPages(app: Express) {
     const socialTitle = how ? 'Play Free 3D Ludo on Discord with Friends' : title
     const imageAlt = 'Orbit Ludo board with four colors of pieces and a die in space'
     const canonical = website + path
+    // Tells search engines where the page belongs and that it has a short film.
+    const facts = [
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Orbit Ludo', item: website + '/' },
+          { '@type': 'ListItem', position: 2, name: title, item: canonical },
+        ],
+      },
+      ...(how
+        ? [
+            {
+              '@type': 'VideoObject',
+              name: 'Orbit Ludo gameplay',
+              description: 'A 3D Ludo match with a rolling die and a capture.',
+              thumbnailUrl: website + '/preview.jpg',
+              contentUrl: website + '/preview.mp4',
+              uploadDate: '2026-12-22T00:00:00+00:00',
+              duration: 'PT8S',
+            },
+          ]
+        : []),
+    ]
     res
       .set({
         'Cache-Control': 'public, max-age=300',
@@ -189,9 +212,9 @@ export function publicPages(app: Express) {
 <meta name="twitter:title" content="${socialTitle} · Orbit Ludo"><meta name="twitter:description" content="${desc}">
 <meta name="twitter:image" content="${website}/preview.jpg"><meta name="twitter:image:alt" content="${imageAlt}">
 <meta name="theme-color" content="#0c0c29">
-<link rel="icon" href="/orbit.svg"><link rel="apple-touch-icon" sizes="1024x1024" href="/orbit_ludo.png">${styles ? `<link rel="stylesheet" href="${styles}">` : ''}</head>
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/svg+xml" href="/orbit.svg"><link rel="apple-touch-icon" sizes="1024x1024" href="/orbit_ludo.png">${styles ? `<link rel="stylesheet" href="${styles}">` : ''}${legal ? '' : `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': facts })}</script>`}</head>
 <body><header><a class="logo" href="/"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a><a class="play" href="/">Play now</a></header>
-<main>${how ? `<video class="cover" width="640" height="360" muted controls playsinline preload="none" poster="/preview.jpg" aria-label="Orbit Ludo gameplay preview" src="/preview.mp4"></video>` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">Play on Discord ↗</a><a class="install" href="${installLink}">Add to Discord</a></div>` : legal ? `<small>Effective ${revised}</small><nav class="contents" aria-label="On this page"><ol>${sections.map(([heading], i) => `<li><a href="#s${i + 1}">${heading}</a></li>`).join('')}</ol></nav>` : `<ol class="steps">${lesson}</ol>`}
+<main>${how ? `<video class="cover" width="640" height="360" muted controls playsinline preload="none" poster="/preview.jpg" aria-label="Orbit Ludo gameplay preview" src="/preview.mp4"></video>` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">Play on Discord ↗</a><a class="install" href="${installLink}">Add to Discord</a><a class="install" href="${communityLink}">Join our server</a></div>` : legal ? `<small>Effective ${revised}</small><nav class="contents" aria-label="On this page"><ol>${sections.map(([heading], i) => `<li><a href="#s${i + 1}">${heading}</a></li>`).join('')}</ol></nav>` : `<ol class="steps">${lesson}</ol>`}
 ${sections.map(([heading, copy], i) => `<section id="s${i + 1}"><h2>${legal ? `<span aria-hidden="true">${i + 1}</span>` : ''}${heading}</h2><p>${copy}</p></section>`).join('')}
 </main><nav aria-label="More pages"><a href="/">Play on web</a><a href="/guide">How to play</a><a href="/discord">Discord</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></body></html>`)
   })

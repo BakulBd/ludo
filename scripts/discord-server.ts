@@ -51,8 +51,9 @@ const text = 0,
   voice = 2,
   category = 4,
   news = 5
-type Room = { name: string; type: number; topic?: string; readOnly?: boolean; slow?: number }
-export const areas: { name: string; staff?: boolean; rooms: Room[] }[] = [
+// `was` is the name that Discord gives a new server. Such a default is renamed instead of left empty.
+type Room = { name: string; was?: string; type: number; topic?: string; readOnly?: boolean; slow?: number }
+export const areas: { name: string; was?: string; staff?: boolean; rooms: Room[] }[] = [
   {
     name: 'Start here',
     rooms: [
@@ -62,6 +63,7 @@ export const areas: { name: string; staff?: boolean; rooms: Room[] }[] = [
   },
   {
     name: 'Play',
+    was: 'Voice Channels',
     rooms: [
       {
         name: 'play-ludo',
@@ -74,12 +76,13 @@ export const areas: { name: string; staff?: boolean; rooms: Room[] }[] = [
         topic: 'Looking for a table? Say how many players you need.',
         slow: 10,
       },
-      { name: 'Ludo table 1', type: voice },
+      { name: 'Ludo table 1', was: 'General', type: voice },
       { name: 'Ludo table 2', type: voice },
     ],
   },
   {
     name: 'Community',
+    was: 'Text Channels',
     rooms: [
       { name: 'general', type: text, topic: 'Talk about Ludo and anything friendly.' },
       {
@@ -149,6 +152,19 @@ export const posts: Post[] = [
       link('Privacy', site + '/privacy'),
       link('Terms', site + '/terms'),
     ),
+  },
+  {
+    room: 'announcements',
+    title: 'A new version of Orbit Ludo',
+    onlyIfEmpty: true,
+    description: [
+      '• Dice that bounce like real ones, with a sound for every bounce',
+      '• **Play with computers** starts a match with one tap',
+      '• A leaderboard with names and photos. You can hide yours at any time',
+      '• Spectators can support a player',
+      '• Every page fits every phone, tablet and computer',
+    ].join('\n'),
+    components: row(link('Play in Discord', launch), link('Play on the web', site + '/')),
   },
   {
     room: 'play-ludo',
@@ -232,7 +248,7 @@ export const guards: Rule[] = [
 ]
 
 type Item = Record<string, unknown> & { id: string; name: string }
-type Channel = Item & { type: number; topic?: string | null; parent_id?: string | null }
+type Channel = Item & { type: number; position: number; topic?: string | null; parent_id?: string | null }
 type Overwrite = { id: string; type: number; allow: string; deny: string }
 export type Options = {
   token: string
@@ -318,8 +334,12 @@ export async function prepare({
 
   const channels = await call<Channel[]>('GET', base + '/channels')
   const plain = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '')
-  const same = (c: Channel, name: string, kind: boolean) =>
-    plain(c.name) === plain(name) && (c.type === category) === kind
+  const kind = (type: number) => (type === category || type === voice ? type : text)
+  const find = (type: number, name: string, was?: string) => {
+    const all = channels.filter((c) => kind(c.type) === kind(type))
+    return all.find((c) => plain(c.name) === plain(name)) ?? all.find((c) => was && c.name === was)
+  }
+  const order: string[] = []
   const found = new Map<string, Channel>()
   for (const area of areas) {
     const hidden: Overwrite[] = [
@@ -336,15 +356,21 @@ export async function prepare({
       { id: server, type: 0, allow: '0', deny: String(quiet) },
       { id: me.id, type: 1, allow: String(sum(bit.view, bit.send)), deny: '0' },
     ]
+    const known = find(category, area.name, area.was)
     const parent =
-      channels.find((c) => same(c, area.name, true)) ??
+      known ??
       (await change<Channel>('category ' + area.name, 'POST', base + '/channels', {
         name: area.name,
         type: category,
         ...(area.staff && { permission_overwrites: hidden }),
       }))
+    if (known && known.name === area.was)
+      await change(`category ${area.was} is now ${area.name}`, 'PATCH', '/channels/' + known.id, {
+        name: area.name,
+      })
+    order.push(parent.id)
     for (const room of area.rooms) {
-      const old = channels.find((c) => same(c, room.name, false))
+      const old = find(room.type, room.name, room.was)
       if (!old) {
         const made = await change<Channel>(`channel ${room.name}`, 'POST', base + '/channels', {
           name: room.name,
@@ -357,11 +383,15 @@ export async function prepare({
             : room.readOnly && { permission_overwrites: locked }),
         })
         found.set(room.name, made)
+        order.push(made.id)
         continue
       }
       found.set(room.name, old)
+      order.push(old.id)
       const patch: Record<string, unknown> = {}
-      if (room.topic && !old.topic) patch.topic = room.topic
+      if (old.name === room.was) patch.name = room.name
+      // The game is in English only, so a topic that is still in Bangla is replaced.
+      if (room.topic && (!old.topic || /[\u0980-\u09ff]/.test(old.topic))) patch.topic = room.topic
       if (old.parent_id !== parent.id) patch.parent_id = parent.id
       if (Object.keys(patch).length)
         await change(
@@ -373,7 +403,27 @@ export async function prepare({
     }
   }
 
+  // Rooms follow the list above. Everything else keeps its place behind them.
+  const now = apply ? await call<Channel[]>('GET', base + '/channels') : channels
+  const sorted = (id: string) => now.find((c) => c.id === id)?.position ?? Infinity
+  const groups = [voice, category, text].map((type) =>
+    order.filter((id) => kind(now.find((c) => c.id === id)?.type ?? -1) === type),
+  )
+  if (groups.some((ids) => ids.some((id, i) => i && sorted(id) <= sorted(ids[i - 1])))) {
+    const places = groups.flatMap((ids) => ids.map((id, position) => ({ id, position })))
+    const others = now.filter((c) => !order.includes(c.id))
+    others.sort((a, b) => a.position - b.position)
+    await change('channels in order', 'PATCH', base + '/channels', [
+      ...places,
+      ...others.map(({ id }, i) => ({ id, position: order.length + i })),
+    ])
+  }
+
   const log = found.get('mod-log')!.id
+  if (!guild.safety_alerts_channel_id && (guild.features as string[]).includes('COMMUNITY'))
+    await change('safety notices from Discord go to mod-log', 'PATCH', base, {
+      safety_alerts_channel_id: log,
+    })
   const rules = await call<Item[]>('GET', base + '/auto-moderation/rules')
   for (const { name, actions, ...rule } of guards) {
     // Discord allows one rule of every kind except keywords, so an existing one stays as it is.
@@ -392,8 +442,14 @@ export async function prepare({
   }
 
   if ((guild.features as string[]).includes('COMMUNITY')) {
-    const screen = await call<{ welcome_channels: { channel_id: string }[] }>('GET', base + '/welcome-screen')
-    if (!screen.welcome_channels.length)
+    // A server that never had a welcome screen answers 404.
+    const screen = await call<{ welcome_channels: object[] }>('GET', base + '/welcome-screen').catch(
+      (error) => {
+        if (/answered 404/.test(String(error))) return
+        throw error
+      },
+    )
+    if (!screen?.welcome_channels.length)
       await change('welcome screen', 'PATCH', base + '/welcome-screen', {
         enabled: true,
         description: welcome.description,

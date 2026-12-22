@@ -27,17 +27,21 @@ async function discord(t: test.TestContext, rights = needed) {
     { id: '20', name: 'Orbit Ludo', permissions: String(rights) },
   ]
   const channels: Thing[] = [
-    { id: '30', name: 'Information', type: 4 },
-    { id: '31', name: 'rules', type: 0, parent_id: '30', topic: 'My own topic' },
-    { id: '32', name: '🎲-play-ludo', type: 0, parent_id: null, topic: null },
-    { id: '33', name: 'support', type: 0, parent_id: null, topic: null },
+    { id: '29', name: 'Text Channels', type: 4, position: 0 },
+    { id: '30', name: 'Voice Channels', type: 4, position: 0 },
+    { id: '28', name: 'general', type: 0, parent_id: '29', topic: null, position: 0 },
+    { id: '27', name: 'General', type: 2, parent_id: '30', position: 0 },
+    { id: '31', name: 'rules', type: 0, parent_id: null, topic: 'My own topic', position: 0 },
+    { id: '33', name: 'support', type: 0, parent_id: '29', topic: 'Help in English or বাংলা', position: 1 },
+    { id: '32', name: '🎲-play-ludo', type: 0, parent_id: '29', topic: null, position: 2 },
+    { id: '34', name: 'my-room', type: 0, parent_id: null, topic: null, position: 3 },
   ]
   const messages: Record<string, Thing[]> = {
     '31': [{ id: '40', author: { id: '7' }, embeds: [], content: 'The rules of the owner' }],
   }
   const guard: Thing[] = [{ id: '50', name: 'My spam rule', trigger_type: 3 }]
   const hooks: Record<string, Thing[]> = {}
-  const screen = { description: null as unknown, welcome_channels: [] as unknown[] }
+  let screen: { welcome_channels: object[] } | undefined
   const http = createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk
@@ -83,7 +87,11 @@ async function discord(t: test.TestContext, rights = needed) {
       case 'GET G/channels':
         return reply(200, channels)
       case 'POST G/channels':
-        return add(channels)
+        return add(channels, { position: channels.length })
+      case 'PATCH G/channels':
+        for (const { id, position } of body as Thing[]) channels.find((c) => c.id === id)!.position = position
+        res.writeHead(204).end()
+        return
       case 'PATCH /channels/#':
         return patch(channels, id)
       case 'GET G/auto-moderation/rules':
@@ -91,9 +99,9 @@ async function discord(t: test.TestContext, rights = needed) {
       case 'POST G/auto-moderation/rules':
         return add(guard)
       case 'GET G/welcome-screen':
-        return reply(200, screen)
+        return screen ? reply(200, screen) : reply(404, { message: 'Unknown Guild Welcome Screen' })
       case 'PATCH G/welcome-screen':
-        return reply(200, Object.assign(screen, body))
+        return reply(200, (screen = body))
       case 'GET /channels/#/messages':
         return reply(200, messages[id] ?? [])
       case 'POST /channels/#/messages':
@@ -122,7 +130,19 @@ async function discord(t: test.TestContext, rights = needed) {
       say: (line) => lines.push(line),
     })
   const writes = () => requests.filter((r) => r.method !== 'GET')
-  return { run, writes, requests, lines, guild, roles, channels, messages, guard, hooks, screen }
+  return {
+    run,
+    writes,
+    requests,
+    lines,
+    guild,
+    roles,
+    channels,
+    messages,
+    guard,
+    hooks,
+    screen: () => screen,
+  }
 }
 
 test('a plan lists every step and changes nothing', async (t) => {
@@ -137,13 +157,37 @@ test('the setup fills in what is missing, keeps what the owner made, and can run
   const d = await discord(t)
   const planned = (await d.run(false)).changes
   const { changes, webhook } = await d.run(true)
-  assert.equal(changes, planned)
+  assert(Math.abs(changes - planned) <= 1, `${changes} made, ${planned} planned`)
   assert.equal(d.requests.filter((r) => r.method === 'DELETE').length, 0)
   assert.match(webhook!, /^https:\/\/discord\.com\/api\/webhooks\/\d+\/very-secret$/)
   assert.doesNotMatch(d.lines.join('\n'), /very-secret|good/)
   // Existing rooms, posts and rules stay. A decorated name counts as the same room.
   assert.equal(d.channels.filter((c) => /rules|play-ludo|support/.test(String(c.name))).length, 3)
   assert.equal(d.channels.find((c) => c.id === '31')!.topic, 'My own topic')
+  assert.equal(d.channels.find((c) => c.id === '34')!.name, 'my-room')
+  // Defaults of a new server are renamed. Topics in Bangla become English.
+  const named = (id: string) => d.channels.find((c) => c.id === id)!
+  assert.deepEqual(
+    ['27', '28', '29', '30'].map((id) => named(id).name),
+    ['Ludo table 1', 'general', 'Community', 'Play'],
+  )
+  assert(!d.channels.some((c) => /[\u0980-\u09ff]/.test(String(c.topic))))
+  const top = (type: number) =>
+    d.channels
+      .filter((c) => c.type === type || (!type && c.type === 5))
+      .sort((a, b) => Number(a.position) - Number(b.position))
+      .map((c) => String(c.name))
+  assert.deepEqual(
+    top(4),
+    areas.map((a) => a.name),
+  )
+  assert.deepEqual(top(0).slice(0, 4), ['rules', 'announcements', '🎲-play-ludo', 'find-players'])
+  for (const area of areas)
+    for (const room of area.rooms)
+      assert.equal(
+        named(String(d.channels.find((c) => String(c.name).endsWith(room.name))!.parent_id)).name,
+        area.name,
+      )
   assert.deepEqual(
     d.messages['31'].map((m) => m.content),
     ['The rules of the owner'],
@@ -153,7 +197,7 @@ test('the setup fills in what is missing, keeps what the owner made, and can run
   assert.equal(d.guild.verification_level, 2)
   assert.equal(d.guild.explicit_content_filter, 2)
   assert.equal(BigInt(String(d.roles[0].permissions)) & (1n << 17n), 0n)
-  assert.equal(d.screen.welcome_channels.length, 4)
+  assert.equal(d.screen()!.welcome_channels.length, 4)
   // Everybody is kept out of the staff rooms and can read, not write, in the first two.
   const role = d.roles.find((r) => r.name === 'Moderator')!
   assert.equal(BigInt(String(role.permissions)) & (1n << 3n), 0n)

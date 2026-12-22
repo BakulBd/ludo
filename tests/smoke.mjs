@@ -29,6 +29,10 @@ assert.deepEqual(
   [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]),
   ['', 'discord', 'terms', 'privacy', 'guide'].map((p) => root + p),
 )
+assert.equal((await fetch(base + '/favicon.ico')).status, 200)
+// The other engines accept a notice about new pages only when this file names the same key.
+const key = 'd008edc019a282e2d9460210f1649d1a'
+assert.equal(await (await fetch(base + '/' + key + '.txt')).text(), key)
 for (const [, canonical] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) {
   const url = new URL(canonical)
   const res = await fetch(base + url.pathname + url.search, {
@@ -39,6 +43,10 @@ for (const [, canonical] of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) {
   assert.equal(res.status, 200)
   assert(!res.headers.has('x-robots-tag') && !res.headers.has('set-cookie'))
   assert(body.includes('<html lang="en"'))
+  const kind = { '/': 'VideoGame', '/guide': 'BreadcrumbList', '/discord': 'VideoObject' }[url.pathname]
+  const facts = body.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1]
+  assert.equal(!!facts, !!kind)
+  assert(!kind || JSON.parse(facts)['@graph'].some((item) => item['@type'] === kind))
   assert(body.includes('rel="canonical" href="' + canonical + '"'))
   assert(body.includes('property="og:url" content="' + canonical + '"'))
   for (const field of [
