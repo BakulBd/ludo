@@ -56,9 +56,19 @@ try {
     assert(!cached.some((u) => u.endsWith('/bn')))
     assert(![...cached, ...requests].some((u) => /\/assets\/(models|scene|dice)-/.test(u)))
   }
+  // A connection that takes its time is not a missing network. The words come only when it stays silent.
+  const slow = await ctx.newPage()
+  await slow.routeWebSocket(/socket\.io/, () => {})
+  await slow.goto(url)
+  await slow.getByRole('button', { name: 'Pass & play', exact: true }).waitFor()
+  await slow.waitForTimeout(2500)
+  assert.equal(await slow.locator('.availability').count(), 0)
+  await slow.locator('.availability').getByText('The server is not answering.').waitFor()
+  await slow.close()
   await ctx.setOffline(true)
   await p.reload()
   await button('Pass & play').waitFor()
+  await p.locator('.availability').getByText('You are offline.').waitFor()
   console.log(engine, 'offline reload with service worker')
   for (const [index, n] of [5, 2, 3, 4].entries()) {
     await button('Pass & play').click()

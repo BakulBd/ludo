@@ -463,7 +463,8 @@ function App() {
       setShowOffline(false)
       return
     }
-    const timeoutId = setTimeout(() => setShowOffline(true), 1200)
+    // The first connection takes a moment on a slow phone. Only a device without a network is told at once.
+    const timeoutId = setTimeout(() => setShowOffline(true), navigator.onLine ? 7000 : 1200)
     return () => clearTimeout(timeoutId)
   }, [online])
   const [notice, setNotice] = useState(''),
@@ -2520,7 +2521,8 @@ function App() {
                         joining ? (
                           'Reconnect to join this room.'
                         ) : (
-                          'You are offline. Play vs Computer or Pass & play.'
+                          (navigator.onLine ? 'The server is not answering.' : 'You are offline.') +
+                          ' Play vs Computer or Pass & play.'
                         )
                       ) : (
                         <>
