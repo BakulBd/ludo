@@ -164,12 +164,12 @@ try {
           const pos = victim?.getAttribute('transform')
           if (pos) returnPath.add(pos)
         } else if (src) {
-          // Sample the yellow pawn between the start and the bend. Exclude the gold home lane.
+          // Sample the yellow pawn between the start and the bend. Exclude the gold home lane and center.
           const w = src.width,
             unit = w / 16.2,
             x = w / 2 + unit
-          ctx.drawImage(src, x - 0.35 * unit, w / 2 - 5.65 * unit, 0.7 * unit, 4.38 * unit, 0, 0, 12, 88)
-          const pix = ctx.getImageData(0, 0, 12, 88).data
+          ctx.drawImage(src, x - 0.35 * unit, w / 2 - 5.65 * unit, 0.7 * unit, 3.8 * unit, 0, 0, 12, 76)
+          const pix = ctx.getImageData(0, 0, 12, 76).data
           let sum = 0,
             n = 0
           for (let k = 0; k < pix.length; k += 4)

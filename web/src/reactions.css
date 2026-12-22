@@ -1,0 +1,238 @@
+.emoji {
+  display: block;
+  width: 1.18em;
+  height: 1.18em;
+  object-fit: contain;
+  /* Only for the alternative text, when the picture is missing. */
+  line-height: 1.18em;
+  text-align: center;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.reactions button .emoji {
+  margin: auto;
+  transition: scale 0.12s;
+}
+.reactions button:active .emoji {
+  scale: 0.88;
+}
+@media (hover: hover) {
+  .reactions button:hover .emoji {
+    scale: 1.14;
+  }
+}
+/* Each reaction moves in its own way, on the beat of its recording. Motion
+   stays inside the sender's yard. */
+.emojiFx .emoji {
+  transform-origin: 50% 60%;
+}
+.emojiFx[data-reaction='0'] .emoji {
+  animation: chuckle 210ms ease-in-out 4;
+}
+.emojiFx[data-reaction='1'] .emoji {
+  transform-origin: 50% 96%;
+  animation: flame 240ms ease-in-out 5 alternate;
+}
+.emojiFx[data-reaction='2'] .emoji {
+  animation: clap 225ms ease-out 3;
+}
+.emojiFx[data-reaction='3'] .emoji {
+  animation: gasp 900ms ease-out both;
+}
+.emojiFx[data-reaction='4'] .emoji {
+  animation: breakup 1100ms ease-in both;
+}
+.emojiFx[data-reaction='5'] .emoji {
+  transform-origin: 20% 90%;
+  animation: popper 800ms ease-out both;
+}
+.emojiFx[data-reaction='6'] .emoji {
+  animation: cool 900ms cubic-bezier(0.3, 1.4, 0.6, 1) both;
+}
+.emojiFx[data-reaction='7'] .emoji {
+  transform-origin: 50% 90%;
+  animation: mind 1000ms ease-out both;
+}
+.emojiFx[data-reaction='8'] .emoji {
+  animation: weep 260ms ease-in-out 5;
+}
+.emojiFx[data-reaction='9'] .emoji {
+  animation: heartbeat 680ms ease-out 2;
+}
+.emojiFx[data-reaction='10'] .emoji {
+  animation: tease 330ms ease-in-out 3;
+}
+.emojiFx[data-reaction='11'] .emoji {
+  animation: crowned 900ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.emojiFx:is([data-reaction='4'], [data-reaction='9']) i {
+  color: #ff9db2;
+}
+.emojiFx:is([data-reaction='0'], [data-reaction='8']) i {
+  color: #9fe6ff;
+}
+.emojiFx:is([data-reaction='1'], [data-reaction='7']) i {
+  color: #ffb14a;
+}
+@keyframes chuckle {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  44% {
+    transform: translateY(-8%) rotate(5deg) scale(1.05);
+  }
+  75% {
+    transform: translateY(2%) scale(1.07, 0.92);
+  }
+}
+@keyframes flame {
+  from {
+    transform: scale(0.96, 1.02) skewX(-4deg);
+  }
+  50% {
+    transform: scale(1.06, 1.13) skewX(2deg);
+  }
+  to {
+    transform: scale(0.98, 1.05) skewX(5deg);
+  }
+}
+@keyframes clap {
+  0% {
+    transform: scale(1.14);
+  }
+  35% {
+    transform: rotate(-7deg) scale(0.92);
+  }
+  100% {
+    transform: rotate(4deg) scale(1.02);
+  }
+}
+@keyframes gasp {
+  12% {
+    transform: scale(1.22) translateY(-8%);
+  }
+  20%,
+  36%,
+  52% {
+    transform: scale(1.16) translate(-3%, -6%);
+  }
+  28%,
+  44%,
+  60% {
+    transform: scale(1.16) translate(3%, -6%);
+  }
+}
+@keyframes breakup {
+  0% {
+    transform: scale(1.18);
+  }
+  14% {
+    transform: scale(0.94) rotate(-5deg);
+  }
+  26% {
+    transform: rotate(3deg);
+  }
+  100% {
+    transform: translateY(13%) rotate(11deg) scale(0.95);
+  }
+}
+@keyframes popper {
+  0% {
+    transform: rotate(-16deg) scale(0.8);
+  }
+  16% {
+    transform: rotate(9deg) scale(1.24);
+  }
+  40% {
+    transform: rotate(-5deg) scale(1.02);
+  }
+  64% {
+    transform: rotate(3deg) scale(1.05);
+  }
+}
+@keyframes cool {
+  0% {
+    transform: translateX(-24%) rotate(-14deg);
+  }
+  34% {
+    transform: rotate(9deg) scale(1.1);
+  }
+  70% {
+    transform: rotate(-4deg) scale(1.04);
+  }
+}
+@keyframes mind {
+  0% {
+    transform: scale(0.86, 0.8);
+  }
+  12% {
+    transform: scale(1.12, 1.3);
+  }
+  24% {
+    transform: scale(1.06, 1.08) translateX(-3%);
+  }
+  34% {
+    transform: scale(1.06, 1.08) translateX(3%);
+  }
+  44% {
+    transform: scale(1.03) translateX(-2%);
+  }
+}
+@keyframes weep {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(5%) scale(1.04, 0.94);
+  }
+}
+/* Two beats like the recording: strong, then soft. */
+@keyframes heartbeat {
+  0% {
+    transform: scale(1);
+  }
+  10% {
+    transform: scale(1.2);
+  }
+  24% {
+    transform: scale(1);
+  }
+  34% {
+    transform: scale(1.12);
+  }
+  52%,
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes tease {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(10deg) scale(1.06);
+  }
+}
+@keyframes crowned {
+  0% {
+    transform: translateY(-70%) rotate(-12deg);
+  }
+  42% {
+    transform: scale(1.12, 0.9);
+  }
+  70% {
+    transform: rotate(3deg) scale(1.05);
+  }
+}
+.emojiFx.still .emoji,
+.reduce .emoji {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .emojiFx .emoji {
+    animation: none;
+  }
+}

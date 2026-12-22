@@ -91,7 +91,10 @@ import {
 import { tumbleMs, forcedMoveMs } from '../../shared/timing.ts'
 import { pulse, stopPulse } from './haptics.ts'
 import { buzz } from './soundtrack.ts'
-import { socket, send, silence, sound, cue, voice, unlock, muteAudio, fetchMatches } from './net.ts'
+import { socket, send, fetchMatches } from './net.ts'
+import { silence, sound, cue, voice, unlock, muteAudio, onBeat } from './sound.ts'
+import { Emoji, warmEmojis } from './reactions.tsx'
+import { Victory } from './victory.tsx'
 import { graphicsModes, rates, type Graphics } from './quality.ts'
 import {
   lost3D as lost3DView,
@@ -395,16 +398,21 @@ function App() {
     serverOffset = useRef(0),
     lock = useRef(false),
     timeout = useRef(0),
-    bubbles = useRef(new Map<number, number>()),
+    bubbles = useRef(new Map<number, () => void>()),
+    // Which ear hears a seat. Kept in a ref for events that outlive a render.
+    ear = useRef<(i: number) => number>(() => 0),
+    // The last reaction of each seat while a dialog covered the board.
+    covered = useRef(new Map<number, { emoji: number; at: number }>()),
     peekTimers = useRef(new Map<number, number>()),
     sentReactions = useRef<number[]>([])
   // Reactions from spectators and staff. They rise from the edge of the board, never from a player's home.
   const [cheers, setCheers] = useState<{ id: number; from: Cheer['from']; emoji: number; x: number }[]>([])
-  const cheerTimers = useRef(new Set<number>())
+  const cheerTimers = useRef(new Set<() => void>())
   const lastCheer = useRef({ id: 0, heard: 0 })
   function resetReactions() {
-    for (const timer of [...bubbles.current.values(), ...peekTimers.current.values(), ...cheerTimers.current])
-      clearTimeout(timer)
+    for (const timer of peekTimers.current.values()) clearTimeout(timer)
+    for (const cancel of [...bubbles.current.values(), ...cheerTimers.current]) cancel()
+    covered.current.clear()
     cheerTimers.current.clear()
     setCheers([])
     bubbles.current.clear()
@@ -415,25 +423,28 @@ function App() {
   function cheer(from: Cheer['from'], emoji: number, delay: number) {
     const game = current.current?.game?.id
     if (!game || document.hidden) return
-    const later = (run: () => void, ms: number) => {
-      const timer = window.setTimeout(() => {
-        cheerTimers.current.delete(timer)
+    const later = (run: () => void, ms: number, play?: () => void) => {
+      const cancel = onBeat(ms, play, () => {
+        cheerTimers.current.delete(cancel)
         run()
-      }, ms)
-      cheerTimers.current.add(timer)
+      })
+      cheerTimers.current.add(cancel)
     }
-    later(() => {
-      if (current.current?.game?.id !== game || document.hidden || opened.current) return
-      const id = ++lastCheer.current.id
-      // Neighbouring cheers use different lanes, so they stay readable.
-      setCheers((old) => [...old.slice(-5), { id, from, emoji, x: 26 + ((id * 17) % 49) }])
-      // A busy audience is heard now and then instead of for every single emoji.
-      if (!pref.current.mute && (from === 'staff' || Date.now() - lastCheer.current.heard > 1500)) {
-        lastCheer.current.heard = Date.now()
-        voice(emoji, -1)
-      }
-      later(() => setCheers((old) => old.filter((c) => c.id !== id)), from === 'staff' ? 2600 : 2000)
-    }, delay)
+    const seen = () => current.current?.game?.id === game && !document.hidden && !opened.current
+    // A busy audience is heard now and then instead of for every single emoji.
+    const heard = !pref.current.mute && (from === 'staff' || Date.now() - lastCheer.current.heard > 1500)
+    if (heard) lastCheer.current.heard = Date.now()
+    later(
+      () => {
+        if (!seen()) return
+        const id = ++lastCheer.current.id
+        // Neighbouring cheers use different lanes, so they stay readable.
+        setCheers((old) => [...old.slice(-5), { id, from, emoji, x: 26 + ((id * 17) % 49) }])
+        later(() => setCheers((old) => old.filter((c) => c.id !== id)), from === 'staff' ? 2600 : 2000)
+      },
+      delay,
+      heard ? () => seen() && voice(emoji, -1) : undefined,
+    )
   }
   // A chat message also shows for a moment at the sender's corner of the board, as a speech bubble.
   // Seat -1 is a message from staff: it shows in the middle and stays longer.
@@ -472,27 +483,46 @@ function App() {
   function react(i: number, emoji: number, delay = 0) {
     const id = current.current?.game?.id
     if (!id || document.hidden) return
-    clearTimeout(bubbles.current.get(i))
-    bubbles.current.set(
-      i,
-      window.setTimeout(() => {
-        if (current.current?.game?.id !== id || document.hidden || opened.current) {
+    bubbles.current.get(i)?.()
+    const seen = () => current.current?.game?.id === id && !document.hidden && !opened.current
+    const cancel = onBeat(
+      delay,
+      pref.current.mute ? undefined : () => seen() && voice(emoji, i, ear.current(i)),
+      () => {
+        if (!seen()) {
+          bubbles.current.delete(i)
           playFx((old) => old.filter((b) => b.i !== i))
+          // Keep it for when the dialog closes.
+          if (opened.current && current.current?.game?.id === id)
+            covered.current.set(i, { emoji, at: Date.now() })
           return
         }
         const at = Date.now()
         playFx((old) => [...old.filter((b) => b.i !== i), { i, emoji, at }])
-        if (!pref.current.mute) voice(emoji, i)
-        bubbles.current.set(
-          i,
-          window.setTimeout(() => {
-            bubbles.current.delete(i)
-            playFx((old) => old.filter((b) => b.i !== i))
-          }, 1480),
-        )
-      }, delay),
+        const timer = window.setTimeout(() => {
+          bubbles.current.delete(i)
+          playFx((old) => old.filter((b) => b.i !== i))
+        }, 1480)
+        bubbles.current.set(i, () => clearTimeout(timer))
+      },
     )
+    bubbles.current.set(i, cancel)
   }
+  // Show what friends sent while a dialog was open, one after another.
+  useEffect(() => {
+    if (modal) return
+    let wait = 200
+    for (const [i, { emoji, at }] of covered.current)
+      if (Date.now() - at < 15000) {
+        react(i, emoji, wait)
+        wait += 350
+      }
+    covered.current.clear()
+  }, [modal])
+  const playingId = r?.game?.id
+  useEffect(() => {
+    if (playingId) warmEmojis()
+  }, [playingId])
   useEffect(() => {
     if (!tray) return
     const dismiss = (e: KeyboardEvent) => {
@@ -1224,15 +1254,21 @@ function App() {
   useEffect(() => {
     if (!g || !last || document.hidden) return
     const elapsed = Math.max(0, Date.now() + offset.current - last.at)
-    const win = g.phase === 'finished'
+    // Winners and shared phones hear the fanfare, the other players a kind tune.
+    const ending =
+      g.phase !== 'finished'
+        ? undefined
+        : you >= 0 && r?.players[you] && !watching && g.winner !== null && !ally(g, you, g.winner)
+          ? 'lost'
+          : 'won'
     // A late packet joins the sound where the board animation is. Notes that already passed are skipped,
     // and an old snapshot after a reconnect plays nothing.
-    if (!opt.mute) sound(last, win, elapsed)
+    if (!opt.mute) sound(last, ending, elapsed, ear.current(last.by))
     if (!opt.vibrate || !navigator.vibrate) return
     // Feel your own actions and hits on your own pieces. Ignore routine opponent moves.
     const own = local ? r?.players[last.by]?.bot === undefined : last.by === me
     if (!own && !last.victims?.some(([seat]) => seat === you)) return
-    const [at, pattern] = buzz(last, win)
+    const [at, pattern] = buzz(last, ending)
     if (elapsed > at + 60) return
     const id = window.setTimeout(
       () => {
@@ -1281,15 +1317,13 @@ function App() {
   // A ping when control comes back to this screen. Not for pass-and-play, where the banner names the next person.
   useEffect(() => {
     if (!g || g.phase !== 'roll' || !mine || (local && !solo)) return
-    const id = window.setTimeout(
+    return onBeat(
+      g.ready - offset.current - Date.now(),
+      pref.current.mute ? undefined : () => cue('turn'),
       () => {
-        if (document.hidden) return
-        if (!pref.current.mute) cue('turn')
-        if (pref.current.vibrate) pulse([19, 58, 19])
+        if (pref.current.vibrate && !document.hidden) pulse([19, 58, 19])
       },
-      Math.max(0, g.ready - offset.current - Date.now()),
     )
-    return () => clearTimeout(id)
   }, [g?.id, g?.turn, mine])
   // Show the turn in the tab title while this page is in the background.
   useEffect(() => {
@@ -1491,6 +1525,7 @@ function App() {
   const displayed = (animating || (fixed && !ready)) && last ? last.by : (g?.turn ?? me)
   const perspective = watching && angle && angle.game === g?.id ? angle.seat : undefined
   const corner = (i: number) => boardCorner(i, perspective ?? seat, fixed)
+  ear.current = (i) => ([1, 2].includes(corner(i)) ? 0.42 : -0.42)
   // Map the clockwise seat indices to the two rows of the board as seen by this player.
   const positions = g?.order.length === 2 ? [3, 1, 0, 2] : [0, 1, 3, 2]
   const boardOrder =
@@ -2436,7 +2471,9 @@ function App() {
                           className={'cheer ' + from + (opt.reduce ? ' still' : '')}
                           style={from === 'staff' ? undefined : { left: x + '%' }}
                         >
-                          <span>{reactions[emoji]}</span>
+                          <span>
+                            <Emoji i={emoji} />
+                          </span>
                           <b>
                             {from === 'staff' ? (
                               <ShieldCheck aria-hidden="true" />
@@ -2454,8 +2491,10 @@ function App() {
                           data-reaction={emoji}
                           className={'emojiFx c' + i + (opt.reduce ? ' still' : '')}
                         >
-                          <span>{reactions[emoji]}</span>
-                          <b>{name(i)}</b>
+                          <span>
+                            <Emoji i={emoji} />
+                          </span>
+                          <span className="srOnly">{name(i)}</span>
                           {!opt.reduce &&
                             ['✦', '✧', '✦'].map((star, k) => (
                               <i key={k} aria-hidden="true">
@@ -2569,8 +2608,13 @@ function App() {
                       <div className="trayBackdrop" onClick={() => setTray(false)} />
                       <div className="reactions" role="group" aria-label="Reactions">
                         {reactions.map((emoji, i) => (
-                          <button key={i} disabled={cooling} onClick={() => sendReaction(i)}>
-                            {emoji}
+                          <button
+                            key={i}
+                            aria-label={'Send ' + emoji}
+                            disabled={cooling}
+                            onClick={() => sendReaction(i)}
+                          >
+                            <Emoji i={i} />
                           </button>
                         ))}
                       </div>
@@ -2593,6 +2637,12 @@ function App() {
       </div>
       {done && !reviewing && g && r && (
         <div className="scrim">
+          {!opt.reduce && !matchMedia('(prefers-reduced-motion: reduce)').matches && (
+            <Victory
+              key={g.id}
+              colors={(team ? [g.winner! % 2, (g.winner! % 2) + 2] : [g.winner!]).map((i) => foil[i])}
+            />
+          )}
           <section className="panel result" role="dialog" aria-labelledby="winner" aria-modal="true">
             <div className="cup" aria-hidden="true">
               <Sparkles />
@@ -2608,8 +2658,8 @@ function App() {
             </h2>
             <p>
               {mode(team)}
-              {g.rules.sprint && ' · Sprint'} · {Math.floor((g.ended - g.started) / 60000)}m{' '}
-              {Math.floor((g.ended - g.started) / 1000) % 60}s
+              {g.rules.sprint && ' · Sprint'} · {Math.floor(Math.max(0, g.ended - g.started) / 60000)}m{' '}
+              {Math.floor(Math.max(0, g.ended - g.started) / 1000) % 60}s
             </p>
             {leaderboard(true)}
             {watching ? (
@@ -3085,6 +3135,8 @@ function App() {
   )
 }
 const Admin = ReactLazy(() => import('./admin.tsx'))
+// The colors of the four seats as shining foil.
+const foil = ['#ff5168', '#ffd04a', '#2fdc9f', '#5a9bff']
 const Diagnostics = ReactLazy(() => import('./diagnostics.tsx'))
 createRoot(document.getElementById('root')!).render(
   !embedded && location.pathname === '/admin' ? (

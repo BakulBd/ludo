@@ -28,6 +28,7 @@ import { type Action, colors } from '../../shared/game.ts'
 import { Board, Dice, available, boardCorner } from './board.tsx'
 import { Playback } from './playback.ts'
 import { Avatar } from './avatar.tsx'
+import { Emoji } from './reactions.tsx'
 type Shared = { refresh: () => void }
 // Keep the archive and viewer consistent after a moderation action.
 export const moderation = new EventTarget()
@@ -385,7 +386,7 @@ function Composer({ room, refresh, live }: Shared & { room: AdminRoom; live: boo
             aria-label={'Show ' + emoji + ' on the board'}
             onClick={() => cheer(i)}
           >
-            {emoji}
+            <Emoji i={i} />
           </button>
         ))}
       </div>
@@ -670,7 +671,9 @@ export function Watch({
                               className={'cheer ' + from + (reduce ? ' still' : '')}
                               style={from === 'staff' ? undefined : { left: 26 + ((id * 17) % 49) + '%' }}
                             >
-                              <span>{reactions[emoji]}</span>
+                              <span>
+                                <Emoji i={emoji} />
+                              </span>
                               <b>{from === 'staff' ? staffName : 'Spectator'}</b>
                             </div>
                           ) : (
@@ -680,8 +683,10 @@ export function Watch({
                               data-reaction={emoji}
                               className={'emojiFx c' + i + (reduce ? ' still' : '')}
                             >
-                              <span>{reactions[emoji]}</span>
-                              <b>{room.players[i]?.name}</b>
+                              <span>
+                                <Emoji i={emoji} />
+                              </span>
+                              <span className="srOnly">{room.players[i]?.name}</span>
                             </div>
                           ),
                         )}

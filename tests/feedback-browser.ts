@@ -52,7 +52,7 @@ try {
         start.call(this, when)
       }
       OscillatorNode.prototype.stop = function (when) {
-        if (when === undefined) sounds.push('cancel')
+        if (when === undefined || when < this.context.currentTime + 0.07) sounds.push('cancel')
         stop.call(this, when)
       }
       const play = AudioBufferSourceNode.prototype.start
@@ -120,12 +120,15 @@ try {
     await p.locator('.reactions button').nth(i).tap()
     const fx = p.locator('.emojiFx[data-reaction="' + i + '"]')
     await fx.waitFor()
-    assert.equal(await fx.locator('span').innerText(), reactions[i])
+    assert.equal(await fx.locator('.emoji').getAttribute('alt'), reactions[i])
     assert.equal(await fx.getAttribute('data-corner'), '3')
     assert.equal(await p.locator('.emojiFx').count(), 1)
     const sounds = (await events()).slice(n)
-    assert(sounds.includes([0, 2, 3, 5].includes(i) ? 'clip' : 'tone'), String(i))
-    if (i === 9) assert(sounds.includes('cancel'), 'replace old synthesized voice')
+    assert(
+      await fx.locator('.emoji').evaluate((el) => (el as HTMLImageElement).naturalWidth > 0),
+      'picture ' + i,
+    )
+    assert(sounds.includes('clip'), 'recording ' + i)
   }
   await p.locator('.emojiFx').waitFor({ state: 'detached' })
   assert.deepEqual(await pulses(), before)

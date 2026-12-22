@@ -58,6 +58,11 @@ try {
           beats.push(when ?? 0)
           start.call(this, when)
         }
+        const clip = AudioBufferSourceNode.prototype.start
+        AudioBufferSourceNode.prototype.start = function (when) {
+          beats.push(when ?? 0)
+          clip.call(this, when)
+        }
       },
       { r, localKey, flat, reduce, at },
     )
@@ -106,6 +111,8 @@ try {
       const samples = await p.evaluate(async (notes) => {
         const ctx = new OfflineAudioContext(1, 120000, 48000)
         for (const [hz, ms, duration, end, vol, type] of notes) {
+          // Recorded taps are not part of this preview track.
+          if (type === 'tap' || type === 'clink') continue
           const o = ctx.createOscillator(),
             g = ctx.createGain(),
             t = ms / 1000,

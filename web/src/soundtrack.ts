@@ -2,7 +2,7 @@ import { contacts } from './tumble.ts'
 import type { Action } from '../../shared/game.ts'
 import { tumbleMs, flightMs, kickStyle, reboundMs, stepMs, travelMs } from '../../shared/timing.ts'
 // Vibration for an action, on the same beat as its loudest sound: [ms after the action, pattern].
-export function buzz(a: Action, win = false): [number, number[]] {
+export function buzz(a: Action, ending?: Ending): [number, number[]] {
   // The die lands at the end of its tumble. A six gets a second tap.
   if (a.kind !== 'move') return [tumbleMs, a.kind === 'roll' && a.die === 6 ? [16, 70, 16] : [14]]
   const hits = a.victims?.length || 0
@@ -12,7 +12,7 @@ export function buzz(a: Action, win = false): [number, number[]] {
     const strike = hits > 1 ? 36 : 28
     return [hit, [strike, flightMs - strike, 14, reboundMs - 14, 8]]
   }
-  if (win) return [hit, [22, 70, 22, 70, 60]]
+  if (ending === 'won') return [hit, [22, 70, 22, 70, 60]]
   return [hit, a.to === 56 ? [14, 60, 24] : [14]]
 }
 
@@ -23,30 +23,25 @@ export type Tone = [
   length: number,
   endHz: number,
   volume: number,
-  type: OscillatorType,
+  // 'tap' and 'clink' are recordings of ceramic. Their pitch is hz / 1000.
+  type: OscillatorType | 'tap' | 'clink',
 ]
-export function score(a: Action, win = false) {
+// How the match ended for the person who listens. A shared phone hears 'won'.
+export type Ending = 'won' | 'lost' | undefined
+export function score(a: Action, ending?: Ending) {
   const notes: Tone[] = []
-  const play = (
-    hz: number,
-    at: number,
-    length: number,
-    end = hz,
-    volume = 0.055,
-    wave: OscillatorType = 'sine',
-  ) => {
+  const play = (hz: number, at: number, length: number, end = hz, volume = 0.055, wave: Tone[5] = 'sine') => {
     notes.push([hz, at, length, end, volume, wave])
   }
   if (a.kind !== 'move') {
-    // A corner hitting wood excites a short bright click and a lower resonance.
+    // A ceramic corner on felt: a short bright tap with a dull, quick thud below it.
     // After launch, each audible contact corresponds to the next smaller bounce.
     contacts.forEach((fraction, i) => {
       const at = Math.round(fraction * tumbleMs)
       const strength = [0.62, 1.12, 0.87, 0.64, 0.8][i]
-      play(1770 - 125 * i, at, 37, 390, 0.055 * strength, 'triangle')
-      play(246 + 13 * i, at, 102, 89, 0.112 * strength)
-      play(824 + 42 * i, at + 3, 64, 672, 0.027 * strength)
-      play(2860 - 116 * i, at + 1, 26, 1160, 0.017 * strength)
+      play(840 - 34 * i + 60 * (i % 2), at, 130, 1000, 0.3 * strength, 'tap')
+      play(168 + 9 * i, at, 62, 74, 0.13 * strength)
+      play(1290 - 60 * i, at, 24, 420, 0.022 * strength, 'triangle')
     })
     if (a.kind === 'roll' && a.die === 6)
       [784, 988, 1319].forEach((hz, i) => play(hz, tumbleMs + 62 * i, 220, hz, 0.05, 'triangle'))
@@ -55,12 +50,12 @@ export function score(a: Action, win = false) {
   const hits = a.victims?.length || 0
   const hit = travelMs(a.from!, a.to!, !!hits)
   const steps = a.from === -1 ? 1 : a.die
-  // The little ceramic click and the lower resonance share one onset.
-  // Keep the attack short enough for a phone speaker to separate adjacent steps.
+  // Each step is a glazed foot on a tile, a little higher every time, over a
+  // soft thud. Both start together and end before the next step.
   const tap = (at: number, index: number, final: boolean) => {
-    play((final ? 440 : 415) + index * 24, at, final ? 95 : 81, 164, final ? 0.09 : 0.074, 'triangle')
-    play(1810 + 70 * (index % 3), at, 32, 790, final ? 0.029 : 0.019)
-    play(242 + index * 6, at, final ? 115 : 94, 125, final ? 0.054 : 0.034)
+    play(930 + index * 42, at, 110, 1000, final ? 0.34 : 0.24, 'tap')
+    play(188 + index * 7, at, final ? 82 : 58, 88, final ? 0.1 : 0.066)
+    play(410 + index * 22, at, final ? 64 : 44, 190, final ? 0.05 : 0.034, 'triangle')
   }
   for (let i = 1; i < steps; i++) tap(i * stepMs, i, false)
   if (hits) {
@@ -68,8 +63,8 @@ export function score(a: Action, win = false) {
     // Wind-up, ceramic knock and a pitched spring, followed by a falling whistle.
     play(175, hit - 182, 175, 540, 0.041, 'triangle')
     play(230, hit, 143, 61, 0.185)
-    play(1370, hit, 58, 330, 0.113, 'triangle')
-    play(2590, hit + 6, 42, 1610, 0.037)
+    play(900, hit, 290, 1000, 0.52, 'clink')
+    play(1370, hit, 48, 330, 0.07, 'triangle')
     const peak = style === 'flip' ? 1420 : style === 'scatter' ? 1260 : 1030
     play(365, hit + 29, 229, peak, 0.084, 'triangle')
     play(peak, hit + 245, flightMs - 245, 246, 0.057)
@@ -81,17 +76,29 @@ export function score(a: Action, win = false) {
     // First contact in the socket, then the much softer second landing.
     const land = hit + flightMs
     play(213, land + 22, 112, 519, 0.051, 'triangle')
-    play(416, land, 110, 89, 0.125, 'triangle')
-    play(1397, land, 114, 1140, 0.04)
-    play(630, land + reboundMs, 84, 230, 0.064, 'triangle')
-    play(1760, land + reboundMs, 151, 1760, 0.028)
+    play(800, land, 150, 1000, 0.36, 'tap')
+    play(230, land, 90, 84, 0.12)
+    play(1010, land + reboundMs, 110, 1000, 0.17, 'tap')
+    play(210, land + reboundMs, 60, 96, 0.05)
   } else {
     tap(hit, steps, true)
-    const harmony = win ? [523, 659, 784, 1047, 988, 1047, 1319, 1568] : a.to === 56 ? [659, 784, 1047] : []
-    harmony.forEach((n, i) => {
-      play(n, hit + 90 * i, 480)
-      play(n * 2, hit + 90 * i, 240, n * 2, 0.016)
-    })
+    if (ending === 'won') {
+      // A rising call, then a full chord that stays.
+      ;[523, 659, 784, 1047, 784, 1047].forEach((n, i) => {
+        play(n, hit + 95 * i, 260, n, 0.06, 'triangle')
+        play(n * 2, hit + 95 * i, 170, n * 2, 0.014)
+      })
+      for (const n of [523, 659, 784, 1047, 1319]) play(n, hit + 610, 1150, n, 0.042, 'triangle')
+      play(262, hit + 610, 1000, 262, 0.07)
+    } else if (ending === 'lost') {
+      // Warm and calm. It thanks the other players and never sounds like a failure.
+      ;[587, 659, 740, 587, 659, 494].forEach((n, i) => play(n, hit + 170 * i, 420, n, 0.042))
+      for (const n of [294, 370, 440, 587]) play(n, hit + 1020, 1000, n, 0.036)
+    } else if (a.to === 56)
+      [659, 784, 1047].forEach((n, i) => {
+        play(n, hit + 90 * i, 480)
+        play(n * 2, hit + 90 * i, 240, n * 2, 0.016)
+      })
   }
   return notes
 }

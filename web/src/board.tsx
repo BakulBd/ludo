@@ -11,6 +11,7 @@ import {
   useId,
   type ReactNode,
 } from 'react'
+import { useDepth, useImpact } from './depth.ts'
 import { contact, homeScale, homeSlot, movement, pose, spacing } from './motion.ts'
 import { flightMs } from '../../shared/timing.ts'
 import {
@@ -473,8 +474,12 @@ export const Board = memo(
     const [lost, set] = useState(false)
     const backup = <Flat {...props} />
     const flat = lost || !!props.flat || !available()
+    const surface = useRef<HTMLDivElement>(null)
+    const lively = !props.hero && !props.reduce && !props.low && props.effects !== false
+    useDepth(surface, lively && !!props.game)
+    useImpact(surface, props.game?.last, props.offset ?? 0, lively)
     return (
-      <div className={'board ' + (props.hero ? 'hero' : '')}>
+      <div ref={surface} className={'board ' + (props.hero ? 'hero' : '')}>
         {flat ? (
           backup
         ) : (

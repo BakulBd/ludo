@@ -1849,6 +1849,17 @@ dialog .dicePalette button span {
   }
 }
 
+/* The foil falls between the dimmed board and the result. */
+.victory {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.scrim > .result {
+  position: relative;
+}
 /* Only with ?diagnostics on a test device. */
 .diagnostics {
   position: fixed;

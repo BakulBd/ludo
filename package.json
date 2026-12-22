@@ -31,6 +31,7 @@
     "test:skins": "node tests/skins-browser.ts",
     "test:finish": "node tests/finish-browser.ts",
     "test:feedback": "node tests/feedback-browser.ts",
+    "test:sound": "node tests/sound-browser.ts",
     "test:opponent": "node tests/opponent-browser.ts",
     "test:pairs": "node tests/pair-browser.ts",
     "test:chat": "node tests/chat-browser.ts",

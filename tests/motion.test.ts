@@ -169,6 +169,26 @@ test('every vibration starts on the beat of a sound and follows the piece it des
   assert.deepEqual(buzz(h.last!), [movement(h.last)!.hit, [14, 60, 24]])
 })
 
+test('winners hear a fanfare, the others a calmer and quieter tune, both from the last landing', () => {
+  const g = start('end', 'classic', defaults, [0, 2], 0, 0)
+  g.pawns[0][0] = 53
+  roll(g, 0, 3, 0)
+  move(g, 0, 0, g.ready)
+  const { hit } = movement(g.last)!
+  const won = score(g.last!, 'won'),
+    lost = score(g.last!, 'lost')
+  assert.notDeepEqual(won, lost)
+  for (const tune of [won, lost]) {
+    assert(tune.some(([, at]) => at === hit))
+    assert(tune.every(([, at, length]) => at + length < hit + 2400))
+  }
+  const loudest = (tune: typeof won) => Math.max(...tune.filter((t) => t[1] > hit).map((t) => t[4]))
+  assert(loudest(lost) < loudest(won))
+  // Only a winner's phone celebrates by vibrating.
+  assert.deepEqual(buzz(g.last!, 'lost'), buzz(g.last!))
+  assert.notDeepEqual(buzz(g.last!, 'won'), buzz(g.last!))
+})
+
 test('each diminishing die bounce hits the sound timeline and settles without drift', () => {
   const g = start('die', 'classic', defaults, [0, 2], 0, 0)
   roll(g, 0, 6, 0)
