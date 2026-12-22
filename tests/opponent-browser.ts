@@ -6,7 +6,7 @@ import { chromium, firefox, webkit } from 'playwright'
 import { service, type RecordRoom } from '../server/service.ts'
 import { boot, group } from './client.ts'
 import { roll } from '../shared/game.ts'
-import { tumbleMs, moveMs } from '../shared/timing.ts'
+import { tumbleMs, moveMs, stepMs } from '../shared/timing.ts'
 
 // A fresh browser at each seat. Yellow advances three squares while Blue watches.
 const dir = mkdtempSync(tmpdir() + '/orbit-live-')
@@ -14,11 +14,17 @@ const file = dir + '/test.sqlite'
 const seed = await boot(file)
 const cases = []
 const engine = process.env.ENGINE || 'chrome'
-for (const { flat, reduce } of [
-  { flat: false, reduce: false },
-  { flat: false, reduce: true },
-  { flat: true, reduce: false },
-  { flat: true, reduce: true },
+// Without a graphics chip one picture can take longer than the whole walk. Two spare
+// matches let the 3D board try again when the machine was too slow to judge it.
+for (const { flat, reduce, spare } of [
+  { flat: false, reduce: false, spare: 2 },
+  { flat: false, reduce: false, spare: 1 },
+  { flat: false, reduce: false, spare: 0 },
+  { flat: false, reduce: true, spare: 2 },
+  { flat: false, reduce: true, spare: 1 },
+  { flat: false, reduce: true, spare: 0 },
+  { flat: true, reduce: false, spare: 0 },
+  { flat: true, reduce: true, spare: 0 },
 ]) {
   if (!flat && engine !== 'chrome') continue
   const [blue, yellow] = await group(seed.url, 2)
@@ -26,6 +32,7 @@ for (const { flat, reduce } of [
   cases.push({
     flat,
     reduce,
+    spare,
     code: blue.v.code,
     watch: blue.cookie.split('=')[1],
     play: yellow.cookie.split('=')[1],
@@ -46,7 +53,7 @@ for (const { code, flat } of cases) {
   g.ready = Date.now() - 3000
   roll(g, 1, 3, g.ready)
   g.opening[3] = 2
-  r.leftMs = 60000
+  r.leftMs = 300000
   r.held = ''
   r.paused = 0
   db.prepare('UPDATE rooms SET body=? WHERE code=?').run(JSON.stringify(r), code)
@@ -65,8 +72,11 @@ const browser = await (engine === 'webkit'
         args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
       }))
 const errors: string[] = []
+const judged = new Set<string>()
 try {
-  for (const { flat, reduce, code, watch, play } of cases) {
+  for (const { flat, reduce, spare, code, watch, play } of cases) {
+    const view = `flat=${flat} reduced=${reduce}`
+    if (judged.has(view)) continue
     let held = false,
       flushed = false
     const [blue, yellow] = await Promise.all(
@@ -151,7 +161,9 @@ try {
     assert.equal(await blue.locator('.playing.reduce').count(), Number(reduce))
     await blue.evaluate((flat) => {
       const ys: number[] = []
+      const at: number[] = []
       Reflect.set(window, 'ys', ys)
+      Reflect.set(window, 'at', at)
       const returnPath = new Set<string>()
       Reflect.set(window, 'returnPath', returnPath)
       const src = document.querySelector<HTMLCanvasElement>('.board canvas')
@@ -180,6 +192,7 @@ try {
             }
           if (n > 5) ys.push(1.35 + sum / n / 20)
         }
+        if (ys.length > at.length) at.push(performance.now())
         if (ys.length < 400 && !Reflect.get(window, 'stopMeasuring')) requestAnimationFrame(measure)
       }
       measure()
@@ -187,9 +200,9 @@ try {
     await yellow.locator('.choices button').first().tap()
     await blue.waitForSelector('.rollNow')
     await blue.waitForTimeout(180)
-    const ys = await blue.evaluate(() => {
+    const { ys, at } = await blue.evaluate(() => {
       Reflect.set(window, 'stopMeasuring', true)
-      return Reflect.get(window, 'ys') as number[]
+      return { ys: Reflect.get(window, 'ys') as number[], at: Reflect.get(window, 'at') as number[] }
     })
     if (flat) {
       const path = await blue.evaluate(() => Array.from(Reflect.get(window, 'returnPath') as Set<string>))
@@ -211,8 +224,28 @@ try {
         .slice(0, 40)
         .join(','),
     )
-    if (mids.size < 3 || ys.at(-1)! - ys[0] < 1.7)
-      errors.push(`pawn skipped intermediate positions flat=${flat} reduced=${reduce}`)
+    // The pawn may never be further along than time allows, so a jump to the end shows at
+    // any frame rate. What is seen now was drawn after the last look, and what was seen
+    // then after the one before, so the time runs over two looks. Three places in between
+    // are only asked of a machine that drew enough pictures to show them.
+    const began = ys.findIndex((y) => y > ys[0] + 0.15),
+      landed = ys.findIndex((y) => y >= ys.at(-1)! - 0.15),
+      drawn = landed - began
+    const steps = ys.slice(1).map((y, i) => ({ far: y - ys[i], ms: at[i + 1] - (at[i - 1] ?? at[i]) }))
+    const leap = Math.max(...steps.map((s) => s.far - s.ms / stepMs))
+    const { ms: wait } = steps.reduce((a, b) => (b.far > a.far ? b : a))
+    console.log('On the way', { drawn, places: mids.size, ahead: +leap.toFixed(2), wait: Math.round(wait) })
+    const short = ys.at(-1)! - ys[0] < 1.7
+    if (leap > 0.6 || short || mids.size < Math.max(1, Math.min(3, Math.floor(drawn / 2)))) {
+      if (spare && leap <= 0.6 && !short && wait > stepMs) {
+        console.log('The pictures came too slowly to judge. Trying again with another match.')
+        await blue.close()
+        await yellow.close()
+        continue
+      }
+      errors.push('pawn skipped intermediate positions ' + view)
+    }
+    judged.add(view)
     await yellow.evaluate(() => {
       const frames = { roll: 0, slide: 0, firstMove: 0, firstRoll: 0 }
       Reflect.set(window, 'motionSamples', frames)
