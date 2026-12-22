@@ -119,7 +119,7 @@ void main() {
   urgent = false
   // Leaves a slow device time for taps between two passes.
   get rest() {
-    return this.slow > 1 ? 300 : 0
+    return this.slow ? 300 : 0
   }
   // One plain pass with one soft shadow.
   readonly plain: boolean
@@ -143,9 +143,14 @@ void main() {
       }
     }
     this.scene.add(group)
+    // The second glossy layer costs a processor over a second and hardly shows on the table.
+    if (this.plain)
+      group.traverse((o) => {
+        if (o instanceof T.Mesh && o.material instanceof T.MeshPhysicalMaterial) o.material.clearcoat = 0
+      })
     this.camera.copy(camera)
-    this.done = this.last = 0
-    this.total = this.plain ? 1 : this.slow > 1 ? 3 : passes
+    this.done = this.last = this.spent = this.gaps = 0
+    this.total = this.plain ? 1 : passes
   }
   compile(gl: T.WebGLRenderer) {
     this.aim(0)
@@ -173,18 +178,24 @@ void main() {
     this.camera.setViewOffset(width, height, x - 0.5, y - 0.5, width, height)
   }
   private last = 0
-  private slow = 0
+  private spent = 0
+  private gaps = 0
+  private slow = false
   step(gl: T.WebGLRenderer, count: number) {
     if (!this.pass || !this.sum) return
     // A device that needs this long for one pass, such as one without a graphics
-    // chip, gets a plainer picture instead of a busy second.
+    // chip, gets a plainer picture instead of a busy second. The average decides: one long
+    // gap is only the page loading or a piece on its way.
     const now = performance.now()
-    const gap = now - this.last
-    this.last = now
-    if (this.done > 1 && gap > 70 && gap < 8000) {
-      this.slow += gap > 300 ? 2 : 1
-      if (this.slow > 1) this.total = Math.min(this.total, Math.max(this.done, gap > 300 ? 3 : 4))
+    if (this.done > 1) {
+      this.spent += Math.min(400, Math.max(0, now - this.last - this.rest))
+      this.gaps++
+      if (this.spent > 600) {
+        this.slow = this.spent / this.gaps > 70
+        if (this.slow) this.total = this.done
+      }
     }
+    this.last = now
     for (let k = 0; k < count && !this.finished; k++) {
       this.aim(this.done)
       gl.setRenderTarget(this.pass)

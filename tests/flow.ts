@@ -371,7 +371,8 @@ try {
       await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       'admin width ' + width,
     )
-    if (width === 844) await admin.locator('.liveOps').screenshot({ path: 'docs/screenshots/controls.png' })
+    if (width === 844)
+      await admin.locator('.liveOps').screenshot({ path: 'docs/screenshots/controls.png', timeout: 25000 })
   }
   await action('Exchange colors').click()
   await admin.getByText(/Custom match · #2/).waitFor()

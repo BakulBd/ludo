@@ -198,10 +198,11 @@ function TableSurface({
     const plane = new T.Mesh(
       new T.PlaneGeometry(2, 2),
       new T.ShaderMaterial({
-        uniforms: { surface: bake.output },
+        uniforms: { surface: bake.output, area: { value: new T.Vector2(1, 1) } },
         vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader:
-          'uniform sampler2D surface; void main() { gl_FragColor = texelFetch(surface, ivec2(gl_FragCoord.xy), 0); }',
+          // One pixel of the picture for each pixel of the canvas, or stretched until the next one is ready.
+          'uniform sampler2D surface; uniform vec2 area; void main() { gl_FragColor = texture2D(surface, gl_FragCoord.xy / area); }',
         depthTest: false,
         depthWrite: false,
       }),
@@ -224,6 +225,7 @@ function TableSurface({
   quality.current = passes
   const compiled = useRef<'no' | 'waiting' | 'yes'>('no')
   const began = useRef(0)
+  const moved = useRef(0)
   useLayoutEffect(() => {
     turntable.clear()
     turntable.add(base)
@@ -242,6 +244,19 @@ function TableSurface({
     if (view !== seen.current.view) {
       seen.current.view = view
       stale.current = 'view'
+      moved.current = performance.now()
+      quad.material.uniforms.area.value.set(w, h)
+    }
+    // A resize changes the size and the density one after the other. Without a graphics
+    // chip every picture takes seconds, so make only the last one.
+    if (stale.current === 'view' && bake.plain && bake.output.value) {
+      const still = performance.now() - moved.current
+      if (still < 150) {
+        setTimeout(() => invalidate(), 160 - still)
+        actors.current!.visible = true
+        gl.render(scene, camera)
+        return
+      }
     }
     if (stale.current) {
       delete gl.domElement.dataset.baked
@@ -295,7 +310,7 @@ function World(props: Props & { resolution: (dpr: number) => void; painted: () =
     let query: MediaQueryList
     function resize() {
       const density = boardDensity(edge, window.devicePixelRatio, low, props.scale)
-      props.resolution(software(gl) ? Math.min(density, Math.max(1, 1200 / edge)) : density)
+      props.resolution(software(gl) ? Math.min(density, Math.max(0.7, 1000 / edge)) : density)
       invalidate()
       query = matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)')
       query.addEventListener('change', resize, { once: true })

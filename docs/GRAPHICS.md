@@ -25,7 +25,7 @@ Almost everything on a Ludo board stands still. The table is therefore lit slowl
 4. After the last pass the working memory is released and drawing stops. The canvas then has a `data-baked` attribute with the number of passes and the time they took.
 5. The table is lit again only if its size, the view, the seat rotation or the center changes.
 
-Battery saver and reduced effects use 14 passes. A device that needs over 70 ms per pass stops at 4. One over 300 ms stops at 3 and rests between passes, so taps still work. A device without a graphics chip gets a single plain pass with one soft shadow.
+Battery saver and reduced effects use 14 passes. A device that needs over 70 ms per pass on average stops after about 0.6 seconds of work. Its next picture has a rest between passes, so taps still work. A single hiccup changes nothing. A device without a graphics chip gets a single plain pass with one soft shadow and one glossy layer, at about 1000 pixels. After a resize it waits until the view is still, so it draws only once.
 
 ## Limits
 
