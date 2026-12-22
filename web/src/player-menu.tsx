@@ -114,7 +114,7 @@ export function PlayerMenu({
             ))}
           </fieldset>
           {error && <p role="alert">{error}</p>}
-          <div className="menuActions">
+          <div className="menuActions foot">
             <button type="button" className="back" onClick={() => go('menu')}>
               Cancel
             </button>

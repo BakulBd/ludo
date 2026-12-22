@@ -2,7 +2,8 @@ import axe from 'axe-core'
 import type { Frame, Page } from 'playwright'
 
 // What a person would notice on any page: things outside the screen, covered, cut off,
-// too small to tap, without a name, or hard to read.
+// too small to tap, without a name, or hard to read. Also a main button that is out of
+// sight, text under a floating button, texts on top of each other, and cut-off sentences.
 export async function inspect(page: Page | Frame): Promise<string[]> {
   const found = await page.evaluate(() => {
     const issues: string[] = []
@@ -107,7 +108,9 @@ export async function inspect(page: Page | Frame): Promise<string[]> {
       const range = document.createRange()
       range.selectNodeContents(node)
       const t = range.getBoundingClientRect()
-      if (parseFloat(style.fontSize) < 11) issues.push('tiny text ' + style.fontSize + ' ' + label(el))
+      const hidden = style.fontSize === '0px' && !!el.closest('[aria-label]')
+      if (parseFloat(style.fontSize) < 11 && !hidden)
+        issues.push('tiny text ' + style.fontSize + ' ' + label(el))
       if (
         (t.left < -1 || t.right > innerWidth + 1) &&
         !scroller(el) &&
@@ -128,6 +131,135 @@ export async function inspect(page: Page | Frame): Promise<string[]> {
         (t.left < h.left - 2 || t.right > h.right + 2 || t.top < h.top - 3 || t.bottom > h.bottom + 3)
       )
         issues.push('text leaves its box ' + label(holder))
+    }
+    // The button a page is there for must be in sight before anybody scrolls.
+    // The staff panel is a long page with many forms, so it may scroll.
+    if (!document.querySelector('.admin') || dialogs.length)
+      for (const el of controls.filter((e) => e.matches('.gold'))) {
+        const b = el.getBoundingClientRect()
+        const box = (dialogs.at(-1) ?? document.documentElement).getBoundingClientRect()
+        const low = Math.min(innerHeight, dialogs.length ? box.bottom : innerHeight)
+        if (b.bottom > low + 1 || b.top < Math.max(0, dialogs.length ? box.top : 0) - 1)
+          issues.push('main button hidden ' + label(el))
+      }
+
+    // The open emoji tray leaves the die and the turn in sight.
+    const tray = root.querySelector('.reactions')
+    if (tray && visible(tray)) {
+      const t = tray.getBoundingClientRect()
+      for (const el of root.querySelectorAll('.rollPad .die, .turn')) {
+        const b = el.getBoundingClientRect()
+        const w = Math.min(t.right, b.right) - Math.max(t.left, b.left)
+        const h = Math.min(t.bottom, b.bottom) - Math.max(t.top, b.top)
+        if (visible(el) && w > 3 && h > 3) issues.push('emoji tray over ' + label(el))
+      }
+    }
+    // In a match, somebody always reads whose turn it is or what to do.
+    const turn = root.querySelector('.playing .turn')
+    if (turn && !dialogs.length) {
+      const said = [...turn.querySelectorAll('span:not(.srOnly), em')].some((e) => {
+        const b = e.getBoundingClientRect()
+        return visible(e) && b.width > 24 && b.height > 8 && !!e.textContent?.trim()
+      })
+      if (!said) issues.push('the turn line is empty')
+    }
+    type Line = { el: Element; box: DOMRect }
+    const lines: Line[] = []
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      const node = texts.currentNode
+      const el = node.parentElement!
+      if (!node.textContent?.trim() || !visible(el) || el.closest('svg, script, style, .srOnly, option'))
+        continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      // Only the part that is drawn. A long name ends in dots at the edge of its box.
+      const edge = { left: 0, top: -1e6, right: innerWidth, bottom: 1e6 }
+      for (let p: Element | null = el; p && p !== root; p = p.parentElement) {
+        const s = getComputedStyle(p)
+        if (s.overflowX === 'visible' && s.overflowY === 'visible') continue
+        const c = p.getBoundingClientRect()
+        edge.left = Math.max(edge.left, c.left)
+        edge.top = Math.max(edge.top, c.top)
+        edge.right = Math.min(edge.right, c.right)
+        edge.bottom = Math.min(edge.bottom, c.bottom)
+      }
+      for (const b of range.getClientRects()) {
+        const left = Math.max(b.left, edge.left),
+          top = Math.max(b.top, edge.top)
+        const box = new DOMRect(
+          left,
+          top,
+          Math.max(0, Math.min(b.right, edge.right) - left),
+          Math.max(0, Math.min(b.bottom, edge.bottom) - top),
+        )
+        if (box.width > 3 && box.height > 3) lines.push({ el, box })
+      }
+    }
+    const inScreen = (x: number, y: number) => x > 0 && y > 0 && x < innerWidth && y < innerHeight
+    const related = (a: Element, b: Element) => a.contains(b) || b.contains(a)
+    const solidFill = (el: Element, part?: string) => {
+      const s = getComputedStyle(el, part)
+      const alpha = /rgba?\(([^)]+)\)/.exec(s.backgroundColor)?.[1].split(/[ ,/]+/)[3]
+      return (
+        s.backgroundImage !== 'none' ||
+        (s.backgroundColor !== 'rgba(0, 0, 0, 0)' && (alpha === undefined || parseFloat(alpha) > 0.8))
+      )
+    }
+    // What floats: the nearest part of the page that does not move with the text.
+    const float = (el: Element) => {
+      for (let p: Element | null = el; p && p !== root; p = p.parentElement)
+        if (/fixed|sticky|absolute/.test(getComputedStyle(p).position)) return p
+    }
+    for (const { el, box } of lines) {
+      if (away(el)) continue
+      const y = box.top + box.height / 2
+      for (const x of [box.left + 3, box.left + box.width / 2, box.right - 3]) {
+        if (!inScreen(x, y)) continue
+        const hit = document.elementFromPoint(x, y)
+        const over = hit && !related(hit, el) && float(hit)
+        // A bar hides what scrolls below it. A lone button leaves half a sentence beside it.
+        if (over && !over.contains(el) && over.matches('button, a, label') && solidFill(over)) {
+          issues.push('text under a button ' + label(el) + ' under ' + label(over))
+          break
+        }
+      }
+    }
+    for (const [i, a] of lines.entries())
+      for (const b of lines.slice(i + 1)) {
+        if (related(a.el, b.el) || a.el.parentElement === b.el.parentElement) continue
+        // The logo is lettering with a tall line around it.
+        if (a.el.closest('.title') || b.el.closest('.title')) continue
+        const w = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left)
+        const h = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)
+        if (w < 5 || h < Math.min(a.box.height, b.box.height) * 0.4) continue
+        const x = Math.max(a.box.left, b.box.left) + w / 2,
+          y = Math.max(a.box.top, b.box.top) + h / 2
+        if (!inScreen(x, y) || away(a.el) || away(b.el)) continue
+        // With something solid between them, only the upper one can be read. That is a bar or a window.
+        const common = (() => {
+          let p: Element | null = a.el
+          while (p && !p.contains(b.el)) p = p.parentElement
+          return p
+        })()
+        let between = false
+        for (const from of [a.el, b.el])
+          for (let p: Element | null = from; p && p !== common; p = p.parentElement)
+            if (float(p) === p && (solidFill(p) || solidFill(p, '::before'))) between = true
+        if (!between) issues.push('text over text ' + label(a.el) + ' and ' + label(b.el))
+      }
+    // A name may end in dots. A sentence or a button may not.
+    for (const el of new Set(lines.map((l) => l.el))) {
+      for (let p: Element | null = el; p && p !== root; p = p.parentElement) {
+        const s = getComputedStyle(p)
+        if (s.overflowX === 'visible' && s.webkitLineClamp === 'none') continue
+        if (/auto|scroll/.test(s.overflowX + s.overflowY)) break
+        const wide = p.scrollWidth > p.clientWidth + 1 && s.textOverflow === 'ellipsis'
+        const tall = s.webkitLineClamp !== 'none' && p.scrollHeight > p.clientHeight + 2
+        if ((wide || tall) && !p.closest('[dir=auto], .seat b, .score b, .admin, [data-name]'))
+          issues.push('cut off ' + label(p))
+        break
+      }
     }
     return issues
   })

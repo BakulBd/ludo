@@ -10,11 +10,13 @@ import type { Request, Reply, View } from '../shared/protocol.ts'
 import { inspect } from './inspect.ts'
 
 // Opens every page, dialog and match state at every kind of screen and presses every button.
-// GROUP=solo|online|watch|admin runs one part. SHOTS=folder keeps a picture of each state.
-const groups = ['solo', 'online', 'watch', 'admin'] as const
+// GROUP=solo|online|watch|admin|discord runs one part. SHOTS=folder keeps a picture of each state.
+// SIZES=320x568,1024x600 looks at these screens only.
+const groups = ['solo', 'online', 'watch', 'admin', 'discord'] as const
 type Group = (typeof groups)[number]
 const wanted = groups.filter((g) => !process.env.GROUP || process.env.GROUP.split(',').includes(g))
-const only = process.env.STATE
+const only = process.env.STATE?.split(',')
+const chosen = (name: string) => !only || only.some((part) => name.includes(part))
 // PART=2/4 takes every fourth state, so the parts can run side by side.
 const [part, parts] = (process.env.PART || '1/1').split('/').map(Number)
 let turn = 0
@@ -32,17 +34,25 @@ const browser = await chromium.launch({
 })
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
-// Phones, a tablet, a computer and the small windows Discord gives an Activity.
-const sizes = [
-  [390, 844],
-  [320, 568],
-  [844, 390],
-  [768, 1024],
-  [1366, 900],
-  [1920, 950],
-  [480, 320],
-  [430, 492],
-] as const
+// Phones, a closed and an open folding phone, tablets, small and very wide computers,
+// and the small windows Discord gives an Activity.
+const sizes: (readonly [number, number])[] = process.env.SIZES
+  ? process.env.SIZES.split(',').map((s) => s.split('x').map(Number) as [number, number])
+  : [
+      [390, 844],
+      [320, 568],
+      [280, 653],
+      [844, 390],
+      [673, 841],
+      [768, 1024],
+      [820, 620],
+      [1024, 600],
+      [1366, 900],
+      [1920, 950],
+      [3440, 1440],
+      [480, 320],
+      [430, 492],
+    ]
 const problems = new Set<string>()
 let pictures = 0,
   pressed = 0
@@ -297,7 +307,7 @@ async function press(c: BrowserContext, state: State) {
 }
 async function run(c: BrowserContext, states: State[]) {
   for (const state of states) {
-    if ((only && !state.name.includes(only)) || turn++ % parts !== part - 1) continue
+    if (!chosen(state.name) || turn++ % parts !== part - 1) continue
     await look(c, state)
     if (state.press !== false && !process.env.LOOK) await press(c, state)
   }
@@ -650,6 +660,100 @@ async function watch() {
     },
   ])
 }
+// The same pages inside the simulated Discord window, with the edges a phone keeps free.
+async function discord() {
+  const { launch, close, url } = await import('./discord-window.ts')
+  const { client } = await import('./client.ts')
+  const windows = process.env.SIZES
+    ? sizes
+    : ([
+        [390, 844],
+        [320, 568],
+        [280, 500],
+        [844, 390],
+        [768, 1024],
+        [820, 620],
+        [1280, 720],
+        [480, 320],
+        [528, 527],
+        [340, 335],
+      ] as const)
+  const host = await launch('101', true, true, true, { flat: true, reduce: true })
+  const { page, frame } = host
+  const see = async (name: string) => {
+    if (!chosen(name)) return
+    for (const [width, height] of windows) {
+      await page.setViewportSize({ width, height })
+      const inner = page.frames()[1]
+      await inner.evaluate(
+        ([left, right, top, bottom]) => {
+          const style = document.documentElement.style
+          style.setProperty('--discord-safe-area-inset-left', left + 'px')
+          style.setProperty('--discord-safe-area-inset-right', right + 'px')
+          style.setProperty('--discord-safe-area-inset-top', top + 'px')
+          style.setProperty('--discord-safe-area-inset-bottom', bottom + 'px')
+        },
+        width > height * 1.45 && height < 600
+          ? [42, 24, 16, 12]
+          : height > 760
+            ? [0, 0, 48, 32]
+            : [0, 0, 16, 12],
+      )
+      await page.waitForTimeout(260)
+      for (const issue of await inspect(inner)) report(name + ' ' + width + '×' + height, issue)
+      if (shots) {
+        await page.screenshot({ path: `${shots}/${name}-${width}x${height}.png` })
+        pictures++
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForTimeout(260)
+  }
+  const shut = () => frame.locator('dialog .close').click()
+  try {
+    await frame.getByText(/authorization was cancelled/i).waitFor()
+    await see('discord-start')
+    await frame.getByRole('button', { name: 'Try again', exact: true }).click()
+    const code = await host.lobby()
+    await see('discord-lobby-alone')
+    const others = await Promise.all([1, 2, 3].map(() => client(url)))
+    for (const [i, name] of ['Kai', 'Nova with a long name'].entries())
+      await others[i].cmd('join', { code, name, avatar: i + 2 })
+    await frame.locator('.seat b', { hasText: 'Kai' }).waitFor()
+    await see('discord-lobby')
+    await page.setViewportSize({ width: 320, height: 568 })
+    await frame.locator('.compactRules').click()
+    await see('discord-options')
+    await shut()
+    await frame.locator('.invite').getByRole('button', { name: 'Share', exact: true }).click()
+    await see('discord-share')
+    await shut()
+    await frame.locator('.joinByCode').click()
+    await see('discord-join')
+    await shut()
+    for (const [name, button] of [
+      ['league', 'Leaderboard'],
+      ['settings', 'Settings'],
+      ['chat', 'Chat'],
+    ]) {
+      await frame.getByRole('button', { name: button }).first().click()
+      await frame.locator('dialog[open]').waitFor()
+      await see('discord-' + name)
+      await shut()
+    }
+    await frame.locator('.lobby .foot > .gold:enabled').click()
+    await frame.locator('.match').waitFor()
+    await see('discord-match')
+    await frame.getByRole('button', { name: 'React', exact: true }).click()
+    await see('discord-reactions')
+    await frame.locator('.trayBackdrop').click({ position: { x: 5, y: 5 } })
+    await frame.locator('header button').first().click()
+    await see('discord-leave')
+    for (const o of others) o.s.disconnect()
+  } finally {
+    await close()
+  }
+}
 async function admin() {
   const done = await table(['Aria', 'Kai'])
   await done[0].cmd('chat', { body: 'Hello from the lobby' })
@@ -723,7 +827,7 @@ async function admin() {
     },
   ])
 }
-const work: Record<Group, () => Promise<void>> = { solo, online, watch, admin }
+const work: Record<Group, () => Promise<void>> = { solo, online, watch, admin, discord }
 try {
   for (const g of wanted) await work[g]()
   console.log(

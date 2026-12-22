@@ -43,4 +43,4 @@ The die, the steps, the capture and their sounds share the times in `shared/timi
 - Winners, spectators and shared phones hear a fanfare at the end. The other players hear a short, calm tune.
 - A reaction that arrives while a dialog covers the board appears when the dialog closes, for up to 15 seconds.
 
-On browsers that support vibration, enable Haptics in Settings. The phone responds to your own actions and captures of your pieces. A chat or reaction tap cannot interrupt a capture pattern. Sound and haptics have separate switches.
+On browsers that support vibration, turn on Vibration in Settings. The phone responds to your own actions and captures of your pieces. A chat or reaction tap cannot interrupt a capture pattern. Sound and vibration have separate switches.

@@ -155,8 +155,10 @@ export function Chat({
   }
   return (
     <div className="chat">
-      <h2>Room chat</h2>
-      {turn}
+      <div className="chatHead">
+        <h2>Room chat</h2>
+        {turn}
+      </div>
       <small>{'Room members & moderators · Up to 7 days'}</small>
       <div
         className="messages"

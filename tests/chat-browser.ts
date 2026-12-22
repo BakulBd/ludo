@@ -50,7 +50,7 @@ try {
     await p.keyboard.press('Escape')
   }
   await a.locator('.lobbySeats > .tabs button').last().tap()
-  await a.locator('.lobby>.gold').tap()
+  await a.locator('.lobby .foot > .gold').tap()
   await Promise.all(pages.map((p) => p.locator('.match').waitFor()))
   await open(c)
   await write(c, 'Nice move! 👏')

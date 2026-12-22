@@ -712,7 +712,7 @@ dialog[open] section:has(.inviteLink) .nextSeat + h3 {
   min-width: 0;
 }
 @media (max-width: 360px) {
-  .app.activity.waiting .lobby > .gold svg {
+  .app.activity.waiting .foot > .gold svg {
     display: none;
   }
 }

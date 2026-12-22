@@ -659,9 +659,23 @@ a.pastPerson {
     font-size: 13px;
   }
 }
+/* On a phone the menu is one row that slides sideways and stays at the top. */
 @media (max-width: 640px) {
   .adminNav {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    position: sticky;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    margin-inline: -4px;
+    padding-right: 30px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0003);
+  }
+  .adminNav a {
+    flex-direction: row;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 13px;
+    font-size: 15px;
   }
   .admin > header h2 {
     flex: 0 1 auto;
@@ -692,9 +706,6 @@ a.pastPerson {
   }
 }
 @media (max-width: 380px) {
-  .adminNav a {
-    font-size: 12px;
-  }
   .admin > header h2 {
     font-size: 17px;
   }
@@ -896,7 +907,7 @@ a.pastPerson {
   flex: 1 1 220px;
   min-width: 0;
 }
-@media (max-width: 999px) {
+@media (min-width: 641px) and (max-width: 999px) {
   .navBadge {
     position: absolute;
     top: 3px;

@@ -15,7 +15,16 @@ export default defineConfig({
       '/socket.io': { target: 'http://localhost:3000', ws: true },
     },
   },
-  build: { chunkSizeWarningLimit: 1050 },
+  build: {
+    chunkSizeWarningLimit: 1050,
+    // The styles of the public pages (server/pages.ts) share the fonts of the game.
+    rolldownOptions: {
+      input: {
+        index: resolve(import.meta.dirname, 'index.html'),
+        pages: resolve(import.meta.dirname, 'src/pages.css'),
+      },
+    },
+  },
   plugins: [
     {
       name: 'orbit-offline',
@@ -51,7 +60,7 @@ export default defineConfig({
             .filter(
               (n) =>
                 n.startsWith('assets/') &&
-                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese|latin-ext)-|^assets\/(admin-|discord-|diagnostics-)/.test(
+                !/-(devanagari|cyrillic|cyrillic-ext|vietnamese|latin-ext)-|^assets\/(admin-|discord-|diagnostics-|pages-)/.test(
                   n,
                 ),
             )

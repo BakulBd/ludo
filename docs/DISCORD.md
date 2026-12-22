@@ -12,11 +12,11 @@ On 19 December 2026 the real Activity was started from the direct link in Discor
 
 ## Spectators and invitations
 
-In **Join by code**, enter a code or link and choose **Watch match** to leave the current lobby and watch another room. If the target room cannot be opened, the old seat stays. New visitors can watch from the Activity when a match has started or the room is full. A reload uses a temporary marker tied to that person, room and Activity. A spectator's Rich Presence never shows a room code or a player seat.
+Under **Join another room**, enter a code or link and choose **Watch match** to leave the current lobby and watch another room. If the target room cannot be opened, the old seat stays. New visitors can watch from the Activity when a match has started or the room is full. A reload uses a temporary marker tied to that person, room and Activity. A spectator's Rich Presence never shows a room code or a player seat.
 
 Spectators can send reactions. These rise from the edge of the board with an eye badge, so they never look like a player's own. Up to three per person every four seconds and eight per room every four seconds are shown. Room chat stays with the players and moderators.
 
-Tap a player's card to see the board from their side. Tap again to go back. The eye button has the spectator link. **Copy link** follows browser permissions. Without permission, select the text to copy it, or open it in a browser. **Invite Friends** uses Discord's own invitation window. After joining a different web room, it shows that room's link.
+Tap a player's card to see the board from their side. Tap again to go back. The eye button has the spectator link. **Share** offers the private link. **Copy link** follows browser permissions. Without permission, select the text to copy it, or open it in a browser. **Invite Friends** uses Discord's own invitation window. After joining a different web room, it shows that room's link.
 
 ## Production settings
 
@@ -49,10 +49,10 @@ Play free 3D Ludo with 2–4 players. Start a private Classic or 2v2 game, invit
 
 ```markdown
 ## Bring friends to the same board
-Open Orbit Ludo in Discord and choose **Invite Friends**, or share a private link with someone playing on the web. Already have a room? Choose **Join by code** and paste the code or invite link.
+Open Orbit Ludo in Discord and choose **Invite Friends**, or share a private link with someone playing on the web. Already have a room? Choose **Join another room** and paste the code or invite link.
 
 ## Choose your match
-Play Classic with two to four players or team up for 2v2. Check the rules in the lobby. When your color lights up, tap the die and then a glowing piece.
+Play Classic with two to four players or team up for 2v2. Check the rules in the lobby. When your color lights up, tap the die and then a piece.
 
 ## Watch with friends
 Open a spectator link or choose **Watch match** with a room code. Up to 32 spectators can follow the board and reactions. Room chat stays with the players. Keep your links private.
@@ -124,7 +124,7 @@ Short-lived tickets stay in memory. After a restart the SDK verifies permission 
 
 - Two to four people in the same Activity are seated together automatically. With four, the host can choose Classic or 2v2. If the host disconnects, the usual 60-second window and bot rules apply.
 - Invite Friends in the lobby opens Discord's dialog in channels that allow it. In a DM, with limited permissions or in a private browser room, copy the link instead. Anyone who receives the link can join while the room is open. [Discord invites](https://docs.discord.com/developers/activities/development-guides/user-actions)
-- **Join by code** is next to **Invite Friends**. Enter the six-character room code or an invitation link. If the new room cannot be joined, the old seat stays. Everyone else can continue in the original room. On small screens, **Rules** opens the rules and host settings.
+- **Join another room** is below **Invite Friends**. The code and the **Share** button have a row of their own. Enter the six-character room code or an invitation link. If the new room cannot be joined, the old seat stays. Everyone else can continue in the original room. On small screens, **Options** opens the rules and host settings.
 - Names and pictures come from Discord. The browser keeps its own name and avatar. A Discord user gets one seat per room. Separate web guests are never matched to a Discord identity automatically.
 - When everyone closes the Activity, Discord may create a new instance at the next launch. Keep the code of a running room. While the room is active, the same Discord identity can rejoin with it.
 
@@ -151,7 +151,7 @@ Use limited voice and text channels in a private test server. Start with the own
 | --- | --- |
 | Identity and game | `server/discord.ts`, `server/service.ts`, `shared/discord.ts`, `shared/protocol.ts` |
 | Web and Activity | `web/src/discord.ts`, `main.tsx`, `layout.ts`, `match.css`, `avatar.tsx`, `chat.tsx`, `admin.tsx`, `style.css`, `mobile.css`, `finish.css`, `web/vite.config.ts` |
-| Public pages | `server/pages.ts`, `web/public/pages.css`, `robots.txt`, `sitemap.xml` |
+| Public pages | `server/pages.ts`, `web/src/pages.css`, `shared/how.ts`, `robots.txt`, `sitemap.xml` |
 | Build and deploy | `package.json`, `package-lock.json`, `.env.example`, both Compose files, `deploy/vps/env.example`, `deploy/package.sh`, `deploy/verify-discord.mjs`, `.github/workflows/ci.yml` |
 | Tests | `tests/discord.test.ts`, `discord-fixture.ts`, `discord-browser.ts`, `client.ts`, `flow.ts`, `smoke.mjs` |
 | Guides and pictures | `README.md`, `docs/QA.md`, `docs/DISCORD.md`, `docs/discord/`, `docs/screenshots/discord-*.png` |
@@ -162,6 +162,6 @@ Use limited voice and text channels in a private test server. Start with the own
 
 **Home → Go home → Play new game** creates a new lobby. **Return to Activity** goes back to the original table. You can also open another table when the room is full or the match has started.
 
-- If players are still at the original table, send the code or link from the new lobby's **Share room**. Friends enter it under **Join by code**. Direct Discord invitations always go to the original table.
+- If players are still at the original table, send the code or link from the new lobby's **Share room**. Friends enter it under **Join another room**. Direct Discord invitations always go to the original table.
 - When everyone has left the table themselves, the first new game becomes Discord's main table. If someone only lost their connection, the earlier table keeps its invitation.
 - When you leave an active match, a bot can play in your place. Keep the code or link to return to a private room.

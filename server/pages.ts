@@ -1,8 +1,12 @@
 import type { Express } from 'express'
 import { installLink, launchLink, website } from '../shared/discord.ts'
+import { steps } from '../shared/how.ts'
+import { built } from './assets.ts'
 
 const contact = 'https://www.bakul.tech/contact'
 type Section = [title: string, body: string]
+// Privacy and Terms carry the date of their last change.
+const revised = '22 December 2026'
 export function publicPages(app: Express) {
   // Static copy only. Never interpolate a Host header, invite, query value or user data.
   app.get(['/terms', '/privacy', '/discord', '/guide'], (req, res) => {
@@ -86,15 +90,15 @@ export function publicPages(app: Express) {
       ],
       [
         'Meet at one board',
-        'Allow profile identification and activity status. The Activity opens a shared table. Choose Invite Friends to bring friends in. To switch tables, choose Join by code and paste a room code or a private link.',
+        'Allow profile identification and activity status. The Activity opens a shared table. Choose Invite Friends to bring friends in. To switch tables, choose Join another room and paste a room code or a private link.',
       ],
       [
         'Start a new table',
-        'Choose Home, then Go home and Play new game. If others are still playing, use Share room to send friends the new code or link. They can paste it into Join by code. Return to Activity takes you back to the shared table.',
+        'Choose Home, then Go home and Play new game. If others are still playing, use Share room to send friends the new code or link. They can paste it under Join another room. Return to Activity takes you back to the shared table.',
       ],
       [
         'Choose your game',
-        'Play Classic with 2–4 people or pair up for 2v2. On your turn, tap the die and then a glowing piece.',
+        'Play Classic with 2–4 people or pair up for 2v2. On your turn, tap the die and then a piece.',
       ],
       [
         'Watch a live match',
@@ -119,7 +123,7 @@ export function publicPages(app: Express) {
       ],
       [
         'What if the Discord invite fails?',
-        'Open Orbit Ludo in the same Discord Activity. Use Invite Friends in the lobby, or Join by Code to reach a different table. If a room is full, ask for a watch link. If disconnected, return with the same account. On the web, reopen the same browser profile.',
+        'Open Orbit Ludo in the same Discord Activity. Use Invite Friends in the lobby, or Join another room to reach a different table. If a room is full, ask for a watch link. If disconnected, return with the same account. On the web, reopen the same browser profile.',
       ],
       [
         'Playing on one phone',
@@ -139,6 +143,15 @@ export function publicPages(app: Express) {
         'Tap the trophy for the last seven days of friendly online results. Classic uses 4 pieces per player. For a shorter game, the host can choose Sprint in the lobby. Sprint uses 2 pieces each. All 2v2 results appear under Teams, including Sprint. Each player must roll at least once. A missed turn or reconnect is fine. A win earns three points for each winner. In ranked Classic or Sprint, other players earn one point per opponent below them. Players with equal points and wins share a rank. A shared first place in 2v2 gives both partners the gold badge.',
       ])
     const sections = rules ? play : how ? guide : path === '/privacy' ? privacy : terms
+    const legal = !rules && !how
+    // Pictures of the real board, the same as in the help window of the game.
+    const lesson = steps()
+      .map(({ key, title, text }) => {
+        const picture = built(key, 'webp')
+        return `<li>${picture ? `<img src="${picture}" width="480" height="360" alt="" loading="lazy">` : ''}<div><h3>${title}</h3><p>${text}</p></div></li>`
+      })
+      .join('')
+    const styles = built('pages', 'css')
     const desc = rules
       ? 'Learn how to start a private Ludo game, capture pairs, play 2v2, reconnect and invite friends on Discord. Includes an example and Sprint rules.'
       : how
@@ -154,7 +167,7 @@ export function publicPages(app: Express) {
         'Cache-Control': 'public, max-age=300',
         'Content-Language': 'en',
         'Content-Security-Policy':
-          "default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       })
       .type('html').send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -176,10 +189,10 @@ export function publicPages(app: Express) {
 <meta name="twitter:title" content="${socialTitle} · Orbit Ludo"><meta name="twitter:description" content="${desc}">
 <meta name="twitter:image" content="${website}/preview.jpg"><meta name="twitter:image:alt" content="${imageAlt}">
 <meta name="theme-color" content="#0c0c29">
-<link rel="icon" href="/orbit.svg"><link rel="apple-touch-icon" sizes="1024x1024" href="/orbit_ludo.png"><link rel="stylesheet" href="/pages.css"></head>
-<body><header><a href="/"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a></header>
-<main>${how ? `<video class="cover" width="640" height="360" muted controls playsinline preload="none" poster="/preview.jpg" aria-label="Orbit Ludo gameplay preview" src="/preview.mp4"></video>` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">Play on Discord ↗</a><a class="install" href="${installLink}">Add to Discord</a></div>` : `<small>Effective 22 December 2026</small>`}
-${sections.map(([heading, copy], i) => `<section><h2><span aria-hidden="true">0${i + 1}</span>${heading}</h2><p>${copy}</p></section>`).join('')}
-</main><nav><a href="/">Play on web</a><a href="/guide">How to play</a><a href="/discord">Discord</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></body></html>`)
+<link rel="icon" href="/orbit.svg"><link rel="apple-touch-icon" sizes="1024x1024" href="/orbit_ludo.png">${styles ? `<link rel="stylesheet" href="${styles}">` : ''}</head>
+<body><header><a class="logo" href="/"><img src="/orbit.svg" alt="" width="40" height="40">Orbit <b>Ludo</b></a><a class="play" href="/">Play now</a></header>
+<main>${how ? `<video class="cover" width="640" height="360" muted controls playsinline preload="none" poster="/preview.jpg" aria-label="Orbit Ludo gameplay preview" src="/preview.mp4"></video>` : ''}<h1>${title}</h1><p>${desc}</p>${how ? `<div class="launch"><a class="cta" href="${launchLink}">Play on Discord ↗</a><a class="install" href="${installLink}">Add to Discord</a></div>` : legal ? `<small>Effective ${revised}</small><nav class="contents" aria-label="On this page"><ol>${sections.map(([heading], i) => `<li><a href="#s${i + 1}">${heading}</a></li>`).join('')}</ol></nav>` : `<ol class="steps">${lesson}</ol>`}
+${sections.map(([heading, copy], i) => `<section id="s${i + 1}"><h2>${legal ? `<span aria-hidden="true">${i + 1}</span>` : ''}${heading}</h2><p>${copy}</p></section>`).join('')}
+</main><nav aria-label="More pages"><a href="/">Play on web</a><a href="/guide">How to play</a><a href="/discord">Discord</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></body></html>`)
   })
 }

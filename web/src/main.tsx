@@ -3,6 +3,7 @@ import { shownPlace } from './home-labels.tsx'
 import { Medal } from './medal.tsx'
 import { AudienceList, inLine, LineNote, listNames, NextSeat } from './audience.tsx'
 import { NameSwitch, type Face } from './nameplate.tsx'
+import { HowTo } from './how-to.tsx'
 import { askToNotify, callBack, canNotify, clearCall, keepAwake } from './attention.ts'
 import { Champions, Countdown, OtherPlaces } from './results.tsx'
 import { divisionFor, placeLabel } from '../../shared/standings.ts'
@@ -32,7 +33,6 @@ import {
   EyeOff,
   ShieldCheck,
   Sparkles,
-  Star,
   Gamepad2,
   Grid3X3,
   Smartphone,
@@ -47,7 +47,6 @@ import {
   VolumeX,
   Download,
   Ellipsis,
-  Flag,
   ShieldAlert,
   Settings,
   Plus,
@@ -142,6 +141,8 @@ import './mobile.css'
 import './finish.css'
 import './spectators.css'
 import './match.css'
+import './windows.css'
+import './home.css'
 
 // Some embedded and privacy browsers block storage even on property access.
 function readSetting(key: string) {
@@ -271,6 +272,10 @@ function Modal({ close, children, label }: { close: () => void; children: ReactN
       onClose={close}
       onClick={(e) => {
         if (e.target === ref.current) close()
+      }}
+      // The title keeps its place, and gets a background once text runs below it.
+      onScroll={(e) => {
+        if (e.target === ref.current) ref.current.classList.toggle('scrolled', ref.current.scrollTop > 4)
       }}
     >
       <section>
@@ -1632,16 +1637,12 @@ function App() {
       <Pencil onClick={() => document.getElementById('nick')?.focus()} size={18} />
     </div>
   )
-  type Switch = [Exclude<Pref, 'flat' | 'top'>, string]
-  const options: Switch[] = [
-    ['preview', 'Preview before moving'],
-    ['auto', 'Auto-move a single choice'],
-    ['alert', 'Alert me on my turn'],
-    ['reduce', 'Reduce motion'],
-    // Browsers without the Vibration API (Safari on iPhone) would show a switch that does nothing.
-    ...(('vibrate' in navigator ? [['vibrate', 'Haptics']] : []) as Switch[]),
-    ['showFps', 'Show FPS'],
-  ]
+  const choice = (key: Exclude<Pref, 'flat' | 'top'>, label: string) => (
+    <label>
+      {label}
+      <input type="checkbox" checked={opt[key]} onChange={() => toggle(key)} />
+    </label>
+  )
   const advanced: [keyof Rules, string][] = [
     ['sprint', 'Sprint · 2 pieces per player'],
     ['pairs', 'Match stack size to capture'],
@@ -1899,10 +1900,10 @@ function App() {
         : chosen
           ? 'Tap Move to confirm'
           : moving(g) !== me
-            ? 'Move your partner’s ' + color(moving(g)) + ' piece'
+            ? 'Tap a ' + color(moving(g)) + ' piece'
             : forced && opt.auto
               ? ''
-              : 'Tap a glowing piece'
+              : 'Tap a piece'
   const dieButton = (
     <button
       data-corner={away ? corner(displayed) : undefined}
@@ -1949,9 +1950,7 @@ function App() {
     <div className={'hint' + (watching ? ' follow' : '')} role="status">
       {watching
         ? lastTold.current ||
-          (perspective === undefined
-            ? 'Tap a player to turn the board to their side'
-            : 'Waiting for the first roll')
+          (perspective === undefined ? 'Tap a player to see their side' : 'Waiting for the first roll')
         : animating
           ? ''
           : last?.kind === 'move' && last.to === 56 && g.ranks.includes(last.color)
@@ -2032,7 +2031,7 @@ function App() {
   const spectate = (target?: string) => void act('spectate', { code: target, fromCode: r?.code, ...face })
   const watchLabel = 'Watch match'
   const audienceLabel = 'Spectators'
-  const joinLabel = 'Join by code'
+  const joinLabel = r ? 'Join another room' : 'Join by code'
   const roomForm = embedded && (
     <form
       className="roomCode"
@@ -2285,7 +2284,7 @@ function App() {
               )}
             </>
           ) : (
-            <button className="guide" onClick={() => setModal('help')}>
+            <button className="guide" aria-label={how} onClick={() => setModal('help')}>
               <BookOpen />
               {how}
             </button>
@@ -2554,6 +2553,7 @@ function App() {
                   </button>
                   <button
                     className="joinByCode"
+                    title={joinLabel}
                     disabled={!online || busy}
                     onClick={() => {
                       setCode('')
@@ -2561,8 +2561,8 @@ function App() {
                       setModal('roomCode')
                     }}
                   >
-                    <LogIn size={18} />
-                    {joinLabel}
+                    <LogIn size={16} />
+                    <span>{joinLabel}</span>
                   </button>
                 </div>
               ) : (
@@ -2588,11 +2588,23 @@ function App() {
                   {r.code}
                   {notice === codeCopied ? <Check className="copyDone" /> : <Copy />}
                 </button>
-                <button aria-label="Copy link" onClick={() => copy(watching ? viewerLink : invite)}>
-                  {notice === linkCopied ? <Check className="copyDone" /> : <Link2 />}
-                  {notice === linkCopied ? 'Copied!' : 'Copy link'}
-                </button>
-                {icon('Share', <Share2 />, share)}
+                {/* In Discord the large button invites, and Share has the link for everybody else. */}
+                {embedded ? (
+                  (watching || r.activityRoom) && (
+                    <button onClick={share}>
+                      <Share2 />
+                      Share
+                    </button>
+                  )
+                ) : (
+                  <>
+                    <button aria-label="Copy link" onClick={() => copy(watching ? viewerLink : invite)}>
+                      {notice === linkCopied ? <Check className="copyDone" /> : <Link2 />}
+                      {notice === linkCopied ? 'Copied!' : 'Copy link'}
+                    </button>
+                    {icon('Share', <Share2 />, share)}
+                  </>
+                )}
               </div>
               <div className="tabs">
                 {[false, true].map((t) => (
@@ -2638,7 +2650,7 @@ function App() {
                           {team ? ' · ' + (i % 2 ? 'B' : 'A') : ''}{' '}
                           {p &&
                             p.bot === undefined &&
-                            '· ' + (!p.online ? 'Reconnecting' : i === me ? 'You' : 'Online')}
+                            (!p.online ? '· Reconnecting' : i === me && !watching ? '· You' : '')}
                         </small>
                       </span>
                     </button>
@@ -2649,32 +2661,36 @@ function App() {
               {seatTools}
             </div>
             <div className="lobbyRules">{lobbyRules}</div>
-            {embedded && (
-              <button className="compactRules" aria-label="Options" onClick={() => setModal('roomRules')}>
-                <SlidersHorizontal size={16} />
-                Options
-              </button>
-            )}
-            {watching ? (
-              nextSeat()
-            ) : (
-              <button
-                className="gold"
-                disabled={!host || wait || disabled}
-                onClick={() => act(need > 0 ? 'computer' : 'start', need > 0 ? { open: true, level: 1 } : {})}
-              >
-                {host && !wait && (need > 0 ? <Bot /> : <Play />)}
-                {!host
-                  ? 'Waiting for the host to start'
-                  : wait
-                    ? 'Waiting for reconnection'
-                    : need > 0
-                      ? team && countOnline > 1
-                        ? 'Fill with computers'
-                        : 'Play with computers'
-                      : 'Start game · ' + countOnline + ' players'}
-              </button>
-            )}
+            <div className="foot">
+              {embedded && (
+                <button className="compactRules" aria-label="Options" onClick={() => setModal('roomRules')}>
+                  <SlidersHorizontal size={16} />
+                  Options
+                </button>
+              )}
+              {watching ? (
+                nextSeat()
+              ) : (
+                <button
+                  className="gold"
+                  disabled={!host || wait || disabled}
+                  onClick={() =>
+                    act(need > 0 ? 'computer' : 'start', need > 0 ? { open: true, level: 1 } : {})
+                  }
+                >
+                  {host && !wait && (need > 0 ? <Bot /> : <Play />)}
+                  {!host
+                    ? 'Waiting for the host'
+                    : wait
+                      ? 'Waiting for reconnection'
+                      : need > 0
+                        ? team && countOnline > 1
+                          ? 'Fill with computers'
+                          : 'Play with computers'
+                        : 'Start game · ' + countOnline + ' players'}
+                </button>
+              )}
+            </div>
           </main>
         ) : (
           <main className="match">
@@ -2785,8 +2801,14 @@ function App() {
                     <b className="turnColor">
                       {marks[displayed]} <span className="srOnly">{color(displayed)}</span>
                     </b>
-                    <span>{title}</span>
+                    <span data-name>{title}</span>
                     {prompt && <em>{prompt}</em>}
+                    {/* Small windows have no line of their own for the last roll and move. */}
+                    {watching && (
+                      <em className="told" data-name aria-hidden="true">
+                        {lastTold.current}
+                      </em>
+                    )}
                     {!local && <strong className={seconds <= 5 ? 'urgent' : ''}>{seconds}s</strong>}
                   </div>
                   <Fx game={g} name={name} you={you} reduce={opt.reduce} offset={offset.current} />
@@ -2811,7 +2833,16 @@ function App() {
                             onClick={() => tap(t)}
                           >
                             <span>{position < 0 ? <Plus size={18} /> : marks[moving(g)]}</span>
-                            {label && !compact ? label : t + 1}
+                            {!label || compact ? (
+                              t + 1
+                            ) : position < 0 ? (
+                              <span className="word">Bring out</span>
+                            ) : (
+                              <>
+                                <span className="word">Move</span>
+                                {g.die}
+                              </>
+                            )}
                           </button>
                         )
                       })}
@@ -2983,7 +3014,7 @@ function App() {
             <div className="inviteSheet">
               <h2>{modal === 'links' ? 'Share room' : audienceLabel}</h2>
               {modal === 'links' && embedded && !r.activityRoom && (
-                <p>In Discord, friends can select Join by code and paste this code or link.</p>
+                <p>In Discord, friends can choose Join another room and paste this code or link.</p>
               )}
               {modal === 'audience' && (
                 <>
@@ -3131,16 +3162,18 @@ function App() {
                   </button>
                 ))}
               </div>
-              <button
-                className="gold"
-                disabled={disabled || !nick.trim()}
-                onClick={() => {
-                  remember('avatar', avatar)
-                  void act('profile', { name: nick.trim(), avatar })
-                }}
-              >
-                Save
-              </button>
+              <div className="foot">
+                <button
+                  className="gold"
+                  disabled={disabled || !nick.trim()}
+                  onClick={() => {
+                    remember('avatar', avatar)
+                    void act('profile', { name: nick.trim(), avatar })
+                  }}
+                >
+                  Save
+                </button>
+              </div>
             </>
           ) : modal === 'local' || modal === 'cpu' ? (
             <LocalSetup
@@ -3287,63 +3320,7 @@ function App() {
           ) : modal === 'help' ? (
             <>
               <h2>{how}</h2>
-              <div className="guideSections">
-                {!embedded && (
-                  <a href="/guide" target="_blank" rel="noopener">
-                    Read the rules and examples
-                  </a>
-                )}
-                <h3>
-                  <Dices /> Roll and move
-                </h3>
-                <p>
-                  Invite 1–3 friends. By default, if your first two rolls miss six, your third is a six. Tap
-                  the die to roll. Get a six to bring a piece out. Move clockwise and get all four home with
-                  exact rolls.
-                </p>
-                <p>
-                  Tap a glowing piece to move it. Turn on Preview before moving in Settings to see the path
-                  first.
-                </p>
-                <h3>
-                  <Star /> Safe squares and captures
-                </h3>
-                <p>
-                  Stars are safe. Capture a lone rival by landing on it. You can land on a pair. A second
-                  friendly piece arriving there captures both. A stack of three needs three attackers.
-                  Partners count together. A six, capture or finish earns one bonus. The third six is lost.
-                  After first place, the others play for rank.
-                </p>
-                <h3>
-                  <UsersRound /> Teams
-                </h3>
-                <p>
-                  Opposite colors are partners and cannot capture one another. Finish your pieces, then help
-                  your partner. Bring home eight pieces as a team, or four in Sprint.
-                </p>
-                <h3>
-                  <Smartphone /> {'Pass & play'}
-                </h3>
-                <p>
-                  Sharing a phone? Tap the die beside your name. The board stays still. Tap a glowing piece
-                  and, if Preview is on, tap the marked destination to confirm.
-                </p>
-                <p>Use Home to save and leave. Choose Resume local on this device to continue.</p>
-                <h3>
-                  <Flag /> Mute or report
-                </h3>
-                <p>
-                  Online, tap a player’s card or their picture in the chat. You can mute them for yourself or
-                  report them to the staff.
-                </p>
-                <h3>
-                  <Bot /> vs Computer
-                </h3>
-                <p>
-                  Play vs Computer works offline. Choose Easy, Normal or Hard, and switch any seat between a
-                  person and the computer.
-                </p>
-              </div>
+              <HowTo rules={r?.rules ?? g?.rules} guide={!embedded} />
               <button className="back" onClick={() => setModal('')}>
                 <Check size={18} />
                 Got it
@@ -3352,90 +3329,111 @@ function App() {
           ) : (
             <>
               <h2>Settings</h2>
-              {!(local && g) && diceStyles}
-              <h3 className="preferenceTitle">
-                <Gamepad2 size={20} />
-                Play and display
-              </h3>
               <div className="preferences">
-                <div className="boardModes" role="group" aria-label="Board view">
-                  {(['angled', 'top', 'flat'] as const).map((mode) => (
-                    <button
-                      type="button"
-                      key={mode}
-                      disabled={!canRender3D && mode !== 'flat'}
-                      aria-pressed={boardMode === mode}
-                      onClick={() => chooseView(mode)}
-                    >
-                      {mode === 'angled' ? <Layers /> : mode === 'top' ? <Grid3X3 /> : <Smartphone />}
-                      {views[mode]}
-                    </button>
-                  ))}
-                </div>
-                {(!canRender3D || lost3D) && (
-                  <small role="status">
-                    {offlineLite
-                      ? 'Connect to load 3D.'
-                      : lost3D
-                        ? '3D stopped and will return by itself. Choose a 3D view to try now.'
-                        : 'This browser supports the 2D board only.'}
-                  </small>
-                )}
-                {boardMode !== 'flat' && (
-                  <>
-                    <h4 id="graphicsTitle">Graphics</h4>
-                    <div className="boardModes" role="group" aria-labelledby="graphicsTitle">
-                      {graphicsModes.map((mode) => (
-                        <button
-                          type="button"
-                          key={mode}
-                          aria-pressed={opt.graphics === mode}
-                          onClick={() => saveOptions({ ...opt, graphics: mode })}
-                        >
-                          {mode === 'auto' ? <Sparkles /> : mode === 'ultra' ? <Gem /> : <BatteryCharging />}
-                          {graphicsNames[mode]}
-                        </button>
-                      ))}
-                    </div>
-                    <small role="status">
-                      {plan.why
-                        ? 'Quality is reduced for now and returns by itself.'
-                        : opt.graphics === 'auto'
-                          ? 'Best quality. Eases off only if the device gets hot or slow.'
-                          : opt.graphics === 'ultra'
-                            ? 'Full quality even when warm. May use more battery and heat.'
-                            : 'Simple graphics at 30 fps for longer play.'}
-                    </small>
-                    {best > 60 && opt.graphics !== 'saver' && (
-                      <>
-                        <h4 id="smoothTitle">Smoothness</h4>
-                        <div className="boardModes" role="group" aria-labelledby="smoothTitle">
-                          {offeredRates(best).map((fps) => (
-                            <button
-                              type="button"
-                              key={fps}
-                              aria-pressed={Math.min(opt.fps, best) === fps}
-                              onClick={() => saveOptions({ ...opt, fps })}
-                            >
-                              {fps} fps
-                            </button>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                  </>
-                )}
-                <label>
-                  Sound
-                  <input type="checkbox" checked={!opt.mute} onChange={() => toggle('mute')} />
-                </label>
-                {options.map(([key, label]) => (
-                  <label key={key}>
-                    {label}
-                    <input type="checkbox" checked={opt[key]} onChange={() => toggle(key)} />
+                <div>
+                  <h3>
+                    <Volume2 aria-hidden="true" />
+                    Sound and alerts
+                  </h3>
+                  <label>
+                    Sound
+                    <input type="checkbox" checked={!opt.mute} onChange={() => toggle('mute')} />
                   </label>
-                ))}
-                {online && <NameSwitch face={face} />}
+                  {/* Browsers without the Vibration API (Safari on iPhone) would show a switch that does nothing. */}
+                  {'vibrate' in navigator && choice('vibrate', 'Vibration')}
+                  {choice('alert', 'Alert me on my turn')}
+                </div>
+                <div>
+                  <h3>
+                    <Gamepad2 aria-hidden="true" />
+                    Game
+                  </h3>
+                  {!(local && g) && diceStyles}
+                  {choice('preview', 'Preview before moving')}
+                  {choice('auto', 'Auto-move a single choice')}
+                  {online && <NameSwitch face={face} />}
+                </div>
+                <div>
+                  <h3>
+                    <Layers aria-hidden="true" />
+                    Display
+                  </h3>
+                  <div className="boardModes" role="group" aria-label="Board view">
+                    {(['angled', 'top', 'flat'] as const).map((mode) => (
+                      <button
+                        type="button"
+                        key={mode}
+                        disabled={!canRender3D && mode !== 'flat'}
+                        aria-pressed={boardMode === mode}
+                        onClick={() => chooseView(mode)}
+                      >
+                        {mode === 'angled' ? <Layers /> : mode === 'top' ? <Grid3X3 /> : <Smartphone />}
+                        {views[mode]}
+                      </button>
+                    ))}
+                  </div>
+                  {(!canRender3D || lost3D) && (
+                    <small role="status">
+                      {offlineLite
+                        ? 'Connect to load 3D.'
+                        : lost3D
+                          ? '3D stopped and will return by itself. Choose a 3D view to try now.'
+                          : 'This browser supports the 2D board only.'}
+                    </small>
+                  )}
+                  {boardMode !== 'flat' && (
+                    <>
+                      <h4 id="graphicsTitle">Graphics</h4>
+                      <div className="boardModes" role="group" aria-labelledby="graphicsTitle">
+                        {graphicsModes.map((mode) => (
+                          <button
+                            type="button"
+                            key={mode}
+                            aria-pressed={opt.graphics === mode}
+                            onClick={() => saveOptions({ ...opt, graphics: mode })}
+                          >
+                            {mode === 'auto' ? (
+                              <Sparkles />
+                            ) : mode === 'ultra' ? (
+                              <Gem />
+                            ) : (
+                              <BatteryCharging />
+                            )}
+                            {graphicsNames[mode]}
+                          </button>
+                        ))}
+                      </div>
+                      <small role="status">
+                        {plan.why
+                          ? 'Quality is reduced for now and returns by itself.'
+                          : opt.graphics === 'auto'
+                            ? 'Best quality. Eases off only if the device gets hot or slow.'
+                            : opt.graphics === 'ultra'
+                              ? 'Full quality even when warm. May use more battery and heat.'
+                              : 'Simple graphics at 30 fps for longer play.'}
+                      </small>
+                      {best > 60 && opt.graphics !== 'saver' && (
+                        <>
+                          <h4 id="smoothTitle">Smoothness</h4>
+                          <div className="boardModes" role="group" aria-labelledby="smoothTitle">
+                            {offeredRates(best).map((fps) => (
+                              <button
+                                type="button"
+                                key={fps}
+                                aria-pressed={Math.min(opt.fps, best) === fps}
+                                onClick={() => saveOptions({ ...opt, fps })}
+                              >
+                                {fps} fps
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </>
+                  )}
+                  {choice('reduce', 'Reduce motion')}
+                  {choice('showFps', 'Show FPS')}
+                </div>
               </div>
               {r && (
                 <div className="matchRules">

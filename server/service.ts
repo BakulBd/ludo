@@ -14,6 +14,7 @@ import { webSource, type Arrival } from '../shared/source.ts'
 import { monitor } from './monitor.ts'
 import { diceDefaults, subject, uniform } from './dice-defaults.ts'
 import { publicPages } from './pages.ts'
+import { assets, built, files } from './assets.ts'
 import { choose } from './bot.ts'
 import { choose as best, computerNames } from '../shared/ai.ts'
 import { activityOrigin } from '../shared/discord.ts'
@@ -23,7 +24,7 @@ import { createServer } from 'node:http'
 import type { Socket } from 'node:net'
 import { DatabaseSync } from 'node:sqlite'
 import { randomInt, randomBytes, randomUUID, createHash } from 'node:crypto'
-import { mkdirSync, existsSync, readdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { parseCookie, stringifySetCookie } from 'cookie'
 import { Server } from 'socket.io'
@@ -756,8 +757,6 @@ export function service(
     res.json({ mode: r.mode, size: r.players.filter(human).length, started: !!r.game })
   })
   // Vite fingerprints these files. HTML and the service worker must still revalidate.
-  const assets = resolve('web/dist/assets')
-  const files = new Set(existsSync(assets) ? readdirSync(assets) : [])
   const cache = { immutable: true, maxAge: '1y' }
   app.get('/assets/*file', (req, res, next) => {
     const name = req.path.slice('/assets/'.length)
@@ -774,6 +773,18 @@ export function service(
   app.use('/assets', express.static(assets, cache))
   // Links to the former Bangla page still open the game.
   app.get(['/bn', '/bn.html'], (_req, res) => res.redirect(301, '/'))
+  // The picture on the home page starts to load together with the code. Discord has no such page.
+  const early = [
+    [640, 'max-width: 600px'],
+    [1280, 'min-width: 600.1px'],
+  ].flatMap(([width, screen]) => {
+    const file = built('board-' + width, 'webp')
+    return file ? [`<${file}>; rel=preload; as=image; media="(${screen})"`] : []
+  })
+  app.get('/', (req, res, next) => {
+    if (early.length && !req.query.frame_id) res.append('Link', early)
+    next()
+  })
   app.use(express.static(resolve('web/dist')))
   app.get('/r/:code', (_req, res) => res.sendFile(resolve('web/dist/index.html')))
   const io = new Server(http, {

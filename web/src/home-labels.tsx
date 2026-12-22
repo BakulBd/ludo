@@ -1,12 +1,11 @@
 import { marks, type Game } from '../../shared/game.ts'
 import { placeOf } from '../../shared/standings.ts'
+import { boardSpan, boardTilt } from './layout.ts'
 import { Medal } from './medal.tsx'
 import './home-labels.css'
 
 // Keep positions in board units. The camera uses an orthographic projection.
 // The label stays upright when a spectator changes their viewing seat.
-export const boardTilt = 0.26
-export const boardSpan = 16.2
 export function homeCenter(corner: number, sprint: boolean, flat: boolean, top: boolean) {
   const span = flat ? 16 : boardSpan
   const angle = flat || top ? 0 : boardTilt

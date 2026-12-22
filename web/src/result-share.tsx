@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { writeClipboard } from './invite.tsx'
-import { Copy, Download, Share2 } from 'lucide-react'
+import { Check, Copy, Download, Share2 } from 'lucide-react'
 import { ally, colors, marks, type Game } from '../../shared/game.ts'
 import { topCapturer } from './results.tsx'
 import { website } from '../../shared/discord.ts'
@@ -134,32 +134,6 @@ export function ResultShare({ game, embedded }: { game: Game; embedded: boolean 
       <h2>Share your result</h2>
       {card && <img src={card.url} alt={title} width={1200} height={630} />}
       <p>Only colors, captures and the public game link are shared.</p>
-      {card &&
-        !embedded &&
-        (native ? (
-          <button
-            className="gold"
-            onClick={async () => {
-              try {
-                await navigator.share(data)
-              } catch (e) {
-                if ((e as Error).name !== 'AbortError') show(true)
-              }
-            }}
-          >
-            <Share2 size={18} />
-            Share card
-          </button>
-        ) : (
-          <a className="gold" download={card.file.name} href={card.url}>
-            <Download size={18} />
-            Save card
-          </a>
-        ))}
-      <button className={embedded ? 'gold' : 'back'} onClick={copyResult}>
-        <Copy size={17} />
-        {'Copy result & link'}
-      </button>
       {manual && (
         <textarea
           rows={3}
@@ -169,7 +143,37 @@ export function ResultShare({ game, embedded }: { game: Game; embedded: boolean 
           value={text}
         />
       )}
-      {status && <small role="status">{status}</small>}
+      <div className="foot">
+        {card &&
+          !embedded &&
+          (native ? (
+            <button
+              className="gold"
+              onClick={async () => {
+                try {
+                  await navigator.share(data)
+                } catch (e) {
+                  if ((e as Error).name !== 'AbortError') show(true)
+                }
+              }}
+            >
+              <Share2 size={18} />
+              Share card
+            </button>
+          ) : (
+            <a className="gold" download={card.file.name} href={card.url}>
+              <Download size={18} />
+              Save card
+            </a>
+          ))}
+        <button className={embedded ? 'gold' : 'back'} onClick={copyResult}>
+          {status ? <Check size={17} /> : <Copy size={17} />}
+          {status || 'Copy text'}
+        </button>
+      </div>
+      <span className="srOnly" role="status">
+        {status}
+      </span>
     </div>
   )
 }

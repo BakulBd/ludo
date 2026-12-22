@@ -135,7 +135,7 @@ try {
   }
   await shot(a, 'lobby')
   await shot(a, 'lobby-mobile', phone)
-  await a.locator('.lobby>.gold').click()
+  await a.locator('.lobby .foot > .gold').click()
   await a.waitForSelector('.match canvas')
   await a.waitForTimeout(1700)
   await shot(a, 'teams', screen)

@@ -1003,7 +1003,15 @@ body:has(.playing) .sky {
     zoom: 1.4;
   }
 }
-@media (min-width: 3000px) and (orientation: landscape) {
+@media (min-width: 1900px) and (min-height: 1250px) and (orientation: landscape) {
+  .front form,
+  .front .tag,
+  .landing header,
+  .result {
+    zoom: 1.7;
+  }
+}
+@media (min-width: 3000px) and (min-height: 1800px) and (orientation: landscape) {
   .front form,
   .front .tag,
   .landing header,
@@ -1327,6 +1335,7 @@ body:has(.playing) .sky {
   min-width: 0;
 }
 .localPlayer input {
+  min-height: 26px;
   font-size: 17px;
   font-weight: 800;
   background: transparent;
@@ -1349,7 +1358,7 @@ body:has(.playing) .sky {
   margin: auto;
 }
 .localSetup .gold {
-  margin: 13px 0 9px;
+  margin: 0;
   font-size: 20px;
   min-height: 52px;
 }

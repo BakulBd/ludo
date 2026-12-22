@@ -1,9 +1,19 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import { Board, available } from './board.tsx'
 import { coverPosition, coverStep } from './showcase.ts'
+import small from './cover/board-640.webp'
+import large from './cover/board-1280.webp'
 
 type Props = { flat: boolean; low: boolean; reduce: boolean; paused: boolean }
 const opening = coverPosition()
+// The same board at the same moment, taken by scripts/cover.ts. It fills the place of the live
+// board until that one has drawn its first frame. The server asks the browser to fetch it early.
+const picture = (
+  <picture className="coverPicture">
+    <source media="(max-width: 600px)" srcSet={small} />
+    <img src={large} alt="" width={1280} height={1280} fetchPriority="high" />
+  </picture>
+)
 
 // Start only when the actual renderer is visible. The canvas returns to demand
 // rendering after one capture. A new run requires an explicit tap or keypress.
@@ -51,6 +61,7 @@ export const Showcase = memo(function Showcase({ flat, low, reduce, paused }: Pr
   return (
     <Board
       hero
+      cover={picture}
       game={still ? opening : game}
       onPaint={onPaint}
       ready={idle}

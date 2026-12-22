@@ -1,0 +1,294 @@
+/* The guide and the Discord, Privacy and Terms pages, served by server/pages.ts without any script. */
+@import '@fontsource-variable/nunito';
+@import '@fontsource-variable/baloo-2';
+* {
+  box-sizing: border-box;
+}
+html {
+  color-scheme: dark;
+  background: #090924;
+  color: #f9f7ff;
+  scroll-padding-top: 84px;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse 760px 480px at 60% -80px, #40366c, transparent),
+    linear-gradient(#121331, transparent);
+  font:
+    1.05rem/1.65 'Nunito Variable',
+    system-ui,
+    sans-serif;
+  padding-bottom: max(env(safe-area-inset-bottom), 28px);
+}
+/* One column in the middle. The bar at the top reaches both edges. */
+header,
+body > nav {
+  padding-inline: max(env(safe-area-inset-left), env(safe-area-inset-right), 16px, 50% - 24rem);
+}
+main {
+  width: min(48rem, 100% - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right), 16px));
+  margin: auto;
+}
+h1,
+h2,
+h3,
+.logo,
+.play,
+.launch a {
+  font-family: 'Baloo 2 Variable', 'Nunito Variable', sans-serif;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: max(env(safe-area-inset-top), 12px);
+  background: linear-gradient(#14143a 72%, transparent);
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 48px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+}
+.play {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 22px;
+  color: #422411;
+  background: linear-gradient(178deg, #ffe495 1%, #ffca54 42%, #ffb432 98%);
+  border: 1px solid #ffdc7b;
+  border-radius: 15px;
+  box-shadow:
+    inset 0 2px 1px #fff2b3,
+    0 3px #c57823;
+  font-size: 1.12rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+b,
+small,
+span {
+  color: #ffd170;
+}
+small {
+  font-weight: 650;
+}
+main {
+  margin-top: 0.75rem;
+  border: 1px solid #c3bfff38;
+  border-radius: 1.5rem;
+  background: linear-gradient(154deg, #272752, #12132e 65%);
+  box-shadow:
+    0 12px 48px #03031763,
+    inset 0 1px #fff2;
+  padding: clamp(1.25rem, 5vw, 2.75rem);
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(1.95rem, 6vw, 3rem);
+  overflow-wrap: anywhere;
+}
+h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  font-size: clamp(1.2rem, 3vw, 1.4rem);
+}
+h3 {
+  font-size: 1.2rem;
+}
+h2 span {
+  min-width: 1.2em;
+  font-size: 0.9em;
+}
+p {
+  margin: 0.5rem 0;
+  color: #deddf4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+section {
+  margin-top: 1.4rem;
+  padding-top: 1.3rem;
+  border-top: 1px solid #c3bfff26;
+}
+a {
+  color: #c2caff;
+  text-underline-offset: 4px;
+}
+header a,
+nav a,
+.launch a {
+  text-decoration: none;
+}
+nav a {
+  font-weight: 650;
+}
+a:hover {
+  color: #ffdb87;
+}
+.play:hover {
+  color: #422411;
+  filter: brightness(1.05);
+}
+a:focus-visible {
+  outline: 3px solid #ffcf65;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+body > nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 0.4rem;
+  padding-block: 1rem;
+  font-size: 0.95rem;
+}
+body > nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.5rem;
+}
+
+/* The game in five pictures. */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 14px;
+  margin: 1.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  overflow: hidden;
+  border: 1px solid #c3bfff2e;
+  border-radius: 18px;
+  background: #0d0e2b;
+}
+.steps img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.steps div {
+  padding: 10px 14px 12px;
+}
+.steps h3 {
+  color: #ffd170;
+}
+.steps p {
+  margin: 2px 0 0;
+  line-height: 1.4;
+}
+@media (max-width: 559px) {
+  .steps li {
+    display: grid;
+    grid-template-columns: 40% 1fr;
+    align-items: center;
+  }
+  .steps img {
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+/* What a long page contains. */
+.contents {
+  margin-top: 1rem;
+  padding: 0.5rem 1rem;
+  border-radius: 16px;
+  background: #0d0e2b99;
+}
+.contents ol {
+  columns: 2 15rem;
+  column-gap: 1.5rem;
+  margin: 0;
+  padding-left: 1.5rem;
+}
+.contents li {
+  break-inside: avoid;
+}
+.contents li::marker {
+  color: #ffd170;
+}
+.contents a {
+  display: block;
+  padding: 7px 0;
+  line-height: 1.35;
+}
+
+/* Discord */
+.cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+  margin-bottom: clamp(1rem, 4vw, 2rem);
+  border: 1px solid #908bdb55;
+  border-radius: 1rem;
+  background: #070721;
+  box-shadow: 0 7px 22px #08051c5e;
+}
+.launch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-top: 1.25rem;
+}
+.launch a {
+  flex: 1 1 13rem;
+  min-height: 52px;
+  padding: 0.65rem 0.8rem;
+  align-content: center;
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 750;
+  border-radius: 1rem;
+}
+.launch .cta {
+  color: #fff;
+  background: linear-gradient(#525ee9, #404bc7);
+  border: 1px solid #a2a9ff;
+  box-shadow: 0 4px #343c92;
+}
+.launch .install {
+  color: #edf0ff;
+  background: #cdd5ff0f;
+  border: 1px solid #c3bfff55;
+}
+.launch a:hover {
+  filter: brightness(1.1);
+}
+@media (max-width: 340px) {
+  .logo {
+    font-size: 1.25rem;
+  }
+  .play {
+    padding: 0 14px;
+    font-size: 1rem;
+  }
+}
+@media (max-height: 480px) {
+  header {
+    position: static;
+  }
+}

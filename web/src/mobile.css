@@ -112,10 +112,6 @@ dialog section:has(.chat) {
 dialog.shallow .chat {
   padding: 10px 14px;
 }
-dialog.shallow .chat h2 {
-  font-size: 22px;
-  margin: 0 0 5px;
-}
 dialog.shallow .chat > small:first-of-type {
   display: none;
 }
@@ -130,10 +126,6 @@ dialog:has(.chat) .close {
   top: 6px;
   right: 10px;
   z-index: 1;
-}
-/* The close button reaches into the line of the turn bar here. */
-dialog.shallow .chat .chatTurn {
-  width: calc(100% - 42px);
 }
 dialog.shallow .messages {
   padding-block: 3px;
@@ -237,22 +229,6 @@ dialog.shallow .messages {
     min-height: 36px;
   }
 }
-@media (orientation: portrait), (max-height: 748px) {
-  .waiting .lobby > .gold {
-    position: sticky;
-    bottom: max(8px, var(--inset-bottom));
-  }
-  .waiting .lobby > .gold:disabled {
-    opacity: 1;
-    background: #38375a;
-  }
-  .waiting .lobby details {
-    scroll-margin-bottom: 80px;
-  }
-  .waiting .lobby label {
-    scroll-margin-bottom: 78px;
-  }
-}
 @media (orientation: landscape) and (max-height: 650px) {
   .waiting header,
   .landing header {
@@ -340,7 +316,7 @@ dialog.shallow .messages {
     max-height: 33dvh;
     overflow: auto;
   }
-  .lobby > .gold {
+  .lobby .foot > .gold {
     font-size: clamp(13px, 3vw, 17px);
     white-space: nowrap;
   }

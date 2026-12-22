@@ -53,12 +53,14 @@ export function Verification({
           <input type="password" required name="password" autoComplete="current-password" />
         </label>
         {error && <p role="alert">Could not verify. Try again.</p>}
-        <button type="submit" className="gold" disabled={busy}>
-          Confirm
-        </button>
-        <button type="button" className="back" onClick={() => done(false)}>
-          Cancel
-        </button>
+        <div className="foot">
+          <button type="button" className="back" onClick={() => done(false)}>
+            Cancel
+          </button>
+          <button type="submit" className="gold" disabled={busy}>
+            Confirm
+          </button>
+        </div>
       </form>
     </dialog>
   )

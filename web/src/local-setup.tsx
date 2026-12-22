@@ -71,7 +71,7 @@ export function LocalSetup({
   return (
     <div className="localSetup">
       <h2>{cpu ? 'Play vs Computer' : 'Pass & play'}</h2>
-      <small>Works offline · No timer · Auto-save</small>
+      <small>{offlineReady ? 'Ready offline' : 'Works offline'} · No timer · Auto-save</small>
       <div className="tabs">
         {[2, 3, 4, 5].map((n) => (
           <button
@@ -210,20 +210,21 @@ export function LocalSetup({
           {people ? 'Give everyone a distinct name.' : 'At least one person must play.'}
         </small>
       )}
-      <button
-        className="gold"
-        disabled={!valid}
-        onClick={() => {
-          if (replace && !confirm('Replace the saved game on this device?')) return
-          saveRoster(active)
-          if (active[0].bot === undefined) rename?.(active[0].name.trim(), active[0].avatar)
-          begin(localStart(active, team ? 'teams' : 'classic', rules))
-        }}
-      >
-        <Play />
-        Start game
-      </button>
-      {offlineReady && <small>Ready to reopen offline</small>}
+      <div className="foot">
+        <button
+          className="gold"
+          disabled={!valid}
+          onClick={() => {
+            if (replace && !confirm('Replace the saved game on this device?')) return
+            saveRoster(active)
+            if (active[0].bot === undefined) rename?.(active[0].name.trim(), active[0].avatar)
+            begin(localStart(active, team ? 'teams' : 'classic', rules))
+          }}
+        >
+          <Play />
+          Start game
+        </button>
+      </div>
     </div>
   )
 }

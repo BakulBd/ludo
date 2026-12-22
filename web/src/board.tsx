@@ -53,6 +53,8 @@ export type BoardProps = HomeLabelsProps & {
   flat?: boolean
   reduce?: boolean
   hero?: boolean
+  // Shown until the 3D board has drawn its first frame.
+  cover?: ReactNode
   onPaint?: () => void
   onFallback?: () => void
   offset?: number
@@ -486,10 +488,10 @@ export const Board = memo(
           backup
         ) : (
           <Guard backup={backup} onFallback={props.onFallback}>
-            <Suspense fallback={backup}>
+            <Suspense fallback={props.cover ?? backup}>
               <Scene
                 {...props}
-                placeholder={backup}
+                placeholder={props.cover ?? backup}
                 lost={() => {
                   if (props.onFallback) props.onFallback()
                   else set(true)

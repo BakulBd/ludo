@@ -75,6 +75,14 @@ const names: Record<string, string> = {
 export default function Admin() {
   const [place, move] = useState(() => placeOf(location))
   const section = place.section
+  // On a phone the menu slides sideways. The open section stays in sight.
+  const menu = useCallback(
+    (nav: HTMLElement | null) => {
+      const item = nav?.querySelector<HTMLElement>('.nav-' + section)
+      if (nav && item) nav.scrollLeft = item.offsetLeft - (nav.clientWidth - item.offsetWidth) / 2
+    },
+    [section],
+  )
   useEffect(() => {
     const read = () => move(placeOf(location))
     addEventListener('popstate', read)
@@ -387,7 +395,7 @@ export default function Admin() {
           </>
         ) : (
           <>
-            <nav className="adminNav" aria-label="Admin sections">
+            <nav className="adminNav" aria-label="Admin sections" ref={menu}>
               {(Object.keys(sections) as Section[]).map((key) => {
                 const Icon = icons[key]
                 return (

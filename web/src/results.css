@@ -75,6 +75,13 @@
   z-index: 1;
   font-size: 17px;
 }
+.champion > small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 7px;
+}
 .award {
   display: inline-flex;
   align-items: center;
@@ -92,6 +99,9 @@
 .award svg {
   width: 1.05em;
   height: 1.05em;
+}
+.champion .award {
+  margin-left: 0;
 }
 @media (max-width: 350px) {
   .award {

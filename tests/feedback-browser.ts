@@ -111,7 +111,7 @@ try {
   await p.getByLabel('Unmute', { exact: true }).click()
   await p.getByRole('button', { name: 'Settings', exact: true }).click()
   assert.equal(await p.locator('.dicePalette').count(), 0)
-  await p.getByLabel('Haptics').uncheck()
+  await p.getByLabel('Vibration').uncheck()
   await p.keyboard.press('Escape')
   const before = await pulses()
   for (const i of [11, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10]) {

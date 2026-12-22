@@ -60,7 +60,7 @@ try {
   await b.goto(link)
   await b.locator('.front .gold').tap()
   await b.waitForSelector('.lobby')
-  await a.locator('.lobby>.gold').tap()
+  await a.locator('.lobby .foot > .gold').tap()
   await Promise.all([a, b].map((p) => p.locator('.match').waitFor()))
   await w.goto(link)
   // The match has started, so the link offers watching instead of a seat that is not there.

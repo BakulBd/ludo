@@ -1,4 +1,4 @@
-import { boardTilt, boardSpan } from './home-labels.tsx'
+import { boardTilt, boardSpan } from './layout.ts'
 import { boardDensity } from './quality.ts'
 import { nextFrame, testing } from './frames.ts'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'

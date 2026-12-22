@@ -93,7 +93,7 @@ try {
     host.evaluate(() => Reflect.get(window, 'seen') as { locks: number; held: number; notes: string[] })
   await host.goto(url)
   await host.getByRole('button', { name: 'Create Room' }).tap()
-  const main = host.locator('.lobby > .gold')
+  const main = host.locator('.lobby .foot > .gold')
   await main.getByText('Play with computers').waitFor()
   assert.match(await host.locator('.lengths [aria-pressed="true"]').innerText(), /Full game/)
   await host.locator('.lengths button').getByText('Sprint').tap()

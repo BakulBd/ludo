@@ -214,7 +214,7 @@ To remove the app, run `docker compose down` in the active folder. Match data st
 ## 8. Offline check on one phone
 
 1. Open the home page over HTTPS and choose **Pass & play**. When it says the game works offline, turn off the internet and reload the home page. Private links and server chat need the internet.
-2. Choose two, three or four players, or 2v2. Give everyone a name. Tap a picture to change the avatar. There is no time limit offline. The die lights up beside the name of the player whose turn it is. Tap it, then tap a glowing piece. With the preview on, tap the destination or the same piece again to confirm. Turning the phone does not move the colors.
+2. Choose two, three or four players, or 2v2. Give everyone a name. Tap a picture to change the avatar. There is no time limit offline. The die lights up beside the name of the player whose turn it is. Tap it, then tap a piece. With the preview on, tap the destination or the same piece again to confirm. Turning the phone does not move the colors.
 3. Enter and leave fullscreen. If the browser does not allow it, focus view is used. Pause, save and leave, then return to the game from the home page. One local match is saved in this browser after every roll and move. Clearing browser data can remove the offline game and its save. Local games never appear in the admin report.
 4. Quick start is on for everyone. If the first two rolls are not a 6, the third one is. Turn it off before the match to give every face an equal chance from the first roll.
 

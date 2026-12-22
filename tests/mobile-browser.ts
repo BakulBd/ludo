@@ -101,7 +101,7 @@ async function inspect(p: Page, label: string) {
           )
             result.push('source link')
         }
-        if (rect('.lobby') && !rect('dialog') && h >= 320 && rect('.lobby>.gold')!.bottom > h + 1)
+        if (rect('.lobby') && !rect('dialog') && h >= 320 && rect('.lobby .foot > .gold')!.bottom > h + 1)
           result.push('lobby start')
         if (board) {
           if (d.scrollHeight > h + 1) result.push('height ' + d.scrollHeight)

@@ -190,7 +190,7 @@ a:focus-visible {
   outline-offset: 2px;
 }
 .guideSections h3,
-.preferenceTitle,
+.preferences h3,
 .skinHeading,
 .adminTitle {
   display: flex;
@@ -246,9 +246,22 @@ a:focus-visible {
     0 1px #ffffff75,
     inset 0 1px 1px #0005;
 }
-.preferenceTitle {
-  font-size: 17px;
-  margin: 18px 0 6px;
+.preferences > div + div {
+  margin-top: 14px;
+}
+.preferences h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.preferences h3 svg {
+  width: 20px;
+}
+.preferences .skinHeading {
+  margin-top: 4px;
+  color: #d2d1ee;
+}
+.preferences .skins {
+  margin: 6px 0;
 }
 .boardModes {
   display: grid;
@@ -555,19 +568,19 @@ a:focus-visible {
 
 /* A wide, short screen can show the roster alongside the game options. */
 @media (orientation: landscape) and (min-width: 540px) and (max-height: 590px) {
-  dialog:has(.localSetup, .preferences) {
+  dialog:has(.localSetup, .preferences, .steps) {
     width: min(96vw, 760px);
   }
-  dialog section:has(.localSetup, .preferences) {
+  dialog section:has(.localSetup, .preferences, .steps) {
     padding: 12px 16px;
   }
-  dialog section:has(.localSetup, .preferences) h2 {
+  dialog section:has(.localSetup, .preferences, .steps) h2 {
     font-size: 23px;
     margin: 0;
     min-height: 34px;
     line-height: 1.35;
   }
-  dialog section:has(.localSetup, .preferences) .close {
+  dialog section:has(.localSetup, .preferences, .steps) .close {
     top: 7px;
     right: 9px;
     min-height: 38px;
@@ -620,53 +633,25 @@ a:focus-visible {
     font-size: 11px;
     text-align: center;
   }
+  .localSetup .foot {
+    grid-column: 1/-1;
+  }
   .localSetup .gold {
-    margin: 4px 0 8px;
     font-size: 18px;
     min-height: 42px;
   }
-  dialog section:has(.preferences) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 2px 14px;
-    align-items: center;
+  .preferences {
+    columns: 2;
+    column-gap: 22px;
   }
-  dialog section:has(.preferences) > * {
-    min-width: 0;
+  .preferences > div {
+    break-inside: avoid;
   }
-  dialog section:has(.preferences) h2 {
-    grid-area: 1/1;
-  }
-  dialog .skinHeading {
-    grid-area: 2/1;
-  }
-  dialog .skins {
-    grid-area: 3/1;
-    width: 100%;
-    margin: 2px 0;
-  }
-  dialog .preferenceTitle {
-    grid-area: 1/2;
-    margin: 0 38px 0 0;
-    font-size: 15px;
-  }
-  dialog .preferences {
-    grid-area: 2/2 / span 5/3;
-  }
-  dialog .preferences label {
-    gap: 4px;
-    min-height: 34px;
+  .preferences label {
+    gap: 8px;
+    min-height: 36px;
     line-height: 1.2;
     font-size: 14px;
-  }
-  dialog section:has(.preferences) > .back {
-    grid-column: 1;
-    margin: 4px auto;
-  }
-  dialog section:has(.preferences) > :is(p, .matchRules) {
-    grid-column: 1;
-    font-size: 12px;
-    margin: 0;
   }
 }
 @media (min-width: 1900px) and (min-height: 1050px) {
@@ -916,35 +901,27 @@ img.avatar {
     inset 0 1px #e5ddff30,
     0 3px 0 #272b78;
 }
+/* One large button to invite, and a small link for the few who want another room. */
 .activityActions {
-  container-type: inline-size;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 2px auto 12px;
+  justify-items: center;
+  margin: 2px auto 8px;
   width: 100%;
-  gap: 8px;
+  gap: 4px;
 }
-.activityActions button {
-  padding: 0 3px;
-  gap: 6px;
-  font-size: clamp(13px, 4.5cqw, 16px);
+.activityActions .discordInvite {
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  gap: 8px;
+  font-size: 17px;
 }
 .joinByCode {
-  color: #fff3ce;
-  border: 1px solid #ffc9608c;
-  border-radius: 13px;
-  background: linear-gradient(135deg, #453553, #2c274c);
-  box-shadow:
-    inset 0 1px #ffda9a26,
-    0 3px 0 #15142e;
-}
-.joinByCode svg {
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
   color: var(--gold);
-}
-@container (max-width: 300px) {
-  .activityActions svg {
-    display: none;
-  }
+  font-size: 14px;
 }
 .roomCode small {
   font-size: 14px;
@@ -962,11 +939,28 @@ img.avatar {
   .activityLaunch h1 {
     font-size: 28px;
   }
+  /* In a low window the link becomes a round button beside the large one. */
   .activityActions {
+    grid-template-columns: minmax(0, 1fr) auto;
     margin-bottom: 7px;
   }
-  .activityActions button {
-    min-height: 36px;
+  .joinByCode {
+    justify-content: center;
+    width: 40px;
+    min-height: 38px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+  }
+  .joinByCode span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .activityActions .discordInvite {
+    min-height: 38px;
   }
 }
 .landing footer,
@@ -1060,15 +1054,11 @@ dialog[open] {
 }
 @media (orientation: portrait) and (max-height: 720px), (max-width: 499px) and (max-height: 650px) {
   .activity.waiting .lobby {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto;
-    column-gap: 8px;
+    display: block;
     padding: 10px 8px;
   }
   .activity .lobbySeats {
     display: block;
-    grid-area: auto / 1 / auto / -1;
     min-width: 0;
   }
   .activity .lobbyRules {
@@ -1076,17 +1066,17 @@ dialog[open] {
   }
   .activity .compactRules {
     display: flex;
+    flex: none;
     gap: 5px;
-    align-self: center;
-    padding: 0 10px;
+    align-self: stretch;
+    padding: 0 12px;
     font-size: 14px;
     color: var(--gold);
     border-radius: 14px;
     background: #ffffff0d;
     border: 1px solid var(--line);
   }
-  .activity.waiting .lobby > .gold {
-    position: static;
+  .activity.waiting .foot > .gold {
     padding-inline: 4px;
     font-size: 16px;
     min-height: 44px;
@@ -1119,7 +1109,7 @@ dialog[open] {
     font-size: 12px;
     min-height: 28px;
   }
-  .activity.waiting .lobby > :is(.gold, .compactRules) {
+  .activity.waiting .foot > :is(.gold, .compactRules) {
     min-height: 38px;
   }
 }
@@ -1406,7 +1396,8 @@ dialog[open] {
     gap: 4px;
     min-width: 0;
   }
-  .app.activity .lobby :is(.tabs, .activityActions, .invite) button {
+  .app.activity .lobby :is(.tabs, .invite) button,
+  .app.activity .lobby .discordInvite {
     font-size: clamp(12px, 5vw, 14px);
     min-width: 0;
     line-height: 1.1;
@@ -1416,7 +1407,7 @@ dialog[open] {
   }
   .app.activity .lobby .invite {
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: 1fr auto;
     padding: 2px 0;
   }
   .app.activity .lobby .invite button:first-child {
@@ -1424,9 +1415,7 @@ dialog[open] {
     letter-spacing: 0.04em;
   }
   .app.activity .lobby .invite button:not(:first-child) {
-    width: min(17vw, 38px);
-    font-size: 0;
-    gap: 0;
+    padding-inline: 8px;
   }
   .app.activity .lobby .invite svg {
     width: 17px;
@@ -1460,13 +1449,13 @@ dialog[open] {
     line-height: 1.1;
     margin: 2px 0;
   }
-  .app.activity .lobby > :is(.compactRules, .gold) {
+  .app.activity .foot > :is(.compactRules, .gold) {
     padding: 2px;
     min-height: 39px;
     font-size: 13px;
     line-height: 1.15;
   }
-  .app.activity .lobby > .compactRules {
+  .app.activity .foot > .compactRules {
     font-size: 0;
     gap: 0;
     width: 34px;
@@ -1492,15 +1481,15 @@ dialog[open] {
   dialog[open] .close {
     right: 2px;
     top: 3px;
-    min-width: 30px;
-    width: 30px;
+    min-width: 32px;
+    width: 32px;
     min-height: 32px;
   }
   dialog[open] :is(.chat h2, h2),
   dialog[open]:has(.roomCode) section h2 {
     font-size: 18px;
     line-height: 1.15;
-    padding-right: 28px;
+    padding-right: 34px;
   }
   dialog[open] .chat form {
     gap: 2px;
@@ -1518,7 +1507,7 @@ dialog[open] {
     font-size: 12px;
   }
   dialog[open] .chat form button {
-    width: 30px;
+    width: 32px;
     min-width: 0;
     padding: 0;
     flex: none;
@@ -1558,9 +1547,6 @@ dialog[open] {
   }
 }
 @media (max-width: 215px) {
-  .app.activity .lobby .activityActions {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .app.activity .lobbySeats > .seatTools {
     display: none;
   }
@@ -1586,9 +1572,6 @@ dialog[open] {
   }
 }
 @media (max-width: 319px) {
-  .app.activity .lobby .activityActions button {
-    white-space: normal;
-  }
   .app.activityLaunch section:has(.roomCode) {
     gap: 6px;
     padding: 8px 4px;

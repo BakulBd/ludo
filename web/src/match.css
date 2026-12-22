@@ -173,7 +173,7 @@
   flex: none;
 }
 .playing .score .avatar {
-  width: min(calc(var(--card) - 14px), 46px);
+  width: min(calc(var(--card) - 14px), 92px);
   border-radius: 50%;
   box-shadow: 0 0 0 1.5px var(--c);
 }
@@ -304,7 +304,7 @@
     inset 0 1px 5px #ffe9939a;
 }
 .playing .seatDie {
-  --die: clamp(36px, calc(var(--card) - 9px), 66px);
+  --die: clamp(36px, calc(var(--card) - 9px), 104px);
   z-index: 2;
   width: max(44px, calc(var(--card) - 4px));
   height: max(44px, calc(var(--card) - 4px));
@@ -335,7 +335,7 @@
   rotate: -90deg;
 }
 .playing .ownDie {
-  --die: min(calc(var(--ctl) - 8px), 82px);
+  --die: min(calc(var(--ctl) - 8px), 150px);
   justify-self: center;
   width: 100%;
   height: var(--ctl);
@@ -403,7 +403,7 @@
   flex: none;
   margin-left: auto;
   color: #f7f1ff;
-  font-size: 0.95em;
+  font-size: max(11px, 0.95em);
   font-variant-numeric: tabular-nums;
 }
 .playing .turn > strong.urgent {
@@ -491,6 +491,10 @@
   display: none;
 }
 
+/* What the spectators see of the last roll, where a window has no line for it. */
+.playing .turn > .told {
+  display: none;
+}
 /* While choosing, the instruction replaces the title. */
 .playing .actions:has(.choices button) .turn > :is(span, em + strong) {
   display: none;
@@ -507,7 +511,7 @@
   --head: clamp(34px, calc(var(--spare) * 0.11), 46px);
   --card: clamp(44px, calc(var(--spare) * 0.155), 72px);
   --line: clamp(27px, calc(var(--spare) * 0.1), 42px);
-  --ctl: clamp(48px, calc(var(--spare) * 0.24), 108px);
+  --ctl: clamp(48px, calc(var(--spare) * 0.26), 118px);
   --pick: max(36px, calc(var(--line) + 4px));
   --icon: min(var(--head), 44px);
   /* Two lines must fit in a card, which is low on a tablet. */
@@ -535,15 +539,24 @@
   margin-top: -2px;
   padding-right: 2px;
 }
-/* With many buttons there is no room for the sentence too. The pieces glow. */
-@media (max-width: 420px) {
-  .playing[data-layout='tall'] .actions:has(.choices button:nth-child(4)) .turn > em {
+/* On a narrow phone the buttons keep only their sign and number, so the sentence stays whole. */
+@media (max-width: 345px) {
+  .playing[data-layout='tall'] .choices button {
+    min-width: 38px;
+    padding: 0 6px;
+  }
+  .playing[data-layout='tall'] .actions:has(.choices button) .turnColor {
     display: none;
   }
-}
-@media (max-width: 345px) {
-  .playing[data-layout='tall'] .actions:has(.choices button:nth-child(3)) .turn > em {
+  .playing[data-layout='tall'] .tallyWord {
     display: none;
+  }
+  .playing[data-layout='tall'] .choices .word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 /* On a phone, a card with the die in it must still have room for "Home 0/4". */
@@ -554,6 +567,13 @@
   .playing[data-layout='tall'] .score .avatar {
     width: min(calc(var(--card) - 18px), 40px);
   }
+}
+/* Beside the board the die takes half a card, so the picture gets smaller for the turn. */
+.playing[data-layout='side'] .score.hasDie .avatar {
+  width: calc(var(--card) * 0.56);
+}
+.playing[data-layout='side'] .score.hasDie {
+  gap: 6px;
 }
 /* The badge on the picture already shows a computer or an offline player. */
 .playing[data-layout='tall'] .statusDetail,
@@ -571,13 +591,14 @@
   /* The space inside the phone's or Discord's own margins */
   --wide: calc(100vw - max(var(--edge), var(--inset-left)) - max(var(--edge), var(--inset-right)));
   --high: calc(100dvh - max(var(--edge), var(--inset-top)) - max(var(--edge), var(--inset-bottom)));
-  --side: min(calc((var(--wide) - var(--high)) / 2 - 7px), 350px);
-  --card: clamp(36px, 11.5dvh, 84px);
-  --line: clamp(32px, 6dvh, 52px);
-  --ctl: clamp(52px, 15dvh, 104px);
-  --pick: 44px;
-  --icon: clamp(34px, 10dvh, 46px);
-  --text: clamp(13px, 1.9dvh, 24px);
+  /* Names, die and buttons grow with the board on a large screen. */
+  --side: min(calc((var(--wide) - var(--high)) / 2 - 7px), max(350px, 27dvh));
+  --card: clamp(36px, 11.5dvh, max(84px, 8.4dvh));
+  --line: clamp(42px, 6.4dvh, max(60px, 5.4dvh));
+  --ctl: clamp(52px, 16dvh, 164px);
+  --pick: max(44px, 4.2dvh);
+  --icon: clamp(34px, 10dvh, max(46px, 4.4dvh));
+  --text: clamp(13px, 1.9dvh, 40px);
   grid-template-columns:
     var(--side) var(--high) var(--icon) minmax(0, calc(var(--side) - 2 * var(--icon) - 12px))
     var(--icon);
@@ -588,7 +609,7 @@
     'head board turn turn turn'
     'head board pick pick pick'
     'head board left mid right'
-    'head board . . .'
+    'head board below below below'
     'sw board se se se';
 }
 .playing[data-layout^='side'] header {
@@ -602,14 +623,40 @@
 .playing[data-layout^='side'] header .tools {
   display: contents;
 }
-/* The laptop's columns can be too narrow for the instruction and the arrows. */
-.playing[data-layout='side'] :is(.turn, .ownDie) {
-  container-type: inline-size;
+/* Whose turn on one line, and what to do below it. */
+.playing[data-layout^='side'] .turn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0 8px;
+  padding-bottom: 2px;
 }
-@container (max-width: 225px) {
-  .playing[data-layout='side'] .actions:not(:has(.choices button)) .turn > em {
-    display: none;
-  }
+.playing[data-layout^='side'] .turn > :is(.turnColor, strong) {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+.playing[data-layout^='side'] .turn > span {
+  grid-column: 2;
+}
+.playing[data-layout^='side'] .turn > em {
+  grid-area: 2 / 2;
+  line-height: 1.15;
+}
+.playing[data-layout^='side'] .turn > span:last-of-type:has(+ strong) {
+  grid-row: 1 / 3;
+}
+.playing[data-layout^='side'] .turn > strong {
+  grid-column: 3;
+}
+.playing[data-layout^='side'] .actions:has(.choices button) .turn > em {
+  grid-row: 1 / 3;
+}
+.playing[data-layout='side'] .finalTurn {
+  display: flex;
+}
+/* The columns of a laptop can be too narrow for the arrows. */
+.playing[data-layout='side'] .ownDie {
+  container-type: inline-size;
 }
 @container (max-width: 150px) {
   .playing[data-layout='side'] .ownDie > svg {
@@ -619,9 +666,10 @@
 .playing[data-layout='side slim'] {
   --side: max(56px, calc((var(--wide) - var(--high)) / 2 - 4px));
   --icon: 34px;
-  --ctl: clamp(44px, 16dvh, 64px);
+  --line: 44px;
+  --ctl: clamp(44px, 14dvh, 92px);
   --pick: 36px;
-  --text: 12.5px;
+  --text: clamp(12.5px, 2.2dvh, 15px);
   column-gap: 4px;
   grid-template-columns:
     var(--side) minmax(0, min(var(--high), calc(var(--wide) - var(--side) - 82px))) minmax(34px, 1fr)
@@ -639,22 +687,56 @@
     'head board . .'
     'sw board se se';
 }
-.playing[data-layout='side slim'] .score {
+.playing[data-layout='side slim'] .score,
+.playing[data-layout='side slim'] .score.hasDie:is([data-corner]) {
   container-type: inline-size;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 1px 6px;
+  padding: 2px 6px;
 }
-.playing[data-layout='side slim'] .score.hasDie:is([data-corner='0'], [data-corner='3']) {
-  /* The space kept for the die must not push a narrow card over the board. */
-  padding-left: min(calc(max(44px, var(--card) - 4px) + 9px), calc(100% - 4px));
-  padding-right: 0;
+/* A die would hide the picture on such a small card, so it rolls between the buttons. */
+.playing[data-layout='side slim'] .seatDie {
+  --die: calc(var(--ctl) - 6px);
+  grid-area: mid;
+  justify-self: center;
+  rotate: none;
+  width: var(--ctl);
+  height: var(--ctl);
 }
-/* A very narrow card has room for the picture only. The name stays on the board. */
-@container (max-width: 80px) {
+/* A narrow card has the picture and the count side by side, and the name below them. */
+@container (max-width: 125px) {
+  .playing[data-layout='side slim'] .score .portrait {
+    margin-left: auto;
+  }
+  .playing[data-layout='side slim'] .score .avatar {
+    width: clamp(24px, calc(var(--card) - 30px), 46px);
+  }
   .playing[data-layout='side slim'] .score .identity {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    display: contents;
+  }
+  .playing[data-layout='side slim'] .score small {
+    margin-right: auto;
+  }
+  .playing[data-layout='side slim'] .score .seatName {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: center;
+    min-width: 0;
+    font-size: 0.95em;
+    line-height: 1.15;
+  }
+}
+/* In a low window the name stays on the board only. */
+@media (max-height: 479px) {
+  @container (max-width: 125px) {
+    .playing[data-layout='side slim'] .score .seatName {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
 }
 @media (max-height: 359px) {
@@ -673,19 +755,28 @@
   min-width: 0;
   padding: 0 2px;
 }
-/* Three or four buttons take two rows. The turn bar is empty while choosing. */
+/* Two rows for three or four buttons, and for the last roll that spectators read. */
+.playing[data-layout='side slim']:has(.choices button:nth-child(3)) {
+  --pick: 70px;
+}
+.playing[data-layout='side slim']:has(.hint.follow) {
+  --pick: 46px;
+}
+.playing[data-layout='side slim'] .hint.follow {
+  padding: 0;
+  font-size: 11.5px;
+}
 .playing[data-layout='side slim'] .choices:has(button:nth-child(3)) {
-  grid-row: turn-start / pick-end;
-  z-index: 2;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  align-content: end;
 }
 .playing[data-layout='side slim'] .choices:has(button:nth-child(3)) button {
   height: 34px;
 }
-.playing[data-layout='side slim'] .actions:has(.choices button:nth-child(3)) .turn {
-  opacity: 0;
+@media (max-height: 340px) {
+  .playing[data-layout='side slim'] {
+    --ctl: 42px;
+  }
 }
 .playing[data-layout='side slim'] .resultsButton {
   gap: 4px;
@@ -694,23 +785,37 @@
 .playing[data-layout='side slim'] .reviewActions svg {
   display: none;
 }
-.playing[data-layout='side slim'] :is(.turn > em, .rollPad > svg, .fxBurst small, .seatName em) {
+.playing[data-layout='side slim'] :is(.rollPad > svg, .fxBurst small, .seatName em, .tallyWord, .teamWord) {
   display: none;
 }
 /* The bar has the player's color and the board shows the mark, so the name gets the room. */
 .playing[data-layout='side slim'] .turn {
-  gap: 4px;
-  padding: 0 5px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 4px;
+  padding: 0 5px 2px;
   font-size: var(--text);
 }
+.playing[data-layout='side slim'] .turn > span {
+  grid-area: 1 / 1;
+}
+.playing[data-layout='side slim'] .turn > strong {
+  grid-area: 1 / 2;
+}
+.playing[data-layout='side slim'] .turn > em {
+  grid-area: 2 / 1 / 3 / -1;
+  font-size: max(11.5px, 0.88em);
+}
+.playing[data-layout='side slim'] .reviewActions .turn > span {
+  grid-area: 1 / 1 / 3 / -1;
+  text-align: center;
+}
+/* The ring around the picture and the line below the name still show the time. */
 @media (max-width: 520px) {
-  .playing[data-layout='side slim'] .turn {
-    gap: 2px;
-    padding: 0 3px;
-    font-size: 11px;
+  .playing[data-layout='side slim'] .turn > strong:not(.urgent) {
+    display: none;
   }
-  .playing[data-layout='side slim'] .turn strong {
-    font-size: 11px;
+  .playing[data-layout='side slim'] .turn {
+    font-size: 11.5px;
   }
 }
 .playing[data-layout='side slim'] .turnColor {
@@ -723,7 +828,7 @@
 
 /* Compact: small and square windows, such as a Discord panel */
 .playing[data-layout^='compact'] {
-  --icon: clamp(26px, 9.4vmin, 36px);
+  --icon: clamp(26px, max(9.4vmin, min(32px, 10vw)), 36px);
   --card: var(--icon);
   --line: var(--ctl);
   --ctl: clamp(34px, 13vmin, 54px);
@@ -803,9 +908,10 @@
   grid-area: turn;
   z-index: 2;
   justify-content: end;
+  gap: 4px;
 }
 .playing[data-layout^='compact'] .choices button {
-  min-width: min(44px, 11.5vw);
+  min-width: var(--one);
   padding: 0 4px;
 }
 .playing[data-layout^='compact'] .resultsButton {
@@ -845,10 +951,60 @@
     display: none;
   }
 }
+/* The sentence keeps the width that the buttons leave, on two lines if it must. */
+.playing[data-layout^='compact'] {
+  --one: min(44px, 11.5vw);
+}
+@media (max-width: 400px) {
+  .playing[data-layout^='compact']:has(.choices button:nth-child(4)) {
+    --one: 32px;
+  }
+}
+.playing[data-layout^='compact'] .actions:has(.choices button) .turn {
+  --picks: 1;
+}
+.playing[data-layout^='compact'] .actions:has(.choices button:nth-child(2)) .turn {
+  --picks: 2;
+}
+.playing[data-layout^='compact'] .actions:has(.choices button:nth-child(3)) .turn {
+  --picks: 3;
+}
+.playing[data-layout^='compact'] .actions:has(.choices button:nth-child(4)) .turn {
+  --picks: 4;
+}
 @media (max-width: 575px) {
-  .playing[data-layout^='compact'] .actions:has(.choices button:nth-child(3)) .turn > em {
+  .playing[data-layout^='compact'] .choices .word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .playing[data-layout^='compact'] .actions:has(.choices button) .turnColor {
     display: none;
   }
+  .playing[data-layout^='compact'] .actions:has(.choices button) .turn > em {
+    max-width: calc(100% - var(--picks) * (var(--one) + 4px));
+    line-height: 1.1;
+    white-space: normal;
+  }
+}
+/* Spectators read the last roll below the turn. */
+.playing[data-layout^='compact'] .turn:has(.told:not(:empty)) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 0 7px;
+}
+.playing[data-layout^='compact'] .turn:has(.told:not(:empty)) > .turnColor {
+  grid-row: 1 / 3;
+}
+.playing[data-layout^='compact'] .turn:has(.told:not(:empty)) > strong {
+  grid-area: 1 / 3 / 3 / 4;
+}
+.playing[data-layout^='compact'] .turn > .told:not(:empty) {
+  display: block;
+  grid-area: 2 / 2;
 }
 @media (max-width: 300px) {
   .playing[data-layout^='compact'] header .audienceButton,
@@ -856,7 +1012,7 @@
     display: none;
   }
   .playing[data-layout^='compact'] .score :is(small, .seatStatus),
-  .playing[data-layout^='compact'] .turn > em {
+  .playing[data-layout^='compact'] .turn > em:not(.told) {
     display: none;
   }
   .playing[data-layout^='compact'] .score:is([data-corner]) {
@@ -868,18 +1024,31 @@
 }
 
 /* Reactions */
+/* It opens over the edge of the board, so no die and no turn is ever behind it. */
 .playing .reactions {
-  position: fixed;
+  position: relative;
+  inset: auto;
   z-index: 7;
-  inset: auto auto calc(var(--ctl) + max(var(--edge), var(--inset-bottom)) + 8px) 50%;
-  transform: translateX(-50%);
-  width: min(330px, 96vw);
+  grid-area: board;
+  align-self: end;
+  justify-self: center;
+  transform: none;
+  width: min(330px, 100%);
 }
+/* A large screen has room for it below the buttons. */
 .playing[data-layout^='side'] .reactions {
-  inset: 50% max(var(--edge), var(--inset-right)) auto auto;
-  transform: translateY(-50%);
+  align-self: center;
+  justify-self: end;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   width: min(260px, 60vw);
+}
+@media (min-height: 720px) {
+  .playing[data-layout='side'] .reactions {
+    grid-area: below;
+    align-self: start;
+    justify-self: center;
+    width: min(300px, 100%);
+  }
 }
 /* Cheers from people without a seat float up from the edge, smaller than a player's own. */
 .cheer {
