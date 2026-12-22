@@ -1,34 +1,72 @@
 name: Site check
 # The server cannot report its own outage. This asks from outside.
+# GitHub starts scheduled runs when it has room, so there can be hours between two of them.
 on:
   workflow_dispatch:
+    inputs:
+      practice:
+        description: Act as if the site were down, to try the alert
+        type: boolean
   schedule:
     - cron: '11,41 * * * *'
 permissions: {}
 concurrency:
   group: site-check
-  cancel-in-progress: true
+  cancel-in-progress: false
+env:
+  SITE: https://ludo.cloudclone.io/${{ inputs.practice && 'practice' || 'health' }}
 jobs:
-  health:
+  # One machine can have a bad route or a blocked address of its own while players get in fine.
+  # Every job runs on another machine, and only three in a row without an answer are an outage.
+  first:
     # Forks have no site to watch.
     if: github.repository == 'BakulBd/ludo'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
-    env:
-      WEBHOOK: ${{ secrets.ADMIN_ALERT_WEBHOOK }}
+    outputs:
+      up: ${{ steps.ask.outputs.up }}
     steps:
       - name: Ask the live site
-        run: |
-          # Five tries over about three minutes, so a restart or a deploy is not an outage.
-          for wait in 0 20 40 60 60; do
+        id: ask
+        run: &ask |
+          # Four tries over about two minutes, so a restart or a deploy is not an outage.
+          for wait in 0 20 40 60; do
             sleep "$wait"
-            if curl -fsS --max-time 12 https://ludo.cloudclone.io/health | jq -e '.ok == true'; then exit 0; fi
+            if curl -fsS --max-time 12 "$SITE" | jq -e '.ok == true'; then
+              echo 'up=yes' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           done
-          echo '::error::https://ludo.cloudclone.io/health did not answer'
-          exit 1
-      - name: Tell the private Discord channel
-        if: failure() && env.WEBHOOK != ''
+          echo "::warning::$SITE did not answer this machine"
+  second:
+    needs: first
+    if: needs.first.outputs.up != 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      up: ${{ steps.ask.outputs.up }}
+    steps:
+      - name: Ask from another machine
+        id: ask
+        run: *ask
+  third:
+    needs: second
+    if: needs.second.outputs.up != 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      WEBHOOK: ${{ secrets.ADMIN_ALERT_WEBHOOK }}
+      TITLE: ${{ inputs.practice && 'Practice alert, the site is fine' || 'Orbit Ludo is not answering' }}
+    steps:
+      - name: Ask from a third machine
+        id: ask
+        run: *ask
+      - name: Report the outage
+        if: steps.ask.outputs.up != 'yes'
         run: |
-          curl -fsS --max-time 12 -H 'Content-Type: application/json' \
-            -d '{"username":"Orbit Ludo","content":"**Orbit Ludo is not answering**\n<https://ludo.cloudclone.io/health>","allowed_mentions":{"parse":[]}}' \
-            "$WEBHOOK"
+          if [ -n "$WEBHOOK" ]; then
+            jq -n --arg text "**$TITLE**" '{username: "Orbit Ludo", content: $text, allowed_mentions: {parse: []}}' |
+              curl -fsS --max-time 12 -H 'Content-Type: application/json' -d @- "$WEBHOOK" || true
+          fi
+          echo "::error::$SITE did not answer three machines"
+          exit 1
