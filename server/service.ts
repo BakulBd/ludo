@@ -561,6 +561,12 @@ function apply(r: RecordRoom, i: number, q: Request, now: number) {
     const j = randomInt(2) * 2 + 1
     ;[r.players[2], r.players[j]] = [r.players[j], r.players[2]]
   } else if (q.cmd === 'start') {
+    // One tap for a host who is alone: computers take the free seats and the match begins.
+    // A friend who came in at the same moment changed the version, so this never locks them out.
+    if (q.level !== undefined) {
+      if (r.players.filter(human).length > 1) fail('invalid')
+      seatComputers(r, { ...q, open: true, a: undefined })
+    }
     const order = active(r)
     if (order.length === 2 && r.mode === 'classic' && order[1] - order[0] !== 2) {
       const h = i,
@@ -1581,6 +1587,7 @@ export function service(
     timers.delete(code)
     const instance = rooms.get(code)?.instance
     if (instance) instances.delete(instance)
+    counts.closed(record)
     audience.close(code)
     watch.end(rooms.get(code))
     rooms.delete(code)

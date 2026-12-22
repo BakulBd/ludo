@@ -233,6 +233,12 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
+.playStats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.playStats .tile strong {
+  font-size: 24px;
+}
 .tile {
   display: grid;
   align-content: start;
@@ -527,6 +533,9 @@ a.pastPerson {
   .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+  .playStats .tile:last-child {
+    grid-column: 1 / -1;
   }
   .tile {
     padding: 11px 12px;

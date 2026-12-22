@@ -1668,6 +1668,8 @@ function App() {
   const countOnline = r?.players.filter((p) => p?.online).length || 0,
     need = (team ? 4 : 2) - countOnline,
     wait = r?.players.some((p) => p && !p.online),
+    // Nobody else sits here, so one tap can fill the table and start.
+    alone = r?.players.filter((p) => p && p.bot === undefined).length === 1,
     // A computer gives its seat to a friend.
     roomFull = !!r?.players.every((p) => p && p.bot === undefined)
   // The server already knows the next player. Keep the current actor lit until
@@ -2039,7 +2041,8 @@ function App() {
   const lobbyRules = r && !g && (
     <LobbyRules
       {...{ r, team, host: !!host, advanced, busy }}
-      players={r.players.filter(Boolean).length}
+      // Alone, the main button starts a match with a full table.
+      players={alone && need > 0 ? 4 : countOnline}
       reset={() => act('rules', { rules: { ...defaults, ...policy.rules } })}
       summary={ruleText(r.rules)}
       update={(rules) => act('rules', { rules })}
@@ -2691,9 +2694,14 @@ function App() {
                 <button
                   className="gold"
                   disabled={!host || wait || disabled}
-                  onClick={() =>
-                    act(need > 0 ? 'computer' : 'start', need > 0 ? { open: true, level: 1 } : {})
-                  }
+                  onClick={() => {
+                    const level = r.players.find((p) => p?.bot !== undefined)?.bot ?? 1
+                    void (need <= 0
+                      ? act('start')
+                      : alone
+                        ? act('start', { level })
+                        : act('computer', { open: true, level }))
+                  }}
                 >
                   {host && !wait && (need > 0 ? <Bot /> : <Play />)}
                   {!host
@@ -2701,9 +2709,9 @@ function App() {
                     : wait
                       ? 'Waiting for reconnection'
                       : need > 0
-                        ? team && countOnline > 1
-                          ? 'Fill with computers'
-                          : 'Play with computers'
+                        ? alone
+                          ? 'Play with computers'
+                          : 'Fill with computers'
                         : 'Start game · ' + countOnline + ' players'}
                 </button>
               )}

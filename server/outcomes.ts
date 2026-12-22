@@ -72,6 +72,7 @@ export function outcomes(db: DatabaseSync, day: () => number) {
       c.rolled = false
       // A match with computers is never reported as a normal one.
       c.bot = r.players.some((p) => p?.bot !== undefined)
+      if (c.bot) inc(c, 'computers', r)
     }
     if (g.last && g.last.at !== prior?.last?.at) {
       if (g.last.auto && (g.last.kind !== 'move' || !r.players[g.last.by]?.online)) c.bot = true
@@ -88,6 +89,11 @@ export function outcomes(db: DatabaseSync, day: () => number) {
   return {
     clean,
     record,
+    // Nobody else came, and the host never started a match with computers either.
+    closed(r?: RecordRoom) {
+      const c = r?.cohort
+      if (c && !c.pair && c.rolled === undefined) inc(c, 'alone')
+    },
     invite(c: Cohort) {
       inc(c, 'invites')
     },

@@ -3,8 +3,11 @@ import { defaults, type Rules } from '../../shared/game.ts'
 import { levels, type Level } from '../../shared/ai.ts'
 import type { View } from '../../shared/protocol.ts'
 
-// Typical minutes from simulated matches at a normal pace, by number of players.
-const minutes = { full: [13, 26, 45], sprint: [5, 10, 16], team: { full: 33, sprint: 13 } }
+// Typical minutes by number of players. Full games are the medians of real matches in December 2026.
+// Sprint and teams come from simulated matches at a normal pace.
+const minutes = { full: [13, 23, 37], sprint: [5, 10, 16], team: { full: 33, sprint: 13 } }
+// What a rule is good for, where its name does not say it.
+export const hints: Partial<Record<keyof Rules, string>> = { one: 'Fewer turns stuck at the start' }
 export function GameLength({
   sprint,
   players,
@@ -33,7 +36,10 @@ export function GameLength({
         >
           {s ? <Zap aria-hidden="true" /> : <Timer aria-hidden="true" />}
           <span>
-            {s ? 'Sprint' : 'Full game'}
+            <b>
+              {s ? 'Sprint' : 'Full game'}
+              {s && !sprint && about('full') > 30 && <em>Shorter</em>}
+            </b>
             <small>
               {s ? 2 : 4} pieces · {about(s ? 'sprint' : 'full')} min
             </small>
@@ -115,7 +121,10 @@ export function LobbyRules({
               .filter(([k]) => k !== 'sprint' && (k !== 'ranked' || !team))
               .map(([key, label]) => (
                 <label key={key}>
-                  {label}
+                  <span>
+                    {label}
+                    {hints[key] && <small>{hints[key]}</small>}
+                  </span>
                   <input
                     type="checkbox"
                     checked={!!r.rules[key]}

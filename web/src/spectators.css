@@ -567,6 +567,22 @@ dialog[open] section:has(.inviteLink) .nextSeat + h3 {
   justify-items: start;
   text-align: left;
 }
+.lengths b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: inherit;
+}
+.lengths em {
+  padding: 1px 7px;
+  border-radius: 99px;
+  color: #2a1a05;
+  background: #ffd267;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.45;
+}
 .lengths small {
   color: #cfcdf0;
   font-size: max(11px, 0.78em);
@@ -675,6 +691,17 @@ dialog[open] section:has(.inviteLink) .nextSeat + h3 {
 }
 .ruleLinks label {
   flex-wrap: wrap;
+}
+.ruleLinks label > span,
+.localSetup label > span {
+  flex: 1;
+  min-width: 0;
+}
+label > span > small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.3;
 }
 .ruleLinks summary {
   gap: 4px;

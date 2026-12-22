@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import { choose } from '../server/bot.ts'
 import { defaults } from '../shared/game.ts'
 import { boot, client, group, wait, type Client } from './client.ts'
+import { DatabaseSync } from 'node:sqlite'
+import { cohort, outcomes } from '../server/outcomes.ts'
+import type { RecordRoom } from '../server/service.ts'
 
 const sprint = { ...defaults, sprint: true }
 // The server clock and its turn timers run many times faster than real time.
@@ -95,6 +98,72 @@ test('a host alone fills the table with computers, and friends take their seats'
   assert.equal(room.size, 4)
 })
 
+test('a host who is alone starts a match with computers in one step', async (t) => {
+  const f = await rig(t, 1)
+  const [host] = f.players
+  await host.cmd('computer', { open: true, level: 2, a: 0 })
+  const before = host.v.v
+  assert.equal((await host.cmd('start', { level: 2 })).error, undefined)
+  assert.equal(kinds(host), '222P', 'computers take every free seat')
+  assert.equal(host.v.game!.order.length, 4)
+  assert.equal(host.v.v, before + 1, 'nobody can come in between the two')
+  // A second tap that was already on its way does not start another match.
+  const { id } = host.v.game!
+  assert.equal((await host.cmd('start', { level: 2, v: before })).error, 'stale')
+  assert.equal((await host.cmd('sync')).state!.game!.id, id)
+})
+test('a friend who joins at the same moment keeps the seat, and the host starts by hand', async (t) => {
+  const f = await rig(t, 1)
+  const [host] = f.players
+  const { v } = host.v
+  const friend = await client(f.app.url)
+  await friend.cmd('join', { code: f.code, name: 'Kai' })
+  assert.equal((await host.cmd('start', { level: 1, v })).error, 'stale', 'the host saw an older table')
+  await host.cmd('sync')
+  assert.equal(host.v.game, null)
+  assert.equal((await host.cmd('start', { level: 1 })).error, 'invalid', 'two people decide for themselves')
+  assert.equal(host.v.players.filter(Boolean).length, 2)
+  assert.equal((await host.cmd('start')).error, undefined)
+  assert.equal(host.v.game!.order.length, 2)
+})
+test('the daily counts know matches with computers and hosts who left alone', () => {
+  const db = new DatabaseSync(':memory:')
+  const counts = outcomes(db, () => 100)
+  const person = { name: 'Host' },
+    computer = { name: 'Nova', bot: 1 }
+  const room = (players: object[], game: object | null = null) =>
+    ({
+      cohort: cohort(100, false),
+      rules: { sprint: true },
+      mode: 'classic',
+      players,
+      game,
+    }) as unknown as RecordRoom
+  const play = (r: RecordRoom, players: object[]) => {
+    const next = { ...structuredClone(r), players, game: { id: 'g', phase: 'roll', last: null } }
+    counts.record(next as unknown as RecordRoom, r)
+    return next as unknown as RecordRoom
+  }
+  // Left alone, alone with computers, and with a friend who came and went.
+  const lonely = room([person])
+  counts.record(lonely)
+  counts.closed(lonely)
+  const solo = room([person])
+  counts.record(solo)
+  counts.closed(play(solo, [person, computer]))
+  const pair = room([person, { name: 'Kai' }])
+  counts.record(pair)
+  counts.closed({ ...pair, players: [pair.players[0]] } as RecordRoom)
+  counts.closed(undefined)
+  const n = (event: string) =>
+    counts
+      .report()
+      .rows.filter((r) => r.event === event)
+      .reduce((sum, r) => sum + r.n, 0)
+  assert.deepEqual(['rooms', 'pair', 'starts', 'computers', 'alone'].map(n), [3, 1, 1, 1, 1])
+  assert.equal(counts.report().rows.find((r) => r.event === 'computers')!.mode, 'Sprint Classic')
+  db.close()
+})
 test('computers play a whole match, never rank, and are ready for a rematch', async (t) => {
   const f = await rig(t, 1, true)
   const [host] = f.players

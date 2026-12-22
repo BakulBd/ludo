@@ -111,7 +111,7 @@ export function publicPages(app: Express) {
     const play: Section[] = [
       [
         'How do I invite friends?',
-        'Choose Create Room, pick a nickname and copy the private link next to the room code. A friend can open it or paste the six-character code into Join Room. Wait for their color to appear, then start. If nobody is around, choose Play with computers. A friend who joins before the start takes a computer’s seat. Matches with computers do not count for the leaderboard. A watch link opens a spectator seat without chat.',
+        'Choose Create Room, pick a nickname and copy the private link next to the room code. A friend can open it or paste the six-character code into Join Room. Wait for their color to appear, then start. If nobody is around, tap Play with computers and the match starts at once. A friend who joins before the start takes a computer’s seat. Matches with computers do not count for the leaderboard. A watch link opens a spectator seat without chat.',
       ],
       [
         'Can I land on two pieces?',

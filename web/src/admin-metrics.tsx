@@ -9,7 +9,9 @@ function Insights({ data }: { data: Funnel }) {
     ['invites', 'Invite actions'],
     ['joined', 'Link joins'],
     ['pair', 'Second seat'],
+    ['alone', 'Closed by a lone host'],
     ['starts', 'Games started'],
+    ['computers', 'Started with computers'],
     ['rolls', 'First roll'],
     ['organic', 'Unassisted wins'],
     ['assisted', 'Auto or bot play'],
@@ -50,7 +52,8 @@ function Insights({ data }: { data: Funnel }) {
         {items
           .filter(
             ([key]) =>
-              !filters[3] || ['starts', 'rolls', 'organic', 'assisted', 'managed', 'again'].includes(key),
+              !filters[3] ||
+              ['starts', 'computers', 'rolls', 'organic', 'assisted', 'managed', 'again'].includes(key),
           )
           .map(([key, label]) => (
             <div key={key}>
@@ -70,8 +73,9 @@ function Insights({ data }: { data: Funnel }) {
       <small>
         Room creation dates, excluding today in both weekly columns. Invite actions count rooms once. Link
         joins can also come from a manually shared URL. Filters describe the host at creation. Incomplete
-        weeks and repeated groups can skew results. A match that only uses a saved dice setting counts as
-        normal. Admin adjusted means someone changed the match itself.
+        weeks and repeated groups can skew results. A lone host is one who left without a second player and
+        without starting a match. A match that only uses a saved dice setting counts as normal. Admin adjusted
+        means someone changed the match itself.
       </small>
     </>
   )

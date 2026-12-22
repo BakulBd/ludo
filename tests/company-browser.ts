@@ -98,8 +98,10 @@ try {
   assert.match(await host.locator('.lengths [aria-pressed="true"]').innerText(), /Full game/)
   await host.locator('.lengths button').getByText('Sprint').tap()
   await host.locator('.lengths [aria-pressed="true"]').getByText('Sprint').waitFor()
-  await main.tap()
-  await main.getByText('Start game · 4 players').waitFor()
+  for (let n = 2; n <= 4; n++) {
+    await host.getByRole('button', { name: 'Add a computer' }).tap()
+    await main.getByText('Start game · ' + n + ' players').waitFor()
+  }
   await host.getByRole('button', { name: 'Hard', exact: true }).tap()
   await host.locator('.computers [aria-pressed="true"]').getByText('Hard').waitFor()
   assert.equal(await host.locator('.seat').getByText('Computer').count(), 3)
@@ -155,6 +157,22 @@ try {
     document.dispatchEvent(new Event('visibilitychange'))
   })
   console.log('A turn calls back a player in another window OK')
+
+  // Somebody who comes alone plays after one tap, even when that tap is a double one.
+  const alone = await phone()
+  await alone.goto(url)
+  await alone.getByRole('button', { name: 'Create Room' }).tap()
+  const start = alone.locator('.lobby .foot > .gold')
+  await start.getByText('Play with computers').waitFor()
+  // The time is the one of the match that would start: a full table.
+  const lengths = alone.locator('.lengths')
+  assert.match(await lengths.innerText(), /4 pieces · 37 min/)
+  assert.match(await lengths.innerText(), /Sprint\s*Shorter\s*2 pieces · 16 min/)
+  await start.dblclick()
+  await alone.locator('.match .board').waitFor()
+  assert.equal(await alone.locator('.match .score').count(), 4)
+  assert.equal(await alone.getByRole('alert').count(), 0)
+  console.log('One tap starts a match with computers OK')
 } finally {
   await browser.close()
   await app.close()

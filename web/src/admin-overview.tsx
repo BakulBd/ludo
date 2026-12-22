@@ -1,14 +1,17 @@
 import {
   Activity,
   ArrowRight,
+  Bot,
   CircleCheck,
   Gamepad2,
+  DoorClosed,
   Pause,
   Signal,
   Trophy,
   Wrench,
   TriangleAlert,
   Users,
+  Zap,
   type LucideIcon,
 } from 'lucide-react'
 import { DayChart } from './admin-chart.tsx'
@@ -23,11 +26,11 @@ import type { Report } from '../../shared/protocol.ts'
 
 const days = 30
 const ended: Metric[] = ['organic', 'assisted', 'managed']
-function perDay(funnel: Funnel, events: Metric[]) {
+function perDay(funnel: Funnel, events: Metric[], mode = '') {
   const values = Array<number>(days).fill(0)
   for (const row of funnel.rows) {
     const i = days - 1 - (funnel.today - row.day)
-    if (i >= 0 && events.includes(row.event)) values[i] += row.n
+    if (i >= 0 && events.includes(row.event) && row.mode.startsWith(mode)) values[i] += row.n
   }
   return values
 }
@@ -114,6 +117,9 @@ export function Overview({ desk }: { desk: Desk }) {
   const rooms = funnel.data && perDay(funnel.data, ['rooms'])
   const starts = funnel.data && perDay(funnel.data, ['starts'])
   const finished = funnel.data && perDay(funnel.data, ended)
+  const computers = funnel.data && perDay(funnel.data, ['computers'])
+  const sprints = funnel.data && perDay(funnel.data, ['starts'], 'Sprint')
+  const alone = funnel.data && perDay(funnel.data, ['alone'])
   const joins = Array<number>(days).fill(0)
   const today = Math.floor(data.health.at / 86400000)
   for (const row of data.traffic) {
@@ -132,7 +138,9 @@ export function Overview({ desk }: { desk: Desk }) {
     return (diff > 0 ? '+' : diff < 0 ? '−' : '±') + Math.abs(diff) + '% on the 7 days before'
   }
   const number = (n?: number) => (n === undefined ? '–' : n.toLocaleString('en'))
-  const share = week(starts) ? Math.round((100 * week(finished)!) / week(starts)!) + '%' : '–'
+  const part = (some?: number[], all?: number[]) =>
+    week(all) ? Math.round((100 * week(some)!) / week(all)!) + '%' : '–'
+  const share = part(finished, starts)
   return (
     <>
       <section className="attention" aria-labelledby="attention">
@@ -186,6 +194,26 @@ export function Overview({ desk }: { desk: Desk }) {
           label="Played to the end"
           value={share}
           note="of matches in the last 7 full days"
+        />
+      </div>
+      <div className="tiles playStats">
+        <Tile
+          icon={Bot}
+          label="With computers"
+          value={number(week(computers))}
+          note={part(computers, starts) + ' of matches · 7 days'}
+        />
+        <Tile
+          icon={Zap}
+          label="Sprint"
+          value={number(week(sprints))}
+          note={part(sprints, starts) + ' of matches · 7 days'}
+        />
+        <Tile
+          icon={DoorClosed}
+          label="Closed by a lone host"
+          value={number(week(alone))}
+          note={part(alone, rooms) + ' of rooms · 7 days'}
         />
       </div>
       {rooms && starts && finished ? (

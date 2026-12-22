@@ -10,6 +10,8 @@ export type Metric =
   | 'managed'
   | 'assisted'
   | 'again'
+  | 'computers'
+  | 'alone'
   | 'qa'
 export type Funnel = {
   today: number

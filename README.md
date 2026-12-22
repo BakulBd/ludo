@@ -55,7 +55,7 @@ If you close the tab, reopen the room link in the same browser profile or use **
 
 ## One phone
 
-In an online room the host can fill free seats with computers at Easy, Normal or Hard. A friend who joins before the start takes a computer's seat, and such matches never count for the leaderboard. **Alert me on my turn** in Settings plays a sound, and on the web shows a notification, when your turn comes while you are in another window.
+A host who is alone taps **Play with computers** and the match starts at once, with a computer on every free seat. With a friend in the room the host fills the seats and starts by hand. Computers play at Easy, Normal or Hard. A friend who joins before the start takes a computer's seat, and such matches never count for the leaderboard. **Alert me on my turn** in Settings plays a sound, and on the web shows a notification, when your turn comes while you are in another window.
 
 Select **vs Computer** for an offline match against one to three computer players at Easy, Normal or Hard. Any seat on the setup screen can switch between a person and the computer. The board turns to face a single person, and the match ends when every person at the table has finished. Select **Pass & play** to start a shared game for two, three or four players, or two teams of two. Touch an avatar to change it. Edit each name, check the teams and tap Start. The board stays in one orientation. Each turn, the die lights up beside the active player’s name outside the board. Tap it, then tap a piece. There is no clock. Use Home or Back to save and exit. The latest local match is saved in this browser after every roll and move. Starting a new local game replaces it after confirmation if unfinished.
 

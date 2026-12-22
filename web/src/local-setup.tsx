@@ -3,7 +3,7 @@ import { Shuffle, Play, ChevronDown, Plus, Bot, User } from 'lucide-react'
 import { defaults, marks, colors, type Rules } from '../../shared/game.ts'
 import { computerNames, levels } from '../../shared/ai.ts'
 import { Avatar } from './avatar.tsx'
-import { GameLength } from './lobby-rules.tsx'
+import { GameLength, hints } from './lobby-rules.tsx'
 import { localStart, randomBelow, loadRoster, saveRoster, type Profile } from './local.ts'
 import type { View } from '../../shared/protocol.ts'
 export function LocalSetup({
@@ -193,7 +193,10 @@ export function LocalSetup({
           .filter(([k]) => k !== 'sprint' && (k !== 'ranked' || !team))
           .map(([k, label]) => (
             <label key={k}>
-              {label}
+              <span>
+                {label}
+                {hints[k] && <small>{hints[k]}</small>}
+              </span>
               <input
                 type="checkbox"
                 checked={!!rules[k]}
