@@ -57,6 +57,20 @@ const browser = await chromium.launch({
 const read = new DatabaseSync(file, { readOnly: true })
 try {
   for (const { code, cookie, second, others } of guests) {
+    const p = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      deviceScaleFactor: 1.7,
+    })
+    p.setDefaultTimeout(18000)
+    await p.context().addCookies([{ url, name: 'orbit', value: cookie, httpOnly: true }])
+    await p.addInitScript(() => {
+      localStorage.settings = JSON.stringify({ flat: false, auto: false, preview: false })
+    })
+    await p.goto(url + '/r/' + code)
+    await p.waitForSelector('.board canvas')
+    // The others come when Blue is here. Before that a slow page would count as absent,
+    // and the server would play for Blue.
     const watchers = await Promise.all(
       others.map(async (cookie) => {
         const socket = io(url, {
@@ -75,18 +89,6 @@ try {
         return socket
       }),
     )
-    const p = await browser.newPage({
-      viewport: { width: 390, height: 844 },
-      hasTouch: true,
-      deviceScaleFactor: 1.7,
-    })
-    p.setDefaultTimeout(18000)
-    await p.context().addCookies([{ url, name: 'orbit', value: cookie, httpOnly: true }])
-    await p.addInitScript(() => {
-      localStorage.settings = JSON.stringify({ flat: false, auto: false, preview: false })
-    })
-    await p.goto(url + '/r/' + code)
-    await p.waitForSelector('.board canvas')
     await p.waitForSelector('.die canvas[data-painted]')
     await p.locator('.die svg').waitFor({ state: 'detached' })
     const btn = p.locator('.choices button')
