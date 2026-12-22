@@ -27,7 +27,11 @@ for (const [path, text] of [
   if (path !== 'discord') await check('/' + path, 'href="https://www.bakul.tech/contact"')
 }
 await check('/discord', 'https://discord.com/activities/' + application)
-await check('/pages.css', 'color-scheme')
+// The style file has a new name in every release. Follow the link that is on the page.
+const page = await (await fetch(new URL('/terms', base), { signal: AbortSignal.timeout(10000) })).text()
+const styles = page.match(/<link rel="stylesheet" href="([^"]+)">/)?.[1]
+assert(styles, 'The public pages have no style file')
+await check(styles, 'color-scheme')
 const frame = await check('/?instance_id=i-check&frame_id=test&platform=desktop', 'Orbit Ludo')
 assert(!frame.has('x-frame-options'))
 assert(frame.get('content-security-policy')?.includes('frame-ancestors https://discord.com'))

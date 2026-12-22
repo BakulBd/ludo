@@ -121,7 +121,8 @@
     padding-inline: 7px;
   }
   .ranking .award {
-    padding-inline: 4px;
+    padding-inline: 3px;
+    letter-spacing: -0.02em;
   }
 }
 .ranking .score .finishPlace {
@@ -254,8 +255,17 @@
   }
 }
 @media (max-width: 300px) {
+  .ranking .score .finishPlace {
+    font-size: 12px;
+  }
   .ranking .homeTotal small,
   .champions::before {
     display: none;
+  }
+}
+/* The lowest windows, also a laptop zoomed to 200%: a long name stays on one line. */
+@media (max-width: 529px) and (max-height: 310px) {
+  .result h2 {
+    font-size: 17px;
   }
 }

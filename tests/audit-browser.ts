@@ -1,4 +1,4 @@
-import { chromium, type BrowserContext, type Page } from 'playwright'
+import { chromium, firefox, webkit, type BrowserContext, type Page } from 'playwright'
 import { io } from 'socket.io-client'
 import { randomUUID, scryptSync } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -28,10 +28,17 @@ let shift = 0
 const app = service(':memory:', url, 900000, false, () => Date.now() + shift)
 delete process.env.ADMIN_HASH
 app.http.listen(port, '127.0.0.1')
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/google-chrome',
-  args: ['--no-sandbox'],
-})
+// ENGINE=webkit|firefox opens the same pages in Safari's or Firefox's engine.
+const engine = process.env.ENGINE || 'chrome'
+const browser =
+  engine === 'webkit'
+    ? await webkit.launch({ executablePath: process.env.WEBKIT })
+    : engine === 'firefox'
+      ? await firefox.launch()
+      : await chromium.launch({
+          executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+          args: ['--no-sandbox'],
+        })
 const shots = process.env.SHOTS
 if (shots) mkdirSync(shots, { recursive: true })
 // Phones, a closed and an open folding phone, tablets, small and very wide computers,
@@ -222,11 +229,32 @@ async function open(c: BrowserContext, state: State) {
   await p.evaluate(() => document.fonts.ready)
   return p
 }
+// A slow engine may still be moving things after a new size. Wait until buttons stay where they are.
+async function still(p: Page) {
+  await p.evaluate(async () => {
+    const where = () =>
+      [...document.querySelectorAll('button, dialog[open], .score, .turn')]
+        .map((e) => {
+          const b = e.getBoundingClientRect()
+          return [b.x, b.y, b.width, b.height].map(Math.round).join()
+        })
+        .join('|')
+    let last = where()
+    for (let same = 0, n = 0; same < 5 && n < 40; n++) {
+      // Two frames, so the new size has really been laid out and drawn.
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 20))))
+      const now = where()
+      same = now === last ? same + 1 : 0
+      last = now
+    }
+  })
+}
 async function look(c: BrowserContext, state: State) {
   const p = await open(c, state)
   for (const [width, height] of sizes) {
     await p.setViewportSize({ width, height })
     await p.waitForTimeout(260)
+    await still(p)
     for (const issue of await inspect(p)) report(state.name + ' ' + width + '×' + height, issue)
     if (shots) {
       await p.screenshot({ path: `${shots}/${state.name}-${width}x${height}.png` })
@@ -568,7 +596,7 @@ async function online() {
   clearInterval(keep)
   pass = minute
 
-  const ended = await table(['Aria', 'Kai', 'Nova'])
+  const ended = await table(['Aria', 'Kai', 'Nova with a long name', 'Zed'])
   await ended[0].cmd('start')
   await play(ended, (v) => v.game!.phase === 'finished')
   shift += 8000

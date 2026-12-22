@@ -47,7 +47,7 @@ jobs:
             result.log
           retention-days: 7
   # Opens every page, dialog and match state at thirteen sizes and inside a simulated Discord
-  # window, and presses every button.
+  # window, and presses every button. Safari's and Firefox's engines look at the pages for players.
   audit:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -66,9 +66,18 @@ jobs:
           - { group: admin, part: 2/3 }
           - { group: admin, part: 3/3 }
           - { group: discord, part: 1/1 }
+          - { group: solo, part: 1/2, engine: webkit }
+          - { group: solo, part: 2/2, engine: webkit }
+          - { group: 'online,watch', part: 1/2, engine: webkit }
+          - { group: 'online,watch', part: 2/2, engine: webkit }
+          - { group: solo, part: 1/1, engine: firefox }
+          - { group: 'online,watch', part: 1/1, engine: firefox }
     env:
       GROUP: ${{ matrix.group }}
       PART: ${{ matrix.part }}
+      ENGINE: ${{ matrix.engine || 'chrome' }}
+      LOOK: ${{ matrix.engine && '1' || '' }}
+      SIZES: ${{ matrix.engine && '390x844,320x568,844x390,430x492,768x1024,1366x900' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -77,11 +86,13 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
+      - if: matrix.engine
+        run: npx --no-install playwright install --with-deps "$ENGINE"
       - run: SHOTS="$PWD/pictures" npm run test:audit
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: audit-${{ matrix.group }}-${{ strategy.job-index }}
+          name: audit-${{ matrix.engine || 'chrome' }}-${{ strategy.job-index }}
           path: pictures/*.png
           retention-days: 7
   endurance:

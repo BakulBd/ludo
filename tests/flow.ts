@@ -244,7 +244,8 @@ try {
       await other.getByLabel('Unmute', { exact: true }).waitFor()
       const before = await other.evaluate(() => Reflect.get(window, 'tones'))
       const quiet = await other.evaluate(() => Reflect.get(window, 'clips').length)
-      assert(before >= 10 && quiet >= 5, 'roll sound')
+      // The throw with the fewest bounces: three knocks and the chord of a six.
+      assert(before >= 7 && quiet >= 9, `roll sound ${before} ${quiet}`)
       const count = await p.evaluate(() => Reflect.get(window, 'clips').length)
       await p.getByLabel('React', { exact: true }).click()
       await p.getByRole('button', { name: 'Send 😂' }).click()

@@ -75,15 +75,18 @@ for (const [file, content] of [
   assert.equal(res.headers.get('content-type'), content)
   assert.equal((await res.arrayBuffer()).byteLength, 64)
 }
-for (const path of ['/terms', '/privacy', '/discord', '/pages.css']) {
+for (const path of ['/terms', '/privacy', '/discord', '/guide']) {
   const page = await fetch(base + path)
-  assert(page.ok && !page.headers.has('set-cookie'))
-  if (path !== '/pages.css') {
-    const html = await page.text()
-    assert(html.includes('href="' + root.slice(0, -1) + path + '"'))
-    if (path !== '/discord')
-      assert(html.includes('https://www.bakul.tech/contact') && !html.includes('mailto:'))
-  }
+  assert(page.ok && !page.headers.has('set-cookie'), path)
+  const html = await page.text()
+  assert(html.includes('href="' + root.slice(0, -1) + path + '"'))
+  if (path === '/terms' || path === '/privacy')
+    assert(html.includes('https://www.bakul.tech/contact') && !html.includes('mailto:'))
+  // The style file has a new name in every release, so follow the link that is on the page.
+  const styles = await fetch(base + html.match(/<link rel="stylesheet" href="([^"]+)">/)?.[1])
+  assert(styles.ok && !styles.headers.has('set-cookie'), 'styles of ' + path)
+  assert.match(styles.headers.get('content-type'), /^text\/css/)
+  assert((await styles.text()).includes('color-scheme'))
 }
 assert.equal(home.headers.get('x-frame-options'), 'DENY')
 const launch = await fetch(base + '/?frame_id=smoke&instance_id=i-test&platform=desktop')
