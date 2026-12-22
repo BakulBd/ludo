@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { seats, marks, rotate, yard } from '../../shared/game.ts'
 import { skins, pips } from './skins.ts'
+import { faceUp, radius, restYaw, sides } from './throws.ts'
 import { cells } from './board.tsx'
 
 const pi = Math.PI
@@ -585,85 +586,162 @@ export function pawns(low: boolean) {
     },
   }
 }
-export const faceOrder = [2, 5, 3, 4, 1, 6]
+// Carved dots. Every dot is a real hollow, so light and shadow move over it when the die turns.
+const dot = 0.0875,
+  bevel = 0.009,
+  depth = 0.058,
+  around = 30
+function dieSides() {
+  const flat = 0.5 - radius
+  const shell: T.BufferGeometry[] = [],
+    hollows: T.BufferGeometry[] = []
+  // The rounded edges and corners. Its flat sides make room for sides with holes.
+  const box = new RoundedBoxGeometry(1, 1, 1, 6, radius)
+  const point = box.getAttribute('position'),
+    normal = box.getAttribute('normal')
+  const kept: number[] = []
+  for (let i = 0; i < point.count; i += 3) {
+    const plain = [0, 1, 2].every((k) =>
+      [normal.getX(i + k), normal.getY(i + k), normal.getZ(i + k)].some((n) => Math.abs(n) > 0.9999),
+    )
+    const same = [1, 2].every(
+      (k) =>
+        Math.abs(
+          normal.getX(i) * normal.getX(i + k) +
+            normal.getY(i) * normal.getY(i + k) +
+            normal.getZ(i) * normal.getZ(i + k),
+        ) > 0.9999,
+    )
+    if (!plain || !same) kept.push(i, i + 1, i + 2)
+  }
+  const pick = (from: T.BufferAttribute | T.InterleavedBufferAttribute) =>
+    new T.Float32BufferAttribute(
+      kept.flatMap((i) => [from.getX(i), from.getY(i), from.getZ(i)]),
+      3,
+    )
+  const rim = new T.BufferGeometry()
+  rim.setAttribute('position', pick(point))
+  rim.setAttribute('normal', pick(normal))
+  box.dispose()
+  shell.push(rim)
+  // One dot: a narrow rounded lip, then the inside of a ball.
+  const ball = (dot * dot + depth * depth) / (2 * depth)
+  const rings: [radius: number, z: number, out: number, up: number][] = [
+    [dot + bevel, 0, 0, 1],
+    [dot, -bevel * 0.7, -0.55, 0.83],
+  ]
+  const reach = Math.asin(dot / ball)
+  for (let i = 0; i <= 5; i++) {
+    const a = reach * (1 - i / 5)
+    rings.push([
+      ball * Math.sin(a),
+      ball - depth - bevel * 0.7 - ball * Math.cos(a),
+      -Math.sin(a),
+      Math.cos(a),
+    ])
+  }
+  const hollow = (x: number, y: number) => {
+    const points: number[] = [],
+      normals: number[] = [],
+      shades: number[] = [],
+      faces: number[] = []
+    rings.forEach(([r, z, out, up], k) => {
+      for (let i = 0; i < around; i++) {
+        const a = (i / around) * 2 * pi
+        points.push(x + r * Math.cos(a), y + r * Math.sin(a), 0.5 + z)
+        normals.push(out * Math.cos(a), out * Math.sin(a), up)
+        // Less light reaches the bottom.
+        const shade = k < 2 ? 1 : 0.9 - 0.42 * ((k - 2) / 5)
+        shades.push(shade, shade, shade)
+        if (!k) continue
+        const next = (i + 1) % around,
+          row = k * around
+        faces.push(row - around + i, row - around + next, row + i, row - around + next, row + next, row + i)
+      }
+    })
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+    g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+    g.setAttribute('color', new T.Float32BufferAttribute(shades, 3))
+    return g.setIndex(faces).toNonIndexed()
+  }
+  const place = new T.Matrix4()
+  for (const face of sides) {
+    const spots = pips[face].map((j) => [((j % 3) - 1) * 0.25, (1 - Math.floor(j / 3)) * 0.25])
+    const shape = new T.Shape()
+    shape.moveTo(-flat, -flat).lineTo(flat, -flat).lineTo(flat, flat).lineTo(-flat, flat).closePath()
+    for (const [x, y] of spots) {
+      const hole = new T.Path()
+      hole.setFromPoints(
+        Array.from({ length: around }, (_, i) => {
+          const a = -(i / around) * 2 * pi
+          return new T.Vector2(x + (dot + bevel) * Math.cos(a), y + (dot + bevel) * Math.sin(a))
+        }),
+      )
+      shape.holes.push(hole)
+    }
+    // From the side with this number on top to where the side is on the die.
+    const [x, y, z, w] = faceUp(face)
+    place
+      .makeRotationFromQuaternion(new T.Quaternion(x, y, z, w).invert())
+      .multiply(new T.Matrix4().makeRotationZ(restYaw))
+    const top = new T.ShapeGeometry(shape).translate(0, 0, 0.5).applyMatrix4(place).toNonIndexed()
+    top.deleteAttribute('uv')
+    shell.push(top)
+    for (const [x, y] of spots) hollows.push(hollow(x, y).applyMatrix4(place))
+  }
+  const body = mergeGeometries(shell),
+    ink = mergeGeometries(hollows)
+  for (const g of [...shell, ...hollows]) g.dispose()
+  return { body, ink }
+}
 export function die(skin = 0) {
   const [, base, pip] = skins[skin]
-  const mats = faceOrder.map((face) => {
-    const gold = skin === 1
-    const mat = material('#ffffff', 0.42, 0.55, 0.1)
-    if (gold) Object.assign(mat, { metalness: 0.55, roughness: 0.34 })
-    const marks = pips[face].map((j) => [32 + 32 * (j % 3), 32 + 32 * Math.floor(j / 3)])
-    mat.map = texture((c) => {
-      c.fillStyle = base
-      c.fillRect(0, 0, 128, 128)
-      const edge = c.createRadialGradient(32, 20, 0, 64, 64, 78)
-      edge.addColorStop(0, gold ? '#fff4ab91' : '#ffffff38')
-      edge.addColorStop(0.55, '#250f3604')
-      edge.addColorStop(0.86, '#230a312e')
-      edge.addColorStop(1, '#21073155')
-      c.fillStyle = edge
-      c.fillRect(0, 0, 128, 128)
-      // A narrow reflection follows the rounded shoulder, clear of all nine pip positions.
-      const bevel = c.createLinearGradient(10, 0, 102, 128)
-      bevel.addColorStop(0, '#fffefa91')
-      bevel.addColorStop(0.41, '#ffffff12')
-      bevel.addColorStop(0.88, '#fff5d33d')
-      bevel.addColorStop(1, '#fff5cf08')
-      c.beginPath()
-      c.roundRect(10, 10, 108, 108, 13)
-      c.lineWidth = 1.8
-      c.strokeStyle = bevel
-      c.stroke()
-      for (const [x, y] of marks) {
-        c.beginPath()
-        c.arc(x, y, 11.2, 0, 2 * pi)
-        // The upper wall of the hollow is in shadow and the lower wall catches light.
-        const g = c.createRadialGradient(x, y + 4.5, 1, x, y - 1, 12.4)
-        g.addColorStop(0, pip)
-        g.addColorStop(0.55, pip)
-        g.addColorStop(1, '#05020c')
-        c.fillStyle = g
-        c.fill()
-        c.lineWidth = 1.9
-        const rim = c.createLinearGradient(x, y - 11, x, y + 11)
-        rim.addColorStop(0, '#1a0d28')
-        rim.addColorStop(0.45, '#1a0d2866')
-        rim.addColorStop(1, '#fffaf0')
-        c.strokeStyle = rim
-        c.stroke()
-      }
-    }, 256)
-    // Pip depth is independent of ink. Light pips on a dark shell are recessed too.
-    mat.bumpMap = texture((c) => {
-      c.fillStyle = '#fff'
-      c.fillRect(0, 0, 128, 128)
-      for (const [x, y] of marks) {
-        const hollow = c.createRadialGradient(x, y, 0, x, y, 12)
-        hollow.addColorStop(0, '#000')
-        hollow.addColorStop(0.65, '#333')
-        hollow.addColorStop(1, '#fff')
-        c.fillStyle = hollow
-        c.fillRect(x - 12, y - 12, 24, 24)
-      }
-    }, 256)
-    mat.bumpMap.colorSpace = T.NoColorSpace
-    mat.bumpScale = 2.4
-    return mat
-  })
-  return new T.Mesh(new RoundedBoxGeometry(1, 1, 1, 5, 0.135), mats)
+  const { body, ink } = dieSides()
+  const root = new T.Group()
+  const shell = material(base, 0.42, 0.55, 0.1)
+  if (skin === 1) Object.assign(shell, { metalness: 0.55, roughness: 0.34 })
+  mesh(root, body, shell)
+  const paint = material(pip, 0.38, 0.4, 0.2)
+  paint.vertexColors = true
+  mesh(root, ink, paint)
+  return root
 }
-export function faceUp(n: number) {
-  const normal = new T.Vector3().fromArray(
-    [
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 1, 0],
-      [0, -1, 0],
-      [0, 0, 1],
-      [0, 0, -1],
-    ][faceOrder.indexOf(n)],
-  )
-  return new T.Quaternion()
-    .setFromAxisAngle(new T.Vector3(0, 0, 1), -0.19)
-    .multiply(new T.Quaternion().setFromUnitVectors(normal, new T.Vector3(0, 0, 1)))
+/** What lies under the die: a dark line where it touches, and a soft shadow that spreads when it rises. */
+export function dieShadow() {
+  const soft = (inner: number, strength: number) =>
+    new T.MeshBasicMaterial({
+      map: texture((g) => {
+        // Many thin rounded squares make one smooth edge.
+        const steps = 32
+        for (let i = 0; i < steps; i++) {
+          const k = i / (steps - 1),
+            half = 62 - (62 - inner) * k
+          g.fillStyle = `rgba(6,2,24,${(strength / steps) * 2 * k})`
+          g.beginPath()
+          g.roundRect(64 - half, 64 - half, 2 * half, 2 * half, 14 + 26 * (1 - k))
+          g.fill()
+        }
+      }, 192),
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    })
+  const root = new T.Group()
+  const wide = mesh(root, new T.PlaneGeometry(1, 1), soft(30, 0.95), 0, 0, 0.002),
+    tight = mesh(root, new T.PlaneGeometry(1, 1), soft(52, 1.5), 0, 0, 0.004)
+  return {
+    root,
+    set(x: number, y: number, lift: number, turned: number) {
+      // The main lamp stands at the upper left.
+      tight.position.set(x, y, tight.position.z)
+      tight.rotation.z = turned
+      tight.scale.setScalar(1.09 + 0.3 * lift)
+      ;(tight.material as T.MeshBasicMaterial).opacity = Math.exp(-7 * lift)
+      wide.position.set(x + 0.09 + 0.42 * lift, y - 0.09 - 0.42 * lift, wide.position.z)
+      wide.rotation.z = turned
+      wide.scale.setScalar(1.42 + 0.75 * lift)
+      ;(wide.material as T.MeshBasicMaterial).opacity = 0.8 / (1 + 1.5 * lift)
+    },
+  }
 }

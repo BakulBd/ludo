@@ -109,7 +109,10 @@ try {
     }
     if (dir) {
       const clips = Object.fromEntries(
-        ['tap', 'clink'].map((n) => [n, readFileSync('web/src/audio/' + n + '.mp3', 'base64')]),
+        ['tap', 'clink', 'die'].map((n) => [
+          n,
+          readFileSync('web/src/audio/' + (n === 'die' ? 'die-1' : n) + '.mp3', 'base64'),
+        ]),
       )
       const samples = await p.evaluate(
         async ({ notes, clips }) => {
@@ -120,7 +123,7 @@ try {
               Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer,
             )
           for (const [hz, ms, duration, end, vol, type] of notes) {
-            if (type === 'tap' || type === 'clink') {
+            if (type === 'tap' || type === 'clink' || type === 'die') {
               const s = ctx.createBufferSource(),
                 v = ctx.createGain()
               s.buffer = recorded[type]

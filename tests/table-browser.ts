@@ -88,16 +88,19 @@ try {
       assert(Math.min(box.width, box.height) >= 44)
       const x = box.x + box.width / 2,
         y = box.y + box.height / 2
+      // A low window has small cards. There the die rolls between the buttons on the right.
+      const small = height === 320
       const card = (await p.locator('.score.active').boundingBox())!
-      assert(x >= card.x && y >= card.y && x <= card.x + card.width && y <= card.y + card.height)
+      const onCard = x >= card.x && y >= card.y && x <= card.x + card.width && y <= card.y + card.height
+      assert.equal(onCard, !small)
       assert(
         box.x + box.width <= board.x + 1 ||
           box.x >= board.x + board.width - 1 ||
           box.y + box.height <= board.y + 1 ||
           box.y >= board.y + board.height - 1,
       )
-      assert.equal(x < board.x + board.width / 2, [0, 3].includes(c))
-      assert.equal(y < board.y + board.height / 2, c < 2)
+      assert.equal(x < board.x + board.width / 2, !small && [0, 3].includes(c))
+      if (!small) assert.equal(y < board.y + board.height / 2, c < 2)
       if (three) await p.screenshot({ path: 'docs/screenshots/table-' + c + '.png' })
       await p.touchscreen.tap(x, y)
       await p.waitForSelector('.choices button')

@@ -88,6 +88,7 @@ try {
         dx,
         dy,
         ratio: rect.width / well.width,
+        well: well.width,
         inset: Math.min(left, w - right, top, h - bottom) / w,
         fill: (right - left) / w,
       }
@@ -99,10 +100,13 @@ try {
         .join(' '),
     )
     if (
-      result.ratio > 1.01 ||
-      result.inset < 0.025 ||
-      result.fill < 0.4 ||
-      (still && Math.max(Math.abs(result.dx), Math.abs(result.dy)) > 1.8)
+      // The canvas is wider than the tray, so a thrown die is never cut off.
+      result.ratio < 1.65 ||
+      result.ratio > 1.82 ||
+      result.inset < 0.012 ||
+      result.fill < 0.26 ||
+      // At rest the die fills the tray and lies in its middle.
+      (still && Math.max(Math.abs(result.dx), Math.abs(result.dy)) > 0.05 * result.well)
     )
       errors.push(key)
     if (process.env.SHOTS && still) {
@@ -156,7 +160,8 @@ try {
       },
       { key: localKey, state, at: state.game!.last!.at },
     )
-    await p.locator('.die[aria-label="Die ' + face + '"]').waitFor()
+    // A screen reader hears the number when the die lands, not before.
+    await p.locator('.die[aria-label="Rolling"]').waitFor()
     for (const t of [0, 90, 180, 270, 366, 487, 621, 775, tumbleMs, rollReadyMs]) {
       await p.evaluate(
         async (time) => {
@@ -169,6 +174,8 @@ try {
       )
       await inspect('face-' + face + '-' + t, t === rollReadyMs)
     }
+    await p.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+    await p.locator('.die[aria-label="Die ' + face + '"]').waitFor()
   }
   // A blocked roll has already advanced the server turn. The visual turn must
   // stay with the roller until the dice land, even when the next seat is local.

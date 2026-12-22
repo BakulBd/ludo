@@ -31,9 +31,46 @@ const files = {
   raspberry: new URL('./audio/raspberry.mp3', import.meta.url),
   fanfare: new URL('./audio/fanfare.mp3', import.meta.url),
   tap: new URL('./audio/tap.mp3', import.meta.url),
+  tap2: new URL('./audio/tap-2.mp3', import.meta.url),
+  tap3: new URL('./audio/tap-3.mp3', import.meta.url),
+  tap4: new URL('./audio/tap-4.mp3', import.meta.url),
   clink: new URL('./audio/clink.mp3', import.meta.url),
+  clink2: new URL('./audio/clink-2.mp3', import.meta.url),
+  clink3: new URL('./audio/clink-3.mp3', import.meta.url),
+  die1: new URL('./audio/die-1.mp3', import.meta.url),
+  die2: new URL('./audio/die-2.mp3', import.meta.url),
+  die3: new URL('./audio/die-3.mp3', import.meta.url),
+  die4: new URL('./audio/die-4.mp3', import.meta.url),
 }
 type Clip = keyof typeof files
+// Several recordings of the same thing, with the volume that makes them equally loud.
+const takes: Record<'tap' | 'clink' | 'die', [Clip, number][]> = {
+  tap: [
+    ['tap', 1],
+    ['tap2', 1.35],
+    ['tap3', 1.35],
+    ['tap4', 1.15],
+  ],
+  clink: [
+    ['clink', 1],
+    ['clink2', 1.4],
+    ['clink3', 1.2],
+  ],
+  die: [
+    ['die1', 1.15],
+    ['die2', 0.9],
+    ['die3', 1.05],
+    ['die4', 0.95],
+  ],
+}
+const lastTake = { tap: 0, clink: 0, die: 0 }
+// Any other recording than the last one, so no two knocks in a row are the same.
+function take(kind: keyof typeof takes) {
+  const list = takes[kind]
+  lastTake[kind] = (lastTake[kind] + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length
+  const [clip, level] = list[lastTake[kind]]
+  return { buffer: clips.get(clip) ?? clips.get(list[0][0]), level }
+}
 const clips = new Map<Clip, AudioBuffer>()
 // One recording for each reaction, in the order of `reactions`. The volumes
 // make them equally loud. Notes are a small musical answer on top.
@@ -204,21 +241,22 @@ function note(
   const start = Math.max(ctx.currentTime, zero + at / 1000)
   const gain = ctx.createGain()
   gain.connect(out)
-  if (wave === 'tap' || wave === 'clink') {
-    const buffer = clips.get(wave)
+  if (wave === 'tap' || wave === 'clink' || wave === 'die') {
+    const { buffer, level } = take(wave)
     if (buffer) {
       const source = ctx.createBufferSource()
       source.buffer = buffer
       // For a recording the first two numbers are its pitch, 1000 is as recorded.
       source.playbackRate.value = hz / 1000
-      gain.gain.value = volume
+      gain.gain.value = volume * level
       source.connect(gain)
       track(source, gain, group)
       source.start(start)
       return
     }
     // Not decoded yet: a short click is close enough for the first tap.
-    ;[hz, end, volume, wave] = [1.9 * hz, 0.8 * hz, volume * 0.3, 'triangle']
+    ;[hz, end, volume, wave] =
+      wave === 'die' ? [260, 90, volume * 0.4, 'sine'] : [1.9 * hz, 0.8 * hz, volume * 0.3, 'triangle']
     length = Math.min(length, 60)
   }
   const len = length / 1000

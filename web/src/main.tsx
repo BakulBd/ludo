@@ -860,6 +860,13 @@ function App() {
     if (old?.code !== state.code) setWatchers(state.audience ?? [])
     roomAddress(address(state))
   }
+  const [tapped, setTapped] = useState(0)
+  // Lay the die down again when the answer takes too long. The request goes on.
+  useEffect(() => {
+    if (!tapped) return
+    const timer = window.setTimeout(() => setTapped(0), 2500)
+    return () => clearTimeout(timer)
+  }, [tapped])
   async function act(cmd: Request['cmd'], args: Partial<Request> = {}) {
     if (cmd === 'react' && r && !local) {
       if (!socket.connected) return toast('server')
@@ -894,9 +901,12 @@ function App() {
     }
     lock.current = true
     setBusy(true)
+    // The die answers the tap at once and flows into the throw when the server has rolled.
+    if (cmd === 'roll') setTapped(Date.now())
     const res = await send({ cmd, code: r?.code, v: r?.v, id: g?.id, ...args })
     lock.current = false
     setBusy(false)
+    setTapped(0)
     if (current.current?.code !== r?.code) return
     if (cmd === 'spectate') {
       if (res.error) {
@@ -1211,6 +1221,7 @@ function App() {
         joiningActivity = false
         playback.reset()
         setOnline(false)
+        setTapped(0)
         if (reason === 'io server disconnect') {
           if (embedded) {
             if (renewActivity && !activityPaused.current) void init()
@@ -1919,13 +1930,19 @@ function App() {
       onClick={() => act('roll')}
     >
       {canRoll && !away && <ChevronsRight />}
-      <span className="die" role="img" aria-live="polite" aria-label={'Die ' + (last?.die || 6)}>
+      <span
+        className="die"
+        role="img"
+        aria-live="polite"
+        aria-label={rolling && !opt.reduce ? 'Rolling' : 'Die ' + (last?.die || 6)}
+      >
         <Suspense fallback={last?.die || 6}>
           <Dice
             skin={skin}
             face={last?.die || 6}
             at={last && last.kind !== 'move' ? last.at : 0}
             offset={offset.current}
+            shake={tapped}
             reduce={opt.reduce}
             flat={flat}
             scale={plan.saver ? 0.72 : plan.scale}

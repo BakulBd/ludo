@@ -1,9 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { tumbleMs } from '../../shared/timing.ts'
-import { tumble } from './tumble.ts'
+import { DieMotion, flatFace } from './die-motion.ts'
+import { sides } from './throws.ts'
 import { skins, pips } from './skins.ts'
-const clamp = (x: number) => Math.max(0, Math.min(1, x))
-const faces = [1, 5, 3, 2, 4, 6, 2, 3]
 export type DiceProps = {
   skin: number
   face: number
@@ -11,30 +9,40 @@ export type DiceProps = {
   reduce: boolean
   flat: boolean
   offset: number
+  // When this player tapped the die, while the answer is on its way.
+  shake?: number
   // Render resolution, as a share of the full one.
   scale?: number
 }
-export function Pips({ skin, face, at, offset, reduce }: DiceProps) {
+export function Pips({ skin, face, at, offset, reduce, shake = 0 }: DiceProps) {
   const id = useId()
   const svg = useRef<SVGSVGElement>(null)
   const [rollingFace, setRollingFace] = useState<number>()
+  const motion = useRef<DieMotion>(null)
   useLayoutEffect(() => {
+    motion.current ??= new DieMotion()
     let frame = 0
     let previous: number | undefined = 0
+    // The same throw as the 3D die, seen from straight above.
     const animate = () => {
-      const phase = !at || reduce || document.hidden ? 1 : clamp((Date.now() + offset - at) / tumbleMs)
-      const { spin, lift, lean, scale } = tumble(phase)
-      // Only the transform changes on most frames. Reconcile the pip nodes
-      // when a different face rolls into view, then show the real result.
-      svg.current!.style.transform = `translateY(${-35 * lift}%) rotate(${8 + (at % 2 ? -1 : 1) * (360 * spin + 28 * lean)}deg) scale(${scale})`
-      const side = phase < 0.86 ? faces[Math.floor(spin * 8)] : undefined
-      if (side !== previous) setRollingFace(side)
-      previous = side
-      if (phase < 1) frame = requestAnimationFrame(animate)
+      const here = Date.now(),
+        calm = reduce || document.hidden
+      const { x, y, q, lift, moving } = motion.current!.frame(
+        { at: calm ? 0 : at, face, shake: calm ? 0 : shake },
+        here + offset,
+        here,
+      )
+      const { side, turned } = flatFace(q)
+      svg.current!.style.transform = `translate(${70 * x}%, ${-70 * y - 26 * lift}%) rotate(${-turned}rad) scale(${1 + 0.14 * lift})`
+      // Only the transform changes on most frames. Draw the dots again when another side comes up.
+      const top = moving && sides[side] !== face ? sides[side] : undefined
+      if (top !== previous) setRollingFace(top)
+      previous = top
+      if (moving) frame = requestAnimationFrame(animate)
     }
     animate()
     return () => cancelAnimationFrame(frame)
-  }, [at, offset, reduce])
+  }, [at, offset, reduce, shake, face])
   const marks = pips[rollingFace ?? face]
   return (
     <svg ref={svg} viewBox="0 0 60 60" style={{ width: '68%', height: '68%' }}>

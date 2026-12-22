@@ -65,7 +65,21 @@ export async function inspect(page: Page | Frame): Promise<string[]> {
       const hit = document.elementFromPoint(x, y)
       // The die may lie on a player's card.
       if (el.matches('.cardMenu, .seatDie') && hit?.closest('.seatDie, .watchAngle')) continue
-      if (!hit || el.contains(hit) || hit.contains(el) || el.closest('label')?.contains(hit)) continue
+      if (!hit || el.contains(hit) || hit.contains(el) || el.closest('label')?.contains(hit)) {
+        // The middle is free. Something see-through may still take the taps near an edge.
+        for (const [u, v] of [
+          [0.15, 0.25],
+          [0.85, 0.25],
+          [0.15, 0.75],
+          [0.85, 0.75],
+        ]) {
+          const over = document.elementFromPoint(b.left + b.width * u, b.top + b.height * v)
+          if (!over?.closest('canvas') || el.contains(over) || over.contains(el)) continue
+          issues.push('partly covered ' + label(el) + ' by ' + label(over))
+          break
+        }
+        continue
+      }
       // A bar that stays in view may cover what scrolls below it.
       let fixed = false
       for (let p: Element | null = hit; p && p !== root; p = p.parentElement)
@@ -141,6 +155,16 @@ export async function inspect(page: Page | Frame): Promise<string[]> {
         const low = Math.min(innerHeight, dialogs.length ? box.bottom : innerHeight)
         if (b.bottom > low + 1 || b.top < Math.max(0, dialogs.length ? box.top : 0) - 1)
           issues.push('main button hidden ' + label(el))
+      }
+
+    // A match has no scrolling, so all its parts must fit.
+    if (!dialogs.length)
+      for (const el of root.querySelectorAll(
+        '.playing :is(.score, .turn, .rollPad, .controls, .choices, header)',
+      )) {
+        const b = el.getBoundingClientRect()
+        if (b.width && (b.top < -1 || b.left < -1 || b.right > innerWidth + 1 || b.bottom > innerHeight + 1))
+          issues.push('part of the match outside the window ' + label(el))
       }
 
     // The open emoji tray leaves the die and the turn in sight.

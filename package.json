@@ -33,6 +33,7 @@
     "test:recovery": "node tests/recovery-browser.ts",
     "test:mobile": "node tests/mobile-browser.ts",
     "test:dice": "node tests/dice-browser.ts",
+    "test:tap": "node tests/tap-browser.ts",
     "test:skins": "node tests/skins-browser.ts",
     "test:finish": "node tests/finish-browser.ts",
     "test:feedback": "node tests/feedback-browser.ts",

@@ -12,7 +12,22 @@ import {
   finishMs,
 } from '../shared/timing.ts'
 import { contact, flight, movement, pose, homeScale, homeSlot } from '../web/src/motion.ts'
-import { contacts, tumble } from '../web/src/tumble.ts'
+import { DieMotion, flatFace, shaken } from '../web/src/die-motion.ts'
+import { data } from '../web/src/throws-data.ts'
+import {
+  edge,
+  faceUp,
+  knocks,
+  lowest,
+  onTop,
+  radius,
+  restYaw,
+  sides,
+  times,
+  toss,
+  turn,
+} from '../web/src/throws.ts'
+import { onCanvas } from './die-camera.ts'
 import { buzz, score } from '../web/src/soundtrack.ts'
 
 test('all colors and all six distances use the same collision, sound and deadline clock', () => {
@@ -145,8 +160,9 @@ test('every vibration starts on the beat of a sound and follows the piece it des
     const g = start('buzz', 'classic', defaults, [0, 2], 0, 0)
     roll(g, 0, die, 0)
     const [at, pattern] = buzz(g.last!)
-    assert.equal(at, tumbleMs)
-    assert.equal(pattern.length, die === 6 ? 3 : 1)
+    const extra = die === 6 ? 2 : 0
+    assert.equal(at + pattern.slice(0, -1 - extra).reduce((sum, n) => sum + n, 0), tumbleMs)
+    assert.deepEqual(pattern.slice(-1 - extra), die === 6 ? [14, 70, 16] : [14])
     assert(score(g.last!).some(([, ms]) => ms === at))
   }
   const g = start('buzz', 'classic', defaults, [0, 2], 0, 0)
@@ -189,22 +205,130 @@ test('winners hear a fanfare, the others a calmer and quieter tune, both from th
   assert.notDeepEqual(buzz(g.last!, 'won'), buzz(g.last!))
 })
 
-test('each diminishing die bounce hits the sound timeline and settles without drift', () => {
-  const g = start('die', 'classic', defaults, [0, 2], 0, 0)
-  roll(g, 0, 6, 0)
-  const notes = score(g.last!)
-  let peak = Infinity
-  for (const [i, u] of contacts.entries()) {
-    assert.equal(tumble(u).lift, 0)
-    assert(notes.some(([, at]) => at === Math.round(u * tumbleMs)))
-    if (i) {
-      const { lift } = tumble((contacts[i - 1] + u) / 2)
-      assert(lift > 0 && lift < peak)
-      peak = lift
+const rest = turn([0, 0, 0, 1], [0, 0, 1], restYaw)
+// One time of a roll for every throw there is: sixteen, mirrored, from four sides.
+const rolls = new Map<string, number>()
+for (let at = 1_790_000_000_000; rolls.size < data.length * 8; at++) {
+  const { x, y, q } = toss(at, 120)
+  const key = [x, y, ...q].map((n) => n.toFixed(5)).join()
+  if (!rolls.has(key)) rolls.set(key, at)
+  assert(at < 1_790_000_010_000, 'some throws are never picked')
+}
+test('every throw is a real one: no corner below the table, in its tray, open until late, still at the end', () => {
+  assert.equal(data.length, 16)
+  for (const at of rolls.values()) {
+    let before = toss(at, 0),
+      open = 0
+    for (let ms = 1000 / 240; ms < tumbleMs + 30; ms += 1000 / 240) {
+      const now = toss(at, ms)
+      assert(now.z >= lowest(times(now.q, rest)) - 1e-9)
+      assert(Math.max(Math.abs(now.x), Math.abs(now.y)) < 0.45 && now.z < 1.75)
+      // Smooth at 240 pictures a second: no jump in place or angle.
+      assert(Math.hypot(now.x - before.x, now.y - before.y, now.z - before.z) < 0.06)
+      const same = Math.abs(now.q.reduce((sum, n, i) => sum + n * before.q[i], 0))
+      assert(2 * Math.acos(Math.min(1, same)) < 0.11)
+      if (onTop(now.q, 4) !== 4) open = ms
+      before = now
+    }
+    assert(open > 700, `decided after ${open} ms`)
+    assert.deepEqual(toss(at, tumbleMs), { x: 0, y: 0, z: 0.5, q: [0, 0, 0, 1] })
+    // It comes to rest without a jump at the very end.
+    const last = toss(at, tumbleMs - 0.5)
+    assert(Math.hypot(last.x, last.y, last.z - 0.5) < 0.02 && Math.abs(last.q[3]) > 0.9998)
+  }
+})
+test('a thrown or shaken die is never cut off by the edge of its canvas', () => {
+  const inside = (p: ReturnType<typeof toss>) => {
+    const [x, y, z, w] = times(p.q, rest)
+    for (const corner of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      const [i, j, k] = [1, 2, 4].map((bit) => (corner & bit ? edge : -edge))
+      const [a, b, c] = times(times([x, y, z, w], [i, j, k, 0]), [-x, -y, -z, w])
+      const [across, high, scale] = onCanvas(p.x + a, p.y + b, p.z + c)
+      assert(Math.max(Math.abs(across), Math.abs(high)) + radius * scale < 1, 'cut off at ' + [across, high])
     }
   }
-  assert.equal(tumble(1).spin, 1)
-  assert.equal(tumble(1).scale, 1)
+  for (const at of rolls.values()) for (let ms = 0; ms < tumbleMs; ms += 8) inside(toss(at, ms))
+  for (let ms = 0; ms < 2000; ms += 8) inside(shaken(ms))
+})
+test('the number of the server lands on top, and the throw gives no hint about it', () => {
+  for (let n = 1; n <= 6; n++) {
+    assert.equal(onTop([0, 0, 0, 1], n), n)
+    const { side, turned } = flatFace(faceUp(n))
+    assert.equal(sides[side], n)
+    assert(Math.abs(turned - restYaw) < 1e-9)
+  }
+  // Opposite sides make seven.
+  for (const i of [0, 2, 4]) assert.equal(sides[i] + sides[i + 1], 7)
+  // The motion and the sound know only the time of the roll.
+  assert.equal(toss.length, 2)
+  assert.equal(knocks.length, 1)
+  const at = [...rolls.values()][7]
+  const heard = [1, 2, 3, 4, 5].map((die) => score({ at, auto: false, by: 0, color: 0, die, kind: 'roll' }))
+  for (const notes of heard) assert.deepEqual(notes, heard[0])
+})
+test('each knock of a throw is heard when it is seen, and the landing is always audible', () => {
+  for (const at of rolls.values()) {
+    const heard = knocks(at)
+    const notes = score({ at, auto: false, by: 0, color: 0, die: 3, kind: 'roll' })
+    assert.equal(heard.at(-1)![0], tumbleMs)
+    assert(heard.length >= 3 && heard.filter(([, n]) => n >= 0.05).length <= 10)
+    for (const [ms, force] of heard) {
+      // The die touches the floor or a wall of its tray at this moment.
+      const p = toss(at, ms - 0.2)
+      const gap = Math.min(p.z - lowest(times(p.q, rest)), 0.1)
+      assert(force <= 1 && gap < 0.12)
+      if (force >= 0.05) assert(notes.some(([, t]) => t === ms))
+    }
+    assert(notes.some(([, t, , , volume]) => t === tumbleMs && volume > 0.2))
+    // The hand feels the last bounces and then the landing.
+    const [start, pattern] = buzz({ at, auto: false, by: 0, color: 0, die: 3, kind: 'roll' })
+    assert(pattern.length % 2 === 1 && pattern.length <= 5)
+    assert.equal(start + pattern.slice(0, -1).reduce((sum, n) => sum + n, 0), tumbleMs)
+    assert(pattern.every((n) => n >= 7))
+  }
+})
+test('a tapped die moves at once, flows into the throw and settles when the roll is refused', () => {
+  const at = [...rolls.values()][11],
+    tap = at - 90
+  const step = 1000 / 120
+  const run = (answer: number | undefined, until: number, stop = Infinity) => {
+    const motion = new DieMotion()
+    let before = motion.frame({ at: 0, face: 2, shake: 0 }, tap - 1, tap - 1)
+    assert(!before.moving)
+    let moved = Infinity
+    for (let t = tap; t < until; t += step) {
+      const rolled = answer !== undefined && t >= answer
+      const now = motion.frame(
+        { at: rolled ? at : 0, face: rolled ? 5 : 2, shake: rolled || t >= stop ? 0 : tap },
+        t,
+        t,
+      )
+      assert(now.z >= lowest(now.q) - 1e-9)
+      const same = Math.abs(now.q.reduce((sum, n, i) => sum + n * before.q[i], 0))
+      assert(Math.hypot(now.x - before.x, now.y - before.y, now.z - before.z) < 0.17, 'jump at ' + (t - tap))
+      assert(2 * Math.acos(Math.min(1, same)) < 0.5, 'twist at ' + (t - tap))
+      if (now.lift > 0.03) moved = Math.min(moved, t - tap)
+      before = now
+    }
+    return { motion, moved, last: before }
+  }
+  // A quick answer, a slow one, and one that comes when the throw is nearly over.
+  for (const wait of [30, 160, 420, 820]) {
+    const { moved, last } = run(tap + wait, at + tumbleMs + 400)
+    assert(moved <= 50, 'the tap shows after ' + moved)
+    assert(!last.moving)
+    assert.deepEqual([last.x, last.y, last.z], [0, 0, 0.5])
+    assert.equal(sides[flatFace(last.q).side], 5)
+  }
+  // Refused, or the connection is lost: back to rest with the old number.
+  const { last } = run(undefined, tap + 900, tap + 400)
+  assert(!last.moving)
+  assert.equal(sides[flatFace(last.q).side], 2)
+  // However long the answer takes, it never leaves the hand.
+  for (let ms = 0; ms < 20000; ms += 37) {
+    const { x, y, z } = shaken(ms)
+    assert(Math.abs(x) < 0.1 && Math.abs(y) < 0.1 && z >= 0.5 && z < 1)
+  }
 })
 
 test('reduced motion follows every cell and keeps captures on the board until impact', () => {

@@ -115,6 +115,15 @@
 .ranking .score {
   gap: 9px;
 }
+@media (max-width: 300px) {
+  .ranking .score {
+    gap: 4px;
+    padding-inline: 7px;
+  }
+  .ranking .award {
+    padding-inline: 4px;
+  }
+}
 .ranking .score .finishPlace {
   font-size: 14px;
 }

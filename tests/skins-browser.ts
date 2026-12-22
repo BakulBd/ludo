@@ -4,6 +4,8 @@ import { service } from '../server/service.ts'
 import { defaults, roll } from '../shared/game.ts'
 import { localKey, localStart } from '../web/src/local.ts'
 import { skins } from '../web/src/skins.ts'
+import { restYaw } from '../web/src/throws.ts'
+import { onCanvas } from './die-camera.ts'
 
 const url = 'http://127.0.0.1:17988'
 const app = service(':memory:', url)
@@ -30,6 +32,14 @@ function sample(face: number) {
   roll(g, seat, face, g.ready)
   return r
 }
+// Nine places for dots on the top of the die at rest, and one of the shell between them.
+const c = Math.cos(restYaw),
+  s = Math.sin(restYaw)
+const top = (x: number, y: number) => onCanvas(c * x - s * y, s * x + c * y, 1)
+const places = [
+  top(0.125, 0.125),
+  ...Array.from({ length: 9 }, (_, j) => top(((j % 3) - 1) * 0.25, (1 - Math.floor(j / 3)) * 0.25)),
+]
 const errors: string[] = []
 try {
   for (const flat of [false, true]) {
@@ -79,7 +89,7 @@ try {
         // Read pixels from the actual top plane, independent of labels and pip data.
         const canvas = die.locator('canvas[data-painted]')
         await canvas.waitFor()
-        const light = await canvas.evaluate(async (el) => {
+        const light = await canvas.evaluate(async (el, places) => {
           for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame)
           const src = el as HTMLCanvasElement
           const c = document.createElement('canvas')
@@ -87,21 +97,17 @@ try {
             h = (c.height = src.height)
           const ctx = c.getContext('2d')!
           ctx.drawImage(src, 0, 0)
-          const unit = Math.min(w, h) / 1.72
-          const brightness = (x: number, y: number) => {
-            const u = (x * Math.cos(0.19) - y * Math.sin(0.19)) * unit
-            const v =
-              (((x * Math.sin(0.19) + y * Math.cos(0.19)) * 9 - 4.25 * 0.5) * unit) / Math.hypot(9, 4.25)
-            const [r, g, b] = ctx.getImageData(Math.floor(w / 2 + u), Math.floor(h / 2 + v), 1, 1).data
+          const [shell, ...spots] = places.map(([x, y]) => {
+            const [r, g, b] = ctx.getImageData(
+              Math.floor(((1 + x) / 2) * w),
+              Math.floor(((1 - y) / 2) * h),
+              1,
+              1,
+            ).data
             return Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)
-          }
-          return {
-            shell: brightness(0.13, 0.13),
-            spots: Array.from({ length: 9 }, (_, j) =>
-              brightness(((j % 3) - 1) * 0.236, (Math.floor(j / 3) - 1) * 0.236),
-            ),
-          }
-        })
+          })
+          return { shell, spots }
+        }, places)
         const ink = [2, 4, 5].includes(k) ? 1 : -1
         const actual = light.spots.map((v) => ((v - light.shell) * ink > 65 ? 1 : 0)).join('')
         const allowed = [

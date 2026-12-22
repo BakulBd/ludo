@@ -870,17 +870,25 @@ select {
     transition: none !important;
   }
 }
-.board > div,
-.die > div {
+.board > div {
   position: absolute !important;
   inset: 0;
+}
+/* Wider than the tray, so a thrown die can rise out of it (room in dice.tsx). */
+.die > div {
+  position: absolute !important;
+  inset: -60% -40% -20%;
+  width: 180% !important;
+  height: 180% !important;
+}
+/* It lies over the buttons beside the die. The tap belongs to them. */
+.die > div,
+.die canvas {
+  pointer-events: none !important;
 }
 .die {
   position: relative;
   container-type: inline-size;
-}
-.die > div {
-  border-radius: inherit;
 }
 h1,
 h1 em {
